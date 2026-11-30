@@ -242,10 +242,10 @@ and the UI is hand-rolled. Reasonable if the goal is understanding every line.
 If presets start itching before phase 2 lands: home against the bottom limit
 by watching for current collapse, then dead-reckon on run time. It drifts —
 up and down speeds differ, and both vary with load — but re-homing costs one
-trip to the bottom. The component already has the pieces, and `read_current_()` is
-what makes the homing work. But the position logic has known defects (README
-§7.3): it does not stop at a target, and it assumes position 0 at boot. Fix
-those first.
+trip to the bottom. The component used to do this, and `read_current_()`
+is what makes the homing work. The dead reckoning was then removed as too
+unreliable to be worth carrying (README §7.3). So this idea now means adding
+it back, and the drift above is exactly the reason it was removed.
 
 ---
 

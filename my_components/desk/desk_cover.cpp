@@ -22,7 +22,7 @@ void DeskCover::setup() {
   this->set_duty_(0.0f);
   this->enter_(DeskState::IDLE);
 
-  this->position = 0.0f;
+  this->position = cover::COVER_OPEN;  // unknown until the bottom limit
   this->current_operation = cover::COVER_OPERATION_IDLE;
   this->publish_state(false);
 
@@ -60,16 +60,6 @@ void DeskCover::tick_() {
   // supply limit is only ~0.1 A.
   this->amps_filt_ += (std::fabs(amps) - this->amps_filt_) / 5.0f;
 
-  // Dead reckoning. Phase 2 replaces this with the ToF reading.
-  if (this->state_.load() == DeskState::RUNNING ||
-      this->state_.load() == DeskState::RAMPING ||
-      this->state_.load() == DeskState::STOPPING) {
-    const float dt = TICK_MS / 1000.0f;
-    const float step = this->speed_mm_s_ * this->duty_ * dt *
-                       static_cast<float>(this->dir_);
-    this->position_mm_.store(this->position_mm_.load() + step);
-  }
-
   const int8_t req = this->request_.load();
 
   switch (this->state_.load()) {
@@ -100,6 +90,7 @@ void DeskCover::tick_() {
         this->apply_relays_(this->dir_);
         this->move_started_ms_ = now;
         this->over_ = false;
+        this->at_bottom_.store(false);
         this->enter_(DeskState::SETTLING);
       }
       break;
@@ -135,12 +126,7 @@ void DeskCover::tick_() {
       // motor leg, so its sign follows direction: compare magnitudes.
       if (std::fabs(amps) < 0.10f) {
         ESP_LOGI(TAG, "limit reached (current collapsed)");
-        if (this->dir_ == Dir::DOWN) {
-          this->position_mm_.store(0.0f);
-          this->homed_.store(true);
-        } else {
-          this->position_mm_.store(static_cast<float>(this->travel_mm_));
-        }
+        this->at_bottom_.store(this->dir_ == Dir::DOWN);
         this->request_.store(0);
         this->enter_(DeskState::STOPPING);
         break;
@@ -323,7 +309,6 @@ void DeskCover::fault_(const char *why) {
   this->fault_latched_ = true;
   this->set_duty_(0.0f);
   this->request_.store(0);
-  this->target_mm_.store(-1.0f);  // never resume a move after the clear
   this->enter_(DeskState::DECAYING);
 }
 
@@ -331,8 +316,8 @@ void DeskCover::fault_(const char *why) {
 // ESPHome main loop: UI and Home Assistant only. No motion decisions here.
 // ---------------------------------------------------------------------
 void DeskCover::loop() {
-  const float pos_mm = this->position_mm_.load();
-  const float pos = pos_mm / static_cast<float>(this->travel_mm_);
+  const float pos =
+      this->at_bottom_.load() ? cover::COVER_CLOSED : cover::COVER_OPEN;
   const DeskState st = this->state_.load();
 
   auto op = cover::COVER_OPERATION_IDLE;
@@ -341,41 +326,36 @@ void DeskCover::loop() {
     op = this->dir_ == Dir::UP ? cover::COVER_OPERATION_OPENING
                                : cover::COVER_OPERATION_CLOSING;
 
-  if (std::abs(pos - this->position) > 0.005f ||
-      op != this->current_operation) {
-    this->position = pos < 0.0f ? 0.0f : (pos > 1.0f ? 1.0f : pos);
+  if (pos != this->position || op != this->current_operation) {
+    this->position = pos;
     this->current_operation = op;
     this->publish_state(false);
-  }
-
-  // Closed-loop hold toward a requested position, once homed.
-  const float target = this->target_mm_.load();
-  if (target >= 0.0f && st == DeskState::IDLE) {
-    const float err = target - pos_mm;
-    if (std::abs(err) > 3.0f)
-      this->request_.store(err > 0 ? 1 : -1);
-    else
-      this->target_mm_.store(-1.0f);
   }
 }
 
 cover::CoverTraits DeskCover::get_traits() {
   auto traits = cover::CoverTraits();
-  traits.set_supports_position(true);
+  traits.set_supports_position(false);
   traits.set_supports_stop(true);
-  traits.set_is_assumed_state(false);
+  // Open/closed is only known at the bottom limit; keep both directions
+  // available in Home Assistant regardless.
+  traits.set_is_assumed_state(true);
   return traits;
 }
 
 void DeskCover::control(const cover::CoverCall &call) {
   if (call.get_stop()) {
-    this->target_mm_.store(-1.0f);
     this->request_.store(0);
     this->clear_fault_.store(true);  // only acted on in FAULT
   }
+  // Open/close arrive as position 1.0/0.0. Drive that way until stop or a
+  // limit switch; there is no position to aim for in phase 1.
   if (call.get_position().has_value()) {
     const float want = *call.get_position();
-    this->target_mm_.store(want * static_cast<float>(this->travel_mm_));
+    if (want == cover::COVER_OPEN)
+      this->request_.store(1);
+    else if (want == cover::COVER_CLOSED)
+      this->request_.store(-1);
   }
 }
 
@@ -384,8 +364,8 @@ void DeskCover::dump_config() {
   ESP_LOGCONFIG(TAG, "  tick %u Hz, ramp %u/%u ms, settle %u ms",
                 TICK_HZ, this->ramp_up_ms_, this->ramp_down_ms_,
                 this->settle_ms_);
-  ESP_LOGCONFIG(TAG, "  travel %u mm at %.1f mm/s, max run %u ms",
-                this->travel_mm_, this->speed_mm_s_, this->max_run_ms_);
+  ESP_LOGCONFIG(TAG, "  max run %u ms",
+                static_cast<unsigned>(this->max_run_ms_));
   ESP_LOGCONFIG(TAG, "  stall at %.2f A held %u ms", this->stall_a_,
                 static_cast<unsigned>(this->stall_ms_));
   LOG_PIN("  Relay up: ", this->relay_up_);

@@ -969,7 +969,7 @@ Pure YAML cannot do this safely. Three reasons, all in the safety path:
 
 What ESPHome earns: OTA, logging, web server, Home Assistant integration, and
 LVGL for the screen. Inheriting `cover::Cover` makes the desk a first-class HA
-entity with open/close/stop/position and no glue.
+entity with open/close/stop and no glue. Position comes with phase 2 (§7.3).
 
 ### 7.1 Structure
 
@@ -1049,8 +1049,8 @@ Assistant) clears `FAULT` once it has been latched for at least 2 s. A stop
 that arrives earlier is discarded. Letting go of the rocker promptly after a
 fault therefore leaves it latched, and clearing takes a fresh press. The rule
 is time-based only: holding the rocker more than 2 s past the fault and then
-releasing it *does* clear the fault. Any pending position target is dropped when the fault
-fires, so the desk never resumes a move on its own after the clear. Before
+releasing it *does* clear the fault. The pending move request is dropped when
+the fault fires, so the desk never resumes a move on its own after the clear. Before
 this, `FAULT` had no exit except a reboot.
 
 Starting parameters: 20 kHz PWM, 500 ms ramp up, 300 ms ramp down, 50 ms
@@ -1068,21 +1068,32 @@ settle. Tune the ramps by feel.
   section), fixed by this design, not something a swappable module would
   determine.
 
-- **Dead-reckoned position is known-broken and deliberately left alone.** A
-  review found three problems:
-  - `tick_()` never stops at a position target, so it drives on to the limit.
-  - Position is assumed to be 0 at boot, so a DOWN (close) request is ignored
-    until the desk has first moved up.
-  - The position estimate is unclamped.
+- **No position in phase 1: dead reckoning was removed.** The first firmware
+  estimated position as nominal speed × duty × time. A review found it
+  never stopped at a target, assumed position 0 at boot, and was unclamped.
+  Those were fixable, but the estimate itself is not worth having:
+  - Speed varies with load (§1.1), and a loaded raise is inferred to run
+    near the supply limit (§2.4).
+  - Down is faster than up, because gravity assists it.
+  - At low duty under load the motor may not turn at all, yet the estimate
+    counts it as moving.
+  - Error accumulates with every short tap until the next limit hit.
 
-  The rockers are affected too. `cover.open`/`cover.close` arrive as
-  position targets of 100%/0%, so a rocker press moves the desk only when the
-  estimate says it is not already there.
+  The ramps, which looked like the obvious error source, are actually the
+  smallest one: they were already modelled through duty and cover only a
+  few mm.
 
-  These are out of scope until phase 2 (§8). A time-based estimate that
-  drifts with load and direction isn't worth fixing when it will be replaced
-  by real sensing. APPENDIX §4.3's interim-preset idea depends on these being
-  fixed first.
+  Removing it fixed a real bug in passing. `cover.open`/`cover.close`
+  arrive as position targets of 100%/0%, so the rockers moved the desk
+  *through* the position estimate, and DOWN did nothing after boot until
+  the desk had first moved up.
+
+  Now open/close drive in that direction until stop or a limit switch. The
+  cover does not advertise position, and reports *closed* only after
+  hitting the bottom limit. Otherwise it reports *open*, with assumed state
+  so both directions stay available in Home Assistant. `travel_mm` and
+  `speed_mm_s` were dropped from the config with it. Position returns with
+  real sensing in phase 2 (§8).
 
 **Flash with the motor unplugged first.** Watch the log and the current sensor
 before anything can move.

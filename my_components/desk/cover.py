@@ -1,8 +1,8 @@
 """ESPHome external component: Slangerup desk drive.
 
-Exposes the desk as a `cover`, so Home Assistant gets open/close/stop and
-position for free. All motion control happens in a fixed-rate FreeRTOS
-task in desk_cover.cpp, not in ESPHome's cooperative main loop.
+Exposes the desk as a `cover`, so Home Assistant gets open/close/stop for
+free (position waits for phase 2 sensing, README §7.3). All motion
+control happens in a fixed-rate FreeRTOS task in desk_cover.cpp, not in ESPHome's cooperative main loop.
 """
 import esphome.codegen as cg
 import esphome.config_validation as cv
@@ -23,8 +23,6 @@ CONF_CURRENT_PIN = "current_pin"
 CONF_RAMP_UP_MS = "ramp_up_ms"
 CONF_RAMP_DOWN_MS = "ramp_down_ms"
 CONF_SETTLE_MS = "settle_ms"
-CONF_TRAVEL_MM = "travel_mm"
-CONF_SPEED_MM_S = "speed_mm_s"
 CONF_MAX_RUN_MS = "max_run_ms"
 CONF_STALL_A = "stall_current"
 CONF_STALL_MS = "stall_ms"
@@ -43,8 +41,6 @@ CONFIG_SCHEMA = (
             cv.Optional(CONF_RAMP_UP_MS, default=500): cv.positive_int,
             cv.Optional(CONF_RAMP_DOWN_MS, default=300): cv.positive_int,
             cv.Optional(CONF_SETTLE_MS, default=50): cv.positive_int,
-            cv.Optional(CONF_TRAVEL_MM, default=500): cv.positive_int,
-            cv.Optional(CONF_SPEED_MM_S, default=25.0): cv.positive_float,
             # safety
             cv.Optional(CONF_MAX_RUN_MS, default=25000): cv.positive_int,
             # Just under the 1.8 A supply limit, which caps motor current at
@@ -76,6 +72,5 @@ async def to_code(config):
     cg.add(var.set_ramp_ms(config[CONF_RAMP_UP_MS],
                            config[CONF_RAMP_DOWN_MS]))
     cg.add(var.set_settle_ms(config[CONF_SETTLE_MS]))
-    cg.add(var.set_geometry(config[CONF_TRAVEL_MM], config[CONF_SPEED_MM_S]))
     cg.add(var.set_limits(config[CONF_MAX_RUN_MS], config[CONF_STALL_A],
                           config[CONF_STALL_MS]))

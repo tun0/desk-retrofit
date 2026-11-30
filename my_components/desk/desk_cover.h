@@ -56,10 +56,6 @@ class DeskCover : public cover::Cover, public Component {
     this->ramp_down_ms_ = down;
   }
   void set_settle_ms(uint32_t ms) { this->settle_ms_ = ms; }
-  void set_geometry(uint32_t travel_mm, float speed_mm_s) {
-    this->travel_mm_ = travel_mm;
-    this->speed_mm_s_ = speed_mm_s;
-  }
   void set_limits(uint32_t max_run_ms, float stall_a, uint32_t stall_ms) {
     this->max_run_ms_ = max_run_ms;
     this->stall_a_ = stall_a;
@@ -107,17 +103,17 @@ class DeskCover : public cover::Cover, public Component {
   bool adc_calibrated_{false};
 
   uint32_t ramp_up_ms_{500}, ramp_down_ms_{300}, settle_ms_{50};
-  uint32_t travel_mm_{500}, max_run_ms_{25000}, stall_ms_{300};
-  float speed_mm_s_{25.0f}, stall_a_{1.7f};
+  uint32_t max_run_ms_{25000}, stall_ms_{300};
+  float stall_a_{1.7f};
 
   // Written by the control task, read by the ESPHome loop.
   std::atomic<DeskState> state_{DeskState::IDLE};
   std::atomic<float> amps_{0.0f};
-  std::atomic<float> position_mm_{0.0f};
-  std::atomic<bool> homed_{false};
+  // The only position knowledge phase 1 has: the bottom limit switch.
+  // Dead reckoning was dropped as too unreliable - README §7.3.
+  std::atomic<bool> at_bottom_{false};
 
   // Written by the ESPHome loop, read by the control task.
-  std::atomic<float> target_mm_{-1.0f};   // <0 means "no target"
   std::atomic<int8_t> request_{0};        // +1 up, -1 down, 0 stop
   std::atomic<bool> clear_fault_{false};  // a stop command was received
 
