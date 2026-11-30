@@ -339,8 +339,10 @@ for num, rs, tref, jn in ((PIN["SW_UP"], "R3", "TB1", "1"),
     s.junction((nx, p[1]))
     # R4's row is below R3's, so its text goes under it, not across
     # R3's wire.
-    s.place(R_, rs, "4k7", nx + 25, p[1], angle=90,
-            **hres_text(nx + 25, p[1], below=(rs == "R4")))
+    # Both in one column, pin 2 straight onto TB1's pin.
+    r34_x = NODEX[PIN["SW_DN"]] + 25
+    s.place(R_, rs, "4k7", r34_x, p[1], angle=90,
+            **hres_text(r34_x, p[1], below=(rs == "R4")))
     s.wire((nx, p[1]), s.pin(rs, "1"))
     # R14's own pin2 lands exactly on TB3's pin here (25mm centres was
     # tuned for R11's own gap, not this one) - wire() itself drops a
