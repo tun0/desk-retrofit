@@ -46,12 +46,13 @@ def tap(x, y, name):
 
 def pigtail_pair(jt, jb, tt, tb):
     # Pigtail plug pins (jt over jb, one column) to a screw terminal's two
-    # pins (tt over tb), crossing nothing: the upper pair loops over the
-    # plug's own label and drops onto tt from above, the lower pair drops
+    # pins (tt over tb) on the same row, crossing nothing: the upper pair
+    # loops over the plug's own label and the terminal's name and drops
+    # onto tt from above, the lower pair drops
     # from the plug and comes up into tb from below. Needs the terminal's
     # pin column outside the plug's label and the plug column outside the
     # terminal body - the placements below keep both true.
-    top_y = jt[1] - 2.54
+    top_y = jt[1] - 6.35  # above the terminal's name
     s.wire(jt, (jt[0], top_y), (tt[0], top_y), tt)
     bot_y = tb[1] + 5.08  # clear of the terminal's value text
     s.wire(jb, (jb[0], bot_y), (tb[0], bot_y), tb)
@@ -328,7 +329,7 @@ s.place(TERM2, "TB1", "signal pair", 584.14, jpsns2_pins[PIN["SW_UP"]][1])
 # its pins (and so its body) would sit on the wrong side, putting that
 # wire through TB4 itself instead of clear of it. Moved right of where
 # J3's own pin 3/4 column used to be, same reasoning as TB2.
-s.place(TERM2, "TB2", "power pair", 619.91, jpsns2_pins[PIN["SW_UP"]][1],
+s.place(TERM2, "TB2", "power pair", 629.92, jpsns2_pins[PIN["SW_UP"]][1],
         mirror="y")
 for num, rs, tref, jn in ((PIN["SW_UP"], "R3", "TB1", "1"),
                           (PIN["SW_DN"], "R4", "TB1", "2")):
@@ -386,9 +387,11 @@ for num, rp in ((PIN["SW_UP"], "R5"), (PIN["SW_DN"], "R6")):
 # page. TB3 (signal pair) feeds pins 1/2 from the left, matching their
 # own exit side; TB4 (power pair) feeds pins 3/4 from the right, same
 # as TB2/J2.
-J3X, J3Y = 600.0, 305.0
+# J1 sits between TB1 and TB2 on their own row; each terminal is far
+# enough out that its pin column clears J1's labels (see pigtail_pair).
+J3X, J3Y = 606.5, jpsns2_pins[PIN["SW_UP"]][1]
 place_with_note(CONN, "J1", "on pigtail", J3X, J3Y,
-                "plug crimped here, mates with J4", (J3X, J3Y - 9.3),
+                "plug crimped here, mates with J4", (J3X, J3Y - 12.7),
                 on_board=False)
 j3p_a, j3p_b = s.pin("J1", "1"), s.pin("J1", "2")
 j3p_3v3, j3p_gnd = s.pin("J1", "3"), s.pin("J1", "4")
@@ -422,7 +425,7 @@ s.glabel("+3V3", j3p_3v3[0] + 2.54, j3p_3v3[1])
 # direction as 3v3's), so a leftward label here would retrace it.
 s.wire(j3p_gnd, (j3p_gnd[0] + 2.54, j3p_gnd[1]))
 s.glabel("GND", j3p_gnd[0] + 2.54, j3p_gnd[1])
-s.note("W2: pigtail, 4-cond, bare wire into TB1/TB2", j3p_a[0] - 6, J3Y - 14, 1.0)
+s.note("W2: pigtail, 4-cond, bare wire into TB1/TB2", j3p_a[0] - 6, J3Y - 17, 1.0)
 # Centered under TB3/TB4 (note() anchors text at its left edge, so
 # offset by half the estimated string width), a bit below their own
 # row - clear of TB3/TB4's bodies but still inside the HANDSET
@@ -922,7 +925,7 @@ s.place(TERM2, "TB4", "motor pair", 559.74, 119.05)
 # right of where J2's own pin 3/4 column used to be (12.7mm from TB1,
 # same as a single 2x2 connector's own column spacing) for clearance -
 # no longer one physical part, no reason to sit that close.
-s.place(TERM2, "TB5", "supply pair", 594.91, 119.05, mirror="y")
+s.place(TERM2, "TB5", "supply pair", 605.07, 119.05, mirror="y")
 # MOT_A/MOT_B order on pin 1/2 is still provisional - MOT_A is defined by
 # function (README 1.6: whichever conductor raises the desk), so if
 # bring-up shows this backwards, the fix is relabelling here, not
@@ -947,9 +950,10 @@ gnd_tap(j2_gnd[0] + 6, GND_Y)
 # net-link to J1/J4 was the only thing missing; it isn't - the plug
 # itself is a real part, distinct from J1's own fixed receptacle in
 # the motor housing, and belongs on the page like J1/J4 already are).
-J2X, J2Y = 576.0, 90.0
+# J2 between TB4 and TB5 on their row, as J1 between TB1/TB2.
+J2X, J2Y = 581.5, 119.38
 place_with_note(CONN, "J2", "on pigtail", J2X, J2Y,
-                "plug crimped here, mates with J3", (J2X, J2Y - 9.3),
+                "plug crimped here, mates with J3", (J2X, J2Y - 12.7),
                 on_board=False)
 j2p_mota, j2p_motb = s.pin("J2", "1"), s.pin("J2", "2")
 j2p_vsw, j2p_gnd = s.pin("J2", "3"), s.pin("J2", "4")
@@ -980,7 +984,7 @@ s.wire(j2p_vsw, (j2p_vsw[0] + 2.54, j2p_vsw[1]))
 s.glabel("VSW", j2p_vsw[0] + 2.54, j2p_vsw[1])
 s.wire(j2p_gnd, (j2p_gnd[0] + 2.54, j2p_gnd[1]))  # see j3p_gnd, HANDSET
 s.glabel("GND", j2p_gnd[0] + 2.54, j2p_gnd[1])
-s.note("W1: pigtail, 4-cond, bare wire into TB4/TB5", j2p_mota[0] - 6, J2Y - 14, 1.0)
+s.note("W1: pigtail, 4-cond, bare wire into TB4/TB5", j2p_mota[0] - 6, J2Y - 17, 1.0)
 
 # ============================================================== supply ====
 # Moved here (next to TB2) instead of its own block elsewhere on the
