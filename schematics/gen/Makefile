@@ -8,7 +8,7 @@ FLATCAM := $(abspath ../../tools/flatcam.sh)
 MILL_TCL := mill.generated.tcl
 PCB2GCODE := $(abspath ../../tools/pcb2gcode-src/build/pcb2gcode)
 
-CHECKS := find_shorts.py find_diagonals.py find_crossings.py find_body_crossings.py
+CHECKS := find_shorts.py find_diagonals.py find_crossings.py find_body_crossings.py find_text_overlaps.py
 
 .PHONY: all clean check gerbers mill mill-pcb2gcode mill-flatcam verify
 .PRECIOUS: $(SCH)
@@ -17,7 +17,8 @@ all: $(SCH) $(PDF) $(SVG)
 # Each check re-imports sch.py fresh via _trace.py, so they don't need
 # $(SCH) as a prerequisite - they trace the generator directly, not the
 # file it wrote.
-check:
+# find_text_overlaps.py reads the exported SVG, so that must be current.
+check: $(SVG)
 	@for c in $(CHECKS); do echo "== $$c =="; python3 $$c; done
 
 $(SCH): sch.py schlib.py symbols.py

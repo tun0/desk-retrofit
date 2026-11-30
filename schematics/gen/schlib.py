@@ -410,7 +410,7 @@ class Schematic:
         else:
             vdx, vdy = _rotate(sym.val_dx, sym.val_dy, angle)
             vx, vy = _snap_pt((x + vdx, y - vdy))
-        if justify is None:
+        if justify is None:  # "" means centred (no justify clause)
             justify = sym.justify
         just_clause = f" (justify {justify})" if justify else ""
         rf = FH if hide_ref else \
@@ -499,12 +499,16 @@ class Schematic:
             f"    (effects (font (size 1.27 1.27)) (justify {justify}))\n"
             f"    (uuid \"{uid('g')}\")\n  )")
 
-    def note(self, text, x, y, size=1.27):
-        x, y = _snap(x), _snap(y)
+    def note(self, text, x, y, size=1.27, centred=False):
+        """centred: centred on x,y, not grid-snapped and in the value-field
+        colour - for a line of text continuing a symbol's own value."""
+        if not centred:
+            x, y = _snap(x), _snap(y)
+        just = "" if centred else " (justify left bottom)"
+        colour = " (color 0 100 100 1)" if centred else ""
         self.body.append(
             f'  (text "{esc(text)}" (at {x:.2f} {y:.2f} 0)\n'
-            f"    (effects (font (size {size} {size})) "
-            f"(justify left bottom))\n"
+            f"    (effects (font (size {size} {size}){colour}){just})\n"
             f"    (uuid \"{uid('t')}\")\n  )")
 
     def box(self, x1, y1, x2, y2):

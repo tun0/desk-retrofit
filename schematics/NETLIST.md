@@ -21,6 +21,8 @@ substitute for `sch.py`, which is the actual source of truth.
 | D4 | 33V bidir | TVS, input transient protection; no fuse fitted, see README 6.1 |
 | C4 | 220u 50V | input bulk cap |
 | U5 | LM2576HVS-5.0 29V-5V | buck regulator, SMD (TO-263-5) - the true through-hole HV part wasn't sourceable, see README 6.5; real part is base symbol LM2596T-12, a pin-compatible non-HV placeholder for the library's own missing HV/SMD variant, see TODO.md |
+| D7 | SB560 | buck catch diode: K on the switch node (U5.2), A on GND. Same part as D1 |
+| L1 | 330u | buck inductor, switch node (U5.2) to +5V. Power inductor, not a colour-ring choke - see README 6 |
 | C5 | 220u 10V | +5V output cap |
 | TB4 | motor pair | 2-position screw terminal; board-side termination for MOT_A/MOT_B, pigtails to J3 via J2 (no longer drawn - see Connectors) |
 | TB5 | supply pair | 2-position screw terminal; board-side termination for VSW/GND, pigtails to J3 via J2 |
@@ -32,10 +34,12 @@ substitute for `sch.py`, which is the actual source of truth.
 | R5 | 100k | SW_UP pull-up to +3V3 |
 | R4 | 4k7 | HND_B series resistor (rocker divider) |
 | R6 | 100k | SW_DN pull-up to +3V3 |
-| U2 | 74HC123 250ms | monostable (retriggerable watchdog timer); real part is 74LS123, `74HC123` is a same-pinout wrapper in Kicad's library |
+| U2 | 74HCT123 | ~100 ms (R7/C1) monostable (retriggerable watchdog timer); HCT, not HC, so the 3V3 `KICK` is a valid high at a 5V supply. Library symbol is 74LS123 (same pinout) |
 | R7 | 100k | U2 timing resistor |
 | C1 | 2u2 | U2 timing capacitor |
-| U3 | 74HC08 | triple AND gate (3 of 4 gates used); real part is 74LS08 placeholder, see TODO.md |
+| U3 | 74HCT08 | triple AND gate (3 of 4 gates used, the 4th has its inputs grounded); HCT for the same reason as U2. Library symbol is 74LS08 (same pinout) |
+| C6 | 100n | U2 VCC decoupling, at pin 16 |
+| C7 | 100n | U3 VCC decoupling, at pin 14 |
 | R8 | 10k | DIR_A gate pulldown (boot-safe) |
 | R9 | 10k | DIR_B gate pulldown (boot-safe) |
 | R10 | 10k | PWM gate pulldown (boot-safe) |
@@ -48,7 +52,7 @@ substitute for `sch.py`, which is the actual source of truth.
 | K2 | energized = DOWN (lowers desk) | relay, same part as K1 |
 | D2 | flyback | K1 coil flyback diode |
 | D3 | flyback | K2 coil flyback diode |
-| Q3 | 2N7000 | K1 coil driver |
+| Q3 | 2N7000 | K1 coil driver. Pinout is S-G-D (1/2/3), not G-D-S - see README 5 |
 | Q4 | 2N7000 | K2 coil driver |
 | U4 | ACS712ELCTR-05B | current sensor, in series with K1's leg; switched from ACS724xLCTR-05AB for real stock availability, checked pin-identical against both datasheets - see README 6.5/6.6. The library symbol used is literally named after this part now, no "extends" placeholder needed |
 | R1 | 10k | ISENSE divider, top |
@@ -68,13 +72,16 @@ GND/rail symbols are flagged as Kicad power symbols (`(power global)`); see
 against Kicad's own netlist export, which merges them into one named net
 each:
 
-- **VSW**: D1.1, K1.12, K2.12 — the raw supply rail via the two relays' NC
-  contacts and D1's anode. TB5/D4/C4/U5.1 sit on a separate, unnamed net
-  (same potential, reached only through the literal-wire chain below, not
-  through a VSW-flagged tap) - see Supply.
-- **+5V**: C5.1, D2.1, D3.1, K1.A2, K2.A2, Q1.1, R7.1, U5.2, U5.4, U1.21,
-  U2.16, U2.2, U2.3, U4.8, U3.14 — regulated 5V, from U5's OUT (pin 2) and
-  FB (pin 4, tied to OUT - see Drive/Supply below)
+- **VSW**: TB5.1, D4.1, C4.1, U5.1, D1.1, K1.12, K2.12 — the raw supply
+  rail: the screw terminal, the input protection and buck input, and the
+  motor side (the two relays' NC contacts and D1's cathode), all one net.
+  An earlier version of this file described the input side as "a
+  separate, unnamed net (same potential ...)". It was a separate net, and
+  therefore not the same potential: nothing joined them. See README 5.
+- **SW**: U5.2, D7.1, L1.1 — the buck's switch node. Not a supply rail.
+- **+5V**: C5.1, L1.2, U5.4, D2.1, D3.1, K1.A2, K2.A2, Q1.1, R7.1, U1.21,
+  U2.16, U2.2, U2.3, U4.8, U3.14, C6.1, C7.1 — regulated 5V, after L1. U5's FB (pin 4)
+  senses this side
 - **+3V3**: R5.1, R6.1, TB2.1, U1.1, U1.2 — from the ESP32 board's own
   regulator (real part has two physical 3V3 pins, merged onto one net by
   Kicad's power-symbol matching even though only pin 1 is wired), not
@@ -82,9 +89,9 @@ each:
   the rocker pull-ups. TB2 is also the planned physical source for a
   future ToF sensor's +3V3/GND (second wire under each of its screws,
   not a separate net or terminal - see README 8.1)
-- **GND**: C4.2, C5.2, C1.1, D4.2, PS1.2, Q5.3, Q3.3, Q4.3, Q2.1, R8.2, R9.2,
-  R2.2, R10.2, TB5.2, TB2.2, U5.3, U5.5, U1.22, U1.23, U1.24, U1.44, U2.8,
-  U4.5, U3.7
+- **GND**: C4.2, C5.2, C1.1, D4.2, D7.2, PS1.2, Q5.3, Q3.1, Q4.1, Q2.1, R8.2,
+  R9.2, R2.2, R10.2, TB5.2, TB2.2, U5.3, U5.5, U1.22, U1.23, U1.24, U1.44,
+  U2.8, U2.14, U2.9, U2.10, U2.11, U3.12, U3.13, U4.5, U3.7, C6.2, C7.2
 
 ## Connectors
 
@@ -117,7 +124,7 @@ part: Kicad's `Screw_Terminal_01x02`, 2-position, 2.54mm pitch.
   by function (§1.6: whichever conductor raises the desk), not by a fixed
   pin, so if bring-up shows this backwards, relabel here rather than
   rewire.
-- **TB5** (supply pair): 1=the unnamed VSW-potential net (see Power), 2=GND.
+- **TB5** (supply pair): 1=`VSW`, 2=GND.
   Mirrored (pins face right, toward the SUPPLY chain) rather than left
   (toward TB4) - see `sch.py`.
 - **TB1** (signal pair): 1=`HND_A` (also R3.2), 2=`HND_B` (also R4.2). No
@@ -149,12 +156,12 @@ unlike the classic ESP32, but ADC1 is still simpler).
 | 21 | (5V) | +5V | supply |
 | 22 | (GND) | GND | ground (1 of 4 GND pins, only this one wired) |
 | 1/2 | (3V3) | +3V3 | source for TB2/handset feed (2 physical pins, 1 wired, merged by Kicad's power matching) |
-| 10 | GPIO17 | DIR_A | R8.1, U3.2 (gate A input) |
-| 11 | GPIO18 | DIR_B | R9.1, U3.5 (gate B input) |
-| 27 | GPIO21 | PWM | R10.1, U3.10 (gate C input) |
+| 36 | GPIO39 | DIR_A | R8.1, U3.2 (gate A input) |
+| 37 | GPIO40 | DIR_B | R9.1, U3.5 (gate B input) |
+| 39 | GPIO42 | PWM | R10.1, U3.10 (gate C input) |
 | 12 | GPIO8 | MODE | unconnected (spare) |
-| 41 | GPIO1 | KICK | U2.1 (monostable A trigger input) |
-| 40 | GPIO2 | ISENSE | R1.1, R2.2 (divider midpoint) |
+| 4 | GPIO4 | KICK | U2.1 (monostable A trigger input) |
+| 40 | GPIO2 | ISENSE | R1.2, R2.1 (divider midpoint) |
 | 18 | GPIO12 | - | unconnected (spare) - was SDA, moved off this pin, see below |
 | 19 | GPIO13 | - | unconnected (spare) - was SCL, moved off this pin, see below |
 | 35 | GPIO38 | SDA | TB3.1 (ToF prep, Phase 2 not started) - fully routed, see README 8.1 |
@@ -162,11 +169,9 @@ unlike the classic ESP32, but ADC1 is still simpler).
 | 15 | GPIO9 | SW_UP | R3.1, R5.2 |
 | 16 | GPIO10 | SW_DN | R4.1, R6.2 |
 
-DIR_A/PWM (GPIO17/21) aren't the classic-ESP32 assignment this design used to
-use (GPIO21/27) - swapped so DIR_A, whose gate target is the topmost of the
-three AND gates below, lands on the topmost of these three MCU pins, and PWM
-(bottommost gate) lands on the bottommost; DIR_B (middle gate) was already in
-between. The other ~30 pins on this real part (GPIO4-7, most of the JTAG/UART
+This table matches `sch.py`'s `SIGNAL_GPIO` and `desk.yaml`. An earlier
+version listed GPIO17/18/21 and KICK on GPIO1, an assignment the schematic
+had already moved away from. The other ~30 pins on this real part (GPIO4-7, most of the JTAG/UART
 pins, etc.) are unconnected - normal for a full-featured real MCU symbol
 where a given design only uses a fraction of the breakout, not a sign of
 anything missing. `CHIP_PU` (pin 3, the board's own EN) is also left
@@ -177,13 +182,16 @@ Rocker dividers: `HND_A` → R3 (4k7) → node also pulled to +3V3 through R5
 (100k) → `SW_UP`. Same pattern for `HND_B`/R4/R6/`SW_DN`. Dry contacts, no
 clamp diodes (29V can never reach these conductors).
 
-## Watchdog + gating (U2 = 74HC123, U3 = 74HC08)
+## Watchdog + gating (U2 = 74HCT123, U3 = 74HCT08)
 
-- U2 pin 1 (A, trigger) ← `KICK` (U1.41, GPIO1)
+- U2 pin 1 (A, trigger) ← `KICK` (U1.4, GPIO4)
 - U2 pin 2 (B) and pin 3 (Clr) both tied to +5V (never retriggers or clears
   from those inputs)
-- U2 pins 14/15 (Cext/RCext) ↔ C1 (2u2) / R7 (100k) — sets the ~250ms pulse
-  width
+- U2 pin 15 (RCext) ← R7 (100k) from +5V, and C1 (2u2) to GND; pin 14
+  (Cext) → GND. So C1 sits across pins 14/15, as the datasheet requires.
+  Pulse width is K·R·C with K ≈ 0.45 for TI/Nexperia HCT123 at 5V, about
+  100ms. The control loop kicks at 200Hz, so that is ample margin
+- U2's second monostable is unused: pins 9/10/11 (A/B/Clr) → GND
 - U2 pin 13 (Q, watchdog output) → `WDOG` net → U3 pins 1, 4, 9 (the "A"
   input of each of the three AND gates)
 - U2 pin 4 (~Q) — unconnected
@@ -208,7 +216,7 @@ low (drive lines safe) before the MCU boots.
   **Q5.1** (gate). Q1 collector → +5V; Q2 collector → GND.
 - **Q5** (IRLZ44N, main PWM FET): gate ← Q1/Q2 emitters; source → GND;
   drain (`MRET`) → K1.14, K2.14, D1.2.
-- **D1** (SB560, freewheel): K → `MRET`; A → `VSW`.
+- **D1** (SB560, freewheel): A → `MRET`; K → `VSW`.
 - **Q3** (2N7000): gate ← U3 unit-1 output (pin 3); drain → K1's coil
   (`A1`/D2 node); source → GND.
 - **Q4** (2N7000): gate ← U3 unit-2 output (pin 6); drain → K2's coil

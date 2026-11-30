@@ -74,3 +74,17 @@ that file. Titles only, for a quick glance:
   external module's polarity.
 - [ ] `read_current_()` in `desk_cover.cpp` is a stub (IDF 4.x vs 5.x ADC call).
 - [ ] Phase 2 (position feedback, presets) not started.
+
+## Board revision 2 (after the first fab board, README §5 item 14)
+
+- [x] Fix the schematic: buck inductor + catch diode, VSW joined to the
+  supply, 2N7000 pinout, U2 timing pins, HCT parts, unused inputs. Done in
+  `sch.py`.
+- [ ] Bring `desk.kicad_pcb` in line with the schematic: add L1 and D7,
+  re-attach U1's 42 unconnected pads, apply the changed nets (U5.2, VSW,
+  U2.14, Q3/Q4, the grounded spare inputs), re-route.
+- [ ] Run `kicad-cli pcb drc --schematic-parity` before ordering, and add
+  it to `make check`.
+- [ ] Bench-test the watchdog on its own before anything else is trusted:
+  WDOG low with no kick, high while kicked, low again ~100 ms after the
+  last kick.

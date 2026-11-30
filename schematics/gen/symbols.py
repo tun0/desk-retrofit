@@ -63,19 +63,21 @@ RAILS = {}
 # (100k/10k/4k7/1k/20k) is a small-signal or pull-up/pull-down value,
 # none of them power resistors needing a bigger body.
 R_ = import_symbol(f"{KICAD_SYMBOLS}/Device.kicad_sym", "R",
-                   ref_dy=2.8, val_dy=-2.8, ref_dx=3.4, val_dx=3.4)
+                   ref_dy=1.27, val_dy=-1.27, ref_dx=2.54, val_dx=2.54)
 R_.footprint = "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal"
+R_.justify = "left"  # text starts beside the body, not centred over it
 # Default is a small ceramic disc, matching C3 (2u2 timing cap) - C1/C2
 # are 220uF electrolytics and need a much bigger radial-can footprint,
 # overridden per instance in sch.py's own place() calls.
 C_ = import_symbol(f"{KICAD_SYMBOLS}/Device.kicad_sym", "C",
-                   ref_dy=2.8, val_dy=-2.8, ref_dx=4.4, val_dx=4.4)
+                   ref_dy=1.27, val_dy=-1.27, ref_dx=3.81, val_dx=3.81)
 C_.footprint = "Capacitor_THT:C_Disc_D5.0mm_W2.5mm_P5.00mm"
+C_.justify = "left"
 # Default is small-signal DO-35 (1N4148), matching D2/D3/D4/D6 - D5
 # (SB560) is a bigger Schottky and needs DO-201AD, overridden per
 # instance in sch.py.
 DH = import_symbol(f"{KICAD_SYMBOLS}/Device.kicad_sym", "D",
-                   ref_dy=4.4, val_dy=-4.4)
+                   ref_dy=2.54, val_dy=-2.54)
 DH.footprint = "Diode_THT:D_DO-35_SOD27_P7.62mm_Horizontal"
 # Device.kicad_sym does have a generic bidirectional TVS ("D_TVS",
 # described in the library itself as "Bidirectional transient-voltage-
@@ -104,6 +106,19 @@ NMOS = import_symbol(f"{KICAD_SYMBOLS}/Transistor_FET.kicad_sym",
 # 1.27mm pitch wouldn't. Q1 (IRLZ44N) is TO-220 and needs the bigger
 # footprint, overridden per instance in sch.py.
 NMOS.footprint = "Package_TO_SOT_THT:TO-92_Wide"
+# 2N7000 (Q3/Q4) is S-G-D across its three legs (KiCad's own "2N7000"
+# symbol and onsemi's datasheet agree: 1=S, 2=G, 3=D), NOT G-D-S like the
+# IRLZ44N's TO-220. Using NMOS above for both put the gate signal on an
+# end pad and the drain on the middle one on the first fab board - see
+# README 5. Same body/pin geometry as NMOS, only the numbers differ.
+NMOS_SGD = import_symbol(f"{KICAD_SYMBOLS}/Transistor_FET.kicad_sym",
+                         "Q_NMOS_SGD", prefix="Q", ref_dy=1.27, val_dy=-1.27)
+NMOS_SGD.footprint = "Package_TO_SOT_THT:TO-92_Wide"
+# L1, the buck inductor (README 5: the first fab board had none). 330uH
+# power inductor - the footprint is a 14mm radial outline, sized for a
+# 14mm toroid laid flat or a drum core of similar diameter.
+L_ = import_symbol(f"{KICAD_SYMBOLS}/Device.kicad_sym", "L", prefix="L")
+L_.footprint = "Inductor_THT:L_Radial_D14.2mm_P10.00mm_Neosid_SD14"
 # M1 is the existing motor, not populated on this board.
 MOT = import_symbol(f"{KICAD_SYMBOLS}/Motor.kicad_sym", "Motor_DC",
                     prefix="M")
@@ -193,15 +208,10 @@ BUCK = import_symbol(f"{KICAD_SYMBOLS}/Regulator_Switching.kicad_sym",
 # large gull-wing leads at TO-220-like pitch, only the thermal tab needs
 # extra heat/dwell time - see conversation.
 BUCK.footprint = "Package_TO_SOT_SMD:TO-263-5_TabPin3"
-# OUT (pin 2) is generically typed "output" in the library, not
-# "power_out" - accurate for an adjustable part where OUT could feed
-# anything, but this fixed-5V regulator's OUT *is* the +5V source, and
-# ERC otherwise reports the whole +5V rail as undriven. Overridden the
-# same way a hand-drawn Sym's pins are edited.
-BUCK.pins_by_unit[1] = [
-    p if p[0] != "2" else (p[0], p[1], PWO, *p[3:])
-    for p in BUCK.pins_by_unit[1]
-]
+# OUT (pin 2) is the SWITCH node, not the 5V rail - its library type
+# ("output") is left alone. An earlier version retyped it "power_out" to
+# stop ERC reporting +5V as undriven; that error was the only tool-visible
+# hint that OUT had been wired straight to the rail (README 5).
 # Real part: ESP32-S3-DevKitC (Espressif's own devkit symbol, see
 # ESPRESSIF_SYMBOLS above). Bare devkit, no display - this hardware lives
 # under the desk, not somewhere a display would ever be seen; a display,

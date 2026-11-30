@@ -36,8 +36,8 @@ Do not read either file in full by default. Section map:
 These are safety properties, not preferences. Do not remove or "simplify"
 them without explicit discussion.
 
-1. **The watchdog gates drive downstream of the MCU.** A 74HC123 monostable
-   feeds a 74HC08 that gates all three drive lines. LEDC PWM keeps running in
+1. **The watchdog gates drive downstream of the MCU.** A 74HCT123 monostable
+   feeds a 74HCT08 that gates all three drive lines. LEDC PWM keeps running in
    hardware after a firmware hang, so stopping PWM in software is not a safety
    measure. The kick must come from the completed control loop, never a timer.
 2. **Relays change state only with the FET off and current decayed (~50 ms).**
@@ -144,6 +144,11 @@ GNU Make treats it as a disposable intermediate in the `.py → .kicad_sch →
 Don't remove that line.
 
 ## Open work
+
+- **The PCB is out of sync with the schematic.** `sch.py` was corrected
+  after the first fab board turned out not to work (README §5 item 14);
+  `desk.kicad_pcb` still has the old netlist and no L1/D7. Do not order
+  from it. See `TODO.md`.
 
 - `read_current_()` in `desk_cover.cpp` is implemented (IDF 4.x/5.x both
   handled via a preprocessor guard) but not yet compiled or flash-tested.

@@ -16,12 +16,13 @@ Purchase-ready BOM. Check off as ordered — don't delete rows.
 - [x] 220µF, ≥10V — qty 1 (C5)
 - [x] 2.2µF — qty 1 (C1)
 - [x] 100nF (0.1µF), ≥10V — qty 1 (C2)
+- [x] 100nF (0.1µF) ceramic, ≥10V — qty 2 (C6, C7: U2/U3 decoupling, board revision 2). From the AliExpress ceramic assortment already on hand, same as C2/C3 — nothing to order.
 - [x] 1nF — qty 1 (C3)
 
 ## Diodes
 
 - [x] 1N4148, DO-35 — qty 2 (D2, D3)
-- [ ] SB560, DO-201AD axial — qty 1 (D1), order 5
+- [ ] SB560, DO-201AD axial — qty 2 (D1, D7), order 5
 - [ ] TVS, 33V bidirectional (`P6KE33CA` or `1.5KE33CA`, axial) — qty 1 (D4), order 5
 
 ## Current sensor
@@ -38,18 +39,20 @@ Purchase-ready BOM. Check off as ordered — don't delete rows.
 
 ## ICs (THT/DIP)
 
-- [ ] 74HC123N / SN74HC123N, DIP-16 — qty 1 (U2), order 3. **Must be retriggerable** — not 74HC221.
+- [ ] 74HCT123N / CD74HCT123E, DIP-16 — qty 1 (U2), order 3. **Must be retriggerable** — not 74HCT221. **HCT, not HC** (README §5 item 14); a 74HC123 already bought fits the socket but is out of spec on a 3V3 input.
 - [ ] DIP-16 IC socket, 0.3"/7.62mm — qty 1, order 5
-- [ ] SN74HC08N, DIP-14 — qty 1 (U3), order 3
+- [ ] SN74HCT08N, DIP-14 — qty 1 (U3), order 3. **HCT, not HC**, same reason as U2.
 - [ ] DIP-14 IC socket, 0.3"/7.62mm — qty 1, order 5
 
 ## Buck regulator
+
+- [ ] 330 µH power inductor, through-hole — qty 1 (L1). Toroid or drum core, saturation current ≥ 1.5 A. Not an axial colour-ring choke.
 
 - [ ] LM2576HVS-5.0/NOPB, TO-263-5 SMD — qty 1 (U5), order 2. Must be the true **HV** variant.
 
 ## Relays
 
-- [ ] Omron `G5LE-1-5VDC`, SPDT/Form-C, 5V coil, 10A/250VAC-30VDC — qty 2 (K1, K2), order 4
+- [x] Songle `SRD-05VDC-SL-C`, SPDT/Form-C, 5V coil — qty 2 (K1, K2). Fitted. The Omron `G5LE-1-5VDC` ordered from TME arrived as 12V-coil Sanyou parts in a G5LE-labelled bag (all four), and TME had no correct stock to replace them — check the coil voltage printed on the relay itself, not the bag.
 
 ## Board-side terminals
 

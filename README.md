@@ -396,8 +396,9 @@ be on ADC1** — ADC2 is unusable while WiFi is active.
   GPIO0, 2, 12 and 15, since a pull resistor there fights the bootloader and
   GPIO12 pulled high selects the wrong flash voltage. The S3's strapping set
   differs; the principle holds.
-- **Watchdog.** A 74HC123 retriggerable monostable (~250 ms) gates all three
-  drive lines through a 74HC08. The ESP32 must keep kicking it. This sits
+- **Watchdog.** A 74HCT123 retriggerable monostable (~100 ms; §5 item 14 for
+  why not the 250 ms and the HC parts this said before) gates all three
+  drive lines through a 74HCT08. The ESP32 must keep kicking it. This sits
   **downstream of the MCU** deliberately: LEDC PWM keeps running in hardware
   after a firmware hang, so stopping PWM in software is not a safety measure.
 - **Sequencing.** Relays change state only with Q5 off and current decayed
@@ -529,6 +530,60 @@ MOQ and 1-2 weeks) replace milling's slow-but-immediate turnaround. No
 decision has been made yet - this is why it's a branch, not a change to
 the chosen design in §4.
 
+14. **Ordered the fab board without ever checking the schematic against a
+    datasheet, or the PCB against the schematic.** The first fab board was
+    assembled and powered before any of this was found; C5 reading ~1 V
+    was the first symptom. A full check then found five independent
+    faults, each of which alone stops the board working. All are fixed in
+    `sch.py`; the PCB has not been re-laid-out yet (see `TODO.md`).
+
+    - *The buck had no inductor and no catch diode.* U5's OUT pin was
+      treated as a regulated 5 V output and wired straight to +5V, FB and
+      C5. It is the switch node. The symbol's pin is even named "OUT", and
+      `symbols.py` overrode its type to "power output" to silence ERC's
+      undriven-rail error - silencing the one check that was pointing at
+      the problem. Fixed: L1 (330 µH) in series, D7 (SB560) to ground.
+    - *The motor rail was not connected to the supply.* The input side
+      (TB5, D4, C4, U5 VIN) was wired literally and later given a
+      `+29V_RAW` label; the relays and D1 used `VSW` power flags. Two
+      names, two nets. `NETLIST.md` recorded this as "a separate, unnamed
+      net (same potential ...)" - the netlist was read, the conclusion
+      drawn from it was wrong. Fixed: one net, `VSW`, as §4 always said.
+    - *Q3/Q4 used a G-D-S symbol.* True for the IRLZ44N's TO-220, not for
+      a 2N7000, which is S-G-D. The gate signal landed on the source leg.
+      Fixed: `Q_NMOS_SGD`.
+    - *U2's Cext and RCext pins were tied together.* The comment said
+      "per the 74HC123 R/C timing configuration"; the datasheet puts the
+      capacitor between the two pins, with Cext grounded. Fixed. This is
+      the watchdog (hard invariant 1), and it was never bench-tested.
+    - *42 of the ESP32 header's 44 pads had no net on the PCB.* The
+      schematic was right. Commit `64b1753` refreshed U1's footprint to
+      fix its courtyard, which dropped the pad nets; the re-route that
+      followed then had nothing to route and DRC, run without schematic
+      parity, stayed clean. Only SDA/SCL were re-attached, later.
+
+    Smaller things fixed in the same pass: U2/U3 are now 74HCT (a 74HC at
+    5 V wants 3.15 V for a high; a 3V3 GPIO does not guarantee that), the
+    unused inputs of both are grounded, and the watchdog timeout is taken
+    as the ~100 ms that 100k/2u2 actually gives (0.45·R·C for TI/Nexperia
+    parts) rather than the 250 ms that was assumed. (The schematic value
+    is plain "74HCT123"; the timeout lives here and in R7/C1, not in a
+    part label.) 100 ms is kept: the
+    loop kicks at 200 Hz, and a shorter timeout is the safer direction.
+
+    U2 and U3 also had no decoupling at all — the only 100n on +5V was
+    the ACS712's C2. C6/C7 (100n ceramic, one per chip, at its VCC pin)
+    were added: the relay coils and the 52 kHz buck share that rail, and
+    a supply glitch on the 74HCT123 can cut a watchdog pulse short.
+
+    Not changed: D4. A P6KE33CA's rated standoff (28.2 V) is slightly
+    under the 29 V rail, though its minimum breakdown (31.4 V) is above
+    it. A P6KE36CA fits the same footprint if that margin ever matters.
+
+    What would have caught each: `kicad-cli pcb drc --schematic-parity`
+    for the header, and reading each IC's datasheet application circuit
+    against the drawn one for the other four. Neither needs hardware.
+
 ---
 
 ## 6. Bill of materials
@@ -542,8 +597,9 @@ Rough EUR incl. BTW, Netherlands. Prices are budgeting figures, not quotes.
 | 2x 2N7000 MOSFET | relay coil drivers (Q3/Q4), TO-92 — through-hole | €1–2 |
 | IRLZ44N MOSFET | logic-level, 55V — see §6.2 | €1–2 |
 | BC337 + BC327 | discrete gate driver push-pull — see §6.2 | €1–2 |
-| 74HC123 + 74HC08 | watchdog and gating | €1–3 |
-| SB560 Schottky | freewheel | <€1 |
+| 74HCT123 + 74HCT08 | watchdog and gating. HCT, not HC: 3V3 inputs at a 5V supply — §5 item 14 | €1–3 |
+| 2x SB560 Schottky | motor freewheel (D1) and buck catch diode (D7) | <€1 |
+| 330 µH power inductor | L1, buck. Through-hole toroid or drum core, saturation current ≥ 1.5 A. Not an axial colour-ring choke | €1–3 |
 | 2x 1N4148 | relay coil flyback diodes (D2/D3), DO-35 | <€1 |
 | ACS712ELCTR-05B (bare) + SOIC-8→DIP-8 adapter | bidirectional, 5A — see §4.4/§6.5; switched from the ACS724xLCTR-05AB this design used earlier for real stock availability (pin-identical, see §6.6); the Pololu carrier is dropped either way, its 2 caps (C2/C3) now on the main board instead; or 10 mΩ shunt + INA240, similar cost | €2–5 |
 | LM2576HVS-5.0 buck | **must** be the true HV variant (60V input) — see §6.1/§6.5; SMD (TO-263-5), not the THT part this design used earlier, which proved unsourceable at hobbyist quantities | €6–9 |
@@ -667,8 +723,8 @@ Substitution criterion is the **package**, not just the part:
 
 | Part | Through-hole option |
 |---|---|
-| 74HC123 | `74HC123N` / `SN74HC123N`, DIP-16, socketed |
-| 74HC08 | `SN74HC08N`, DIP-14, socketed |
+| 74HCT123 | `74HCT123N` / `CD74HCT123E`, DIP-16, socketed |
+| 74HCT08 | `SN74HCT08N`, DIP-14, socketed |
 | BC337 / BC327 | TO-92 (already through-hole) |
 | IRLZ44N | TO-220 |
 | 2N7000 | TO-92 |
