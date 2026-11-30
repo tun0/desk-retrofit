@@ -719,10 +719,10 @@ s.place(BJT_PNP, "Q2", "BC327", BJT_X, q5_y, mirror="x",
 q4_c, q4_b, q4_e = s.pin("Q1", "1"), s.pin("Q1", "2"), s.pin("Q1", "3")
 q5_c, q5_b, q5_e = s.pin("Q2", "1"), s.pin("Q2", "2"), s.pin("Q2", "3")
 
-s.wire(q4_c, (q4_c[0], q4_c[1] - 6))
-tap(q4_c[0], q4_c[1] - 6, V5)
-s.wire(q5_c, (q5_c[0], q5_c[1] + 6))
-gnd_tap(q5_c[0], q5_c[1] + 6)
+s.wire(q4_c, (q4_c[0], q4_c[1] - 3.81))
+tap(q4_c[0], q4_c[1] - 3.81, V5)
+s.wire(q5_c, (q5_c[0], q5_c[1] + 3.81))
+gnd_tap(q5_c[0], q5_c[1] + 3.81)
 
 s.wire(q4_b, q5_b)
 s.junction(q4_b)
@@ -748,14 +748,14 @@ for ref, gate_unit in (("Q3", 1), ("Q4", 2)):
     s.place(NMOS_SGD, ref, "2N7000", DRAIN_X - NMOS_DX, pgy[1])
     s.wire(pgy, s.pin(ref, "2"))
     ps = s.pin(ref, "1")
-    s.wire(ps, (DRAIN_X, ps[1] + 15))
-    gnd_tap(DRAIN_X, ps[1] + 15)
+    s.wire(ps, (DRAIN_X, ps[1] + 3.81))
+    gnd_tap(DRAIN_X, ps[1] + 3.81)
 
 s.place(NMOS, "Q5", "IRLZ44N", Q1_X, Q1_Y,
         footprint="Package_TO_SOT_THT:TO-220-3_Vertical")
 q1_drain, q1_source = s.pin("Q5", "2"), s.pin("Q5", "3")
 # Gate already wired to the Q4/Q5 push-pull output above.
-GND_GAP = 8.0
+GND_GAP = 3.81  # 2u stub with the symbol's own 1.27
 s.wire(q1_source, (DRAIN_X, q1_source[1] + GND_GAP))
 gnd_tap(DRAIN_X, q1_source[1] + GND_GAP)
 
@@ -773,7 +773,7 @@ d5_bottom = s.pin("D1", "2")
 s.wire(q1_drain, (DRAIN_X, d5_bottom[1]), (MRETX, d5_bottom[1]))
 s.junction(d5_bottom)
 d5_top = s.pin("D1", "1")
-VS_GAP = 8.0
+VS_GAP = 3.81
 s.wire(d5_top, (DRAIN_X, d5_top[1] - VS_GAP))
 tap(DRAIN_X, d5_top[1] - VS_GAP, VS)
 
