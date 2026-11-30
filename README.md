@@ -701,6 +701,23 @@ the chosen design in §4.
     What would have caught each: `kicad-cli pcb drc --schematic-parity`
     for the header, and reading each IC's datasheet application circuit
     against the drawn one for the other four. Neither needs hardware.
+15. **Set the stall threshold above the supply's own limit.** The first
+    firmware tripped "obstruction" at an absolute 2.2 A, checked only in
+    `RUNNING`. At full duty motor current *is* supply current, which the PSU
+    caps at 1.8 A (correction 4 above), so that threshold could never be
+    reached: the firmware had no working collision check, only the 25 s
+    travel timeout. Extending the same check into `RAMPING` would have been
+    worse, not better: at low duty, motor current legitimately exceeds supply
+    current (APPENDIX §1.2), so a normal start under load would trip it.
+    Replaced with "current pinned near the supply limit for a sustained
+    period" — see §7.2.
+16. **Treated the current reading as unsigned.** U4 sits in the motor leg
+    (§4.4), so its output reverses with direction, and `read_current_()`
+    returns that signed value. The first firmware compared it directly
+    against the limit-switch threshold (`< 0.10 A`), so every DOWN move
+    read as "limit reached" on its first `RUNNING` tick. All thresholds now
+    compare magnitudes. The telemetry stays signed, since the sign shows
+    direction.
 
 ---
 
@@ -978,10 +995,61 @@ WiFi lives on core 1 and cannot stall it. Each tick reads current, runs the
 state machine, updates PWM duty, and *then* kicks the watchdog — after a
 completed iteration, never on a timer.
 
-States: `IDLE → SETTLING → RAMPING → RUNNING → STOPPING → IDLE`, plus a latched
-`FAULT`. Relay writes are legal in `IDLE` only, and every direction change
-routes through `SETTLING`. Enforcing that structurally is what stops a future
-refactor quietly switching a relay under load.
+States: `IDLE → SETTLING → RAMPING → RUNNING → STOPPING → DECAYING → IDLE`,
+plus a latched `FAULT`. Relay writes are legal in `IDLE` only, and every
+direction change routes through `SETTLING`. Enforcing that structurally is
+what stops a future refactor quietly switching a relay under load.
+`apply_relays_()` refuses (and logs) a write from any other state.
+
+**Why `DECAYING` exists.** The first version released the relays in the same
+tick that `STOPPING` reached 0% duty, and `fault_()` set duty 0 and released
+the relays together. Both broke §4.5's sequencing rule: Q5 off *and* current
+decayed (`settle_ms`, 50 ms) before any contact moves. Every exit now passes
+through `DECAYING` (FET off, relays held for `settle_ms`) and then `IDLE`,
+which is what releases the relays. A fault turns the FET off at once, waits
+in `DECAYING`, releases in `IDLE`, and only then latches into `FAULT`. So
+`FAULT` always holds the relays released (brake), rather than writing them
+itself.
+
+**Ramp-down starts from the duty on entry.** `STOPPING` first ramped from
+100% whatever the actual duty was. A short tap that stopped at, say, 3% duty
+therefore stepped up to ~98% before falling. It now falls from the captured
+duty at the full-scale slope (100% per `ramp_down_ms`), so a short move also
+stops sooner.
+
+**Current zero is measured, not assumed.** The ACS712 is ratiometric: its
+0 A output is VCC/2, and VCC is the 5 V buck rail (±5%), so the nominal
+2500 mV can be off by ±125 mV, which is ±0.68 A. That is larger than the
+0.10 A limit-switch threshold. `IDLE` therefore tracks the zero with a
+moving average (~0.3 s time constant), since current is known to be 0 there.
+The zero is bounded to 2500 mV ±10%, so a disconnected sensor cannot calibrate
+itself into looking healthy. Sensitivity (185 mV/A) is ratiometric too and is
+*not* corrected. Its ±5% matters far less than the offset, and correcting it
+from the same reading would also scale the ADC's own offset error into the
+result.
+
+**Stall detection is an interim rule.** It faults when |I| ≥ `stall_current`
+(1.7 A) continuously for `stall_ms` (300 ms), in `RUNNING` only. At full duty
+the PSU caps motor current near 1.8 A, so a stall shows as current *pinned*
+at the limit, not as an overshoot (see §5, correction 15). It is not checked
+in `RAMPING`, where motor current can legitimately exceed supply current. Two
+known weaknesses:
+- §2.4 *infers* that a loaded raise runs close to the supply limit. If it
+  really sits at the limit, this rule false-trips on heavy loads.
+- The 0.1 A margin is only ~5% against ADC and sensor error.
+
+Both get settled by the current traces in §8.2. Those traces are also the
+prerequisite for the dI/dt-against-baseline detector that APPENDIX §1.1
+recommends, which is what should eventually replace this rule.
+
+**Clearing a fault.** A stop command (rocker release, or stop from Home
+Assistant) clears `FAULT` once it has been latched for at least 2 s. A stop
+that arrives earlier is discarded. Letting go of the rocker promptly after a
+fault therefore leaves it latched, and clearing takes a fresh press. The rule
+is time-based only: holding the rocker more than 2 s past the fault and then
+releasing it *does* clear the fault. Any pending position target is dropped when the fault
+fires, so the desk never resumes a move on its own after the clear. Before
+this, `FAULT` had no exit except a reboot.
 
 Starting parameters: 20 kHz PWM, 500 ms ramp up, 300 ms ramp down, 50 ms
 settle. Tune the ramps by feel.
@@ -997,6 +1065,22 @@ settle. Tune the ramps by feel.
   (AND-gate through the 2N7000 coil drivers — see §6.3/NETLIST.md's Drive
   section), fixed by this design, not something a swappable module would
   determine.
+
+- **Dead-reckoned position is known-broken and deliberately left alone.** A
+  review found three problems:
+  - `tick_()` never stops at a position target, so it drives on to the limit.
+  - Position is assumed to be 0 at boot, so a DOWN (close) request is ignored
+    until the desk has first moved up.
+  - The position estimate is unclamped.
+
+  The rockers are affected too. `cover.open`/`cover.close` arrive as
+  position targets of 100%/0%, so a rocker press moves the desk only when the
+  estimate says it is not already there.
+
+  These are out of scope until phase 2 (§8). A time-based estimate that
+  drifts with load and direction isn't worth fixing when it will be replaced
+  by real sensing. APPENDIX §4.3's interim-preset idea depends on these being
+  fixed first.
 
 **Flash with the motor unplugged first.** Watch the log and the current sensor
 before anything can move.

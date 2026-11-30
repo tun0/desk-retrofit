@@ -47,7 +47,8 @@ cover:
     travel_mm: 500
     speed_mm_s: 25.0
     max_run_ms: 25000
-    stall_current: 2.2
+    stall_current: 1.7     # A, just under the PSU limit - README §7.2
+    stall_ms: 300
 
 sensor:
   - platform: template

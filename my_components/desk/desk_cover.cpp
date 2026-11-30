@@ -1,5 +1,7 @@
 #include "desk_cover.h"
 
+#include <cmath>
+
 #include "esphome/core/log.h"
 
 #include "freertos/FreeRTOS.h"
@@ -69,11 +71,29 @@ void DeskCover::tick_() {
 
   switch (this->state_.load()) {
     case DeskState::IDLE: {
+      // The only place relays are written. Releasing here, every tick, is
+      // what returns them to brake after DECAYING; it is idempotent.
+      this->apply_relays_(Dir::NONE);
+
+      // Current is known to be 0 here: FET off and relays released for at
+      // least settle_ms_. Track the ratiometric zero (~0.3 s time constant).
+      // Bounded to +/-10% of nominal so a disconnected sensor cannot
+      // calibrate itself into looking healthy.
+      {
+        float z = this->zero_mv_ + (this->last_sensor_mv_ - this->zero_mv_) / 64.0f;
+        this->zero_mv_ = z < 2250.0f ? 2250.0f : (z > 2750.0f ? 2750.0f : z);
+      }
+
+      if (this->fault_latched_) {
+        this->enter_(DeskState::FAULT);
+        break;
+      }
       if (req != 0) {
         this->dir_ = req > 0 ? Dir::UP : Dir::DOWN;
         this->set_duty_(0.0f);
         this->apply_relays_(this->dir_);
         this->move_started_ms_ = now;
+        this->over_since_ms_ = 0;
         this->enter_(DeskState::SETTLING);
       }
       break;
@@ -105,8 +125,9 @@ void DeskCover::tick_() {
         break;
       }
       // Current collapsing to zero means a limit switch opened. That is a
-      // normal, repeatable mechanical reference, not a fault.
-      if (amps < 0.10f) {
+      // normal, repeatable mechanical reference, not a fault. U4 sits in the
+      // motor leg, so its sign follows direction: compare magnitudes.
+      if (std::fabs(amps) < 0.10f) {
         ESP_LOGI(TAG, "limit reached (current collapsed)");
         if (this->dir_ == Dir::DOWN) {
           this->position_mm_.store(0.0f);
@@ -118,9 +139,21 @@ void DeskCover::tick_() {
         this->enter_(DeskState::STOPPING);
         break;
       }
-      if (amps > this->stall_a_) {
-        this->fault_("overcurrent / obstruction");
-        break;
+      // At full duty motor current equals supply current, so the PSU's
+      // 1.8 A limit caps it: a stall shows as current pinned near that
+      // limit, not as an overshoot. Interim rule until the README §8.2
+      // traces allow the dI/dt detector of APPENDIX §1.1. Not checked in
+      // RAMPING: at low duty motor current legitimately exceeds supply
+      // current (APPENDIX §1.2).
+      if (std::fabs(amps) >= this->stall_a_) {
+        if (this->over_since_ms_ == 0)
+          this->over_since_ms_ = now | 1;  // 0 is reserved for "not over"
+        if (now - this->over_since_ms_ >= this->stall_ms_) {
+          this->fault_("stall: current pinned at supply limit");
+          break;
+        }
+      } else {
+        this->over_since_ms_ = 0;
       }
       if (now - this->move_started_ms_ > this->max_run_ms_) {
         this->fault_("travel timeout");
@@ -130,12 +163,22 @@ void DeskCover::tick_() {
     }
 
     case DeskState::STOPPING: {
-      const float f = 1.0f - static_cast<float>(in_state) /
-                                 this->ramp_down_ms_;
+      // Fall from whatever duty we had on entry, at the full-scale slope
+      // (100% per ramp_down_ms_). Ramping from 100% regardless would step a
+      // short tap from a few percent up to ~98% before falling.
+      const float f = this->stop_from_duty_ -
+                      static_cast<float>(in_state) / this->ramp_down_ms_;
       this->set_duty_(f <= 0.0f ? 0.0f : f);
-      if (f <= 0.0f) {
-        // Release relays only once the FET is off and current has decayed.
-        this->apply_relays_(Dir::NONE);
+      if (f <= 0.0f)
+        this->enter_(DeskState::DECAYING);
+      break;
+    }
+
+    case DeskState::DECAYING: {
+      // FET is off; relays stay put until current has decayed. IDLE then
+      // releases them.
+      this->set_duty_(0.0f);
+      if (in_state >= this->settle_ms_) {
         this->dir_ = Dir::NONE;
         this->enter_(DeskState::IDLE);
       }
@@ -144,13 +187,25 @@ void DeskCover::tick_() {
 
     case DeskState::FAULT: {
       this->set_duty_(0.0f);
-      this->apply_relays_(Dir::NONE);
+      // Consume the flag every tick, so a stop sent during the hold period
+      // is discarded rather than acted on later.
+      if (this->clear_fault_.exchange(false) && in_state >= FAULT_HOLD_MS) {
+        ESP_LOGI(TAG, "fault cleared (%s)", this->fault_reason_);
+        this->fault_latched_ = false;
+        this->fault_reason_ = nullptr;
+        this->enter_(DeskState::IDLE);
+      }
       break;
     }
   }
 }
 
 void DeskCover::apply_relays_(Dir d) {
+  if (this->state_.load() != DeskState::IDLE) {
+    ESP_LOGE(TAG, "relay write outside IDLE refused (state %u)",
+             static_cast<unsigned>(this->state_.load()));
+    return;
+  }
   this->relay_up_->digital_write(d == Dir::UP);
   this->relay_down_->digital_write(d == Dir::DOWN);
 }
@@ -235,25 +290,33 @@ float DeskCover::read_current_() {
     mv = static_cast<int>(raw * 3300.0f / 4095.0f);
   }
 
-  // Undo the R1(10k)/R2(20k) divider, then the ACS712ELCTR-05B's own 2.5V
-  // bias and 185mV/A sensitivity (Allegro's datasheet figure, see README
-  // §4.4) - this part's transfer function really is linear over its full
-  // range, not a lookup table.
+  // Undo the R1(10k)/R2(20k) divider, then the ACS712ELCTR-05B's zero
+  // offset and 185mV/A sensitivity (Allegro's datasheet figure, see README
+  // §4.4). The offset is VCC/2, measured in IDLE rather than assumed - see
+  // zero_mv_. Signed: the sensor is in the motor leg, so DOWN reads
+  // negative.
   const float sensor_mv = mv * (10.0f + 20.0f) / 20.0f;
-  return (sensor_mv - 2500.0f) / 185.0f;
+  this->last_sensor_mv_ = sensor_mv;
+  return (sensor_mv - this->zero_mv_) / 185.0f;
 }
 
 void DeskCover::enter_(DeskState s) {
+  if (s == DeskState::STOPPING)
+    this->stop_from_duty_ = this->duty_;
   this->state_.store(s);
   this->state_entered_ms_ = millis();
 }
 
 void DeskCover::fault_(const char *why) {
+  // FET off now, no ramp. Relays are released by IDLE after DECAYING, which
+  // then latches into FAULT - never in the same tick as the FET turning off.
+  ESP_LOGW(TAG, "fault: %s", why);
   this->fault_reason_ = why;
+  this->fault_latched_ = true;
   this->set_duty_(0.0f);
-  this->apply_relays_(Dir::NONE);
   this->request_.store(0);
-  this->enter_(DeskState::FAULT);
+  this->target_mm_.store(-1.0f);  // never resume a move after the clear
+  this->enter_(DeskState::DECAYING);
 }
 
 // ---------------------------------------------------------------------
@@ -300,6 +363,7 @@ void DeskCover::control(const cover::CoverCall &call) {
   if (call.get_stop()) {
     this->target_mm_.store(-1.0f);
     this->request_.store(0);
+    this->clear_fault_.store(true);  // only acted on in FAULT
   }
   if (call.get_position().has_value()) {
     const float want = *call.get_position();
@@ -314,6 +378,8 @@ void DeskCover::dump_config() {
                 this->settle_ms_);
   ESP_LOGCONFIG(TAG, "  travel %u mm at %.1f mm/s, max run %u ms",
                 this->travel_mm_, this->speed_mm_s_, this->max_run_ms_);
+  ESP_LOGCONFIG(TAG, "  stall at %.2f A held %u ms", this->stall_a_,
+                static_cast<unsigned>(this->stall_ms_));
   LOG_PIN("  Relay up: ", this->relay_up_);
   LOG_PIN("  Relay down: ", this->relay_down_);
   LOG_PIN("  Watchdog: ", this->wdt_pin_);

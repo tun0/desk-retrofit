@@ -20,15 +20,18 @@ namespace esphome {
 namespace desk {
 
 // Motion is legal only in specific states. Relay writes are permitted in
-// IDLE alone; everything else must go through SETTLING first. Making that
+// IDLE alone (apply_relays_() refuses anywhere else): a move enters via
+// SETTLING, and every exit - normal stop or fault - leaves via DECAYING, so
+// relays only ever change with the FET off for settle_ms_. Making that
 // structural is what stops a later refactor switching a relay under load.
 enum class DeskState : uint8_t {
   IDLE,      // relays released, FET off, desk braked
-  SETTLING,  // direction chosen, waiting for current to decay
+  SETTLING,  // direction chosen, waiting for contacts to settle
   RAMPING,   // PWM climbing to full
   RUNNING,   // at speed
   STOPPING,  // PWM falling
-  FAULT,     // latched; requires an explicit clear
+  DECAYING,  // FET off, relays still held, waiting for current to decay
+  FAULT,     // latched; relays already released via DECAYING -> IDLE
 };
 
 enum class Dir : int8_t { NONE = 0, UP = 1, DOWN = -1 };
@@ -57,9 +60,10 @@ class DeskCover : public cover::Cover, public Component {
     this->travel_mm_ = travel_mm;
     this->speed_mm_s_ = speed_mm_s;
   }
-  void set_limits(uint32_t max_run_ms, float stall_a) {
+  void set_limits(uint32_t max_run_ms, float stall_a, uint32_t stall_ms) {
     this->max_run_ms_ = max_run_ms;
     this->stall_a_ = stall_a;
+    this->stall_ms_ = stall_ms;
   }
 
   // Telemetry for the YAML side (sensors, display, logging).
@@ -81,6 +85,9 @@ class DeskCover : public cover::Cover, public Component {
 
   static constexpr uint32_t TICK_HZ = 200;
   static constexpr uint32_t TICK_MS = 1000 / TICK_HZ;
+  // A stop arriving sooner than this after FAULT is ignored, so letting go
+  // of the rocker promptly after a fault does not clear it.
+  static constexpr uint32_t FAULT_HOLD_MS = 2000;
 
   output::FloatOutput *pwm_{nullptr};
   GPIOPin *relay_up_{nullptr};
@@ -100,8 +107,8 @@ class DeskCover : public cover::Cover, public Component {
   bool adc_calibrated_{false};
 
   uint32_t ramp_up_ms_{500}, ramp_down_ms_{300}, settle_ms_{50};
-  uint32_t travel_mm_{500}, max_run_ms_{25000};
-  float speed_mm_s_{25.0f}, stall_a_{2.2f};
+  uint32_t travel_mm_{500}, max_run_ms_{25000}, stall_ms_{300};
+  float speed_mm_s_{25.0f}, stall_a_{1.7f};
 
   // Written by the control task, read by the ESPHome loop.
   std::atomic<DeskState> state_{DeskState::IDLE};
@@ -112,12 +119,21 @@ class DeskCover : public cover::Cover, public Component {
   // Written by the ESPHome loop, read by the control task.
   std::atomic<float> target_mm_{-1.0f};   // <0 means "no target"
   std::atomic<int8_t> request_{0};        // +1 up, -1 down, 0 stop
+  std::atomic<bool> clear_fault_{false};  // a stop command was received
 
   Dir dir_{Dir::NONE};
   float duty_{0.0f};
   uint32_t state_entered_ms_{0};
   uint32_t move_started_ms_{0};
+  uint32_t over_since_ms_{0};  // when |I| first reached stall_a_, 0 = not
+  float stop_from_duty_{0.0f};  // duty_ on entry to STOPPING
+  // Sensor output at 0 A, in mV after undoing the divider. Nominally
+  // VCC/2 = 2500, but the ACS712 is ratiometric to a +/-5% buck rail, so it
+  // is re-measured continuously in IDLE, where current is known to be 0.
+  float zero_mv_{2500.0f};
+  float last_sensor_mv_{2500.0f};
   bool wdt_level_{false};
+  bool fault_latched_{false};
   const char *fault_reason_{nullptr};
 };
 

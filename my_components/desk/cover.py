@@ -27,6 +27,7 @@ CONF_TRAVEL_MM = "travel_mm"
 CONF_SPEED_MM_S = "speed_mm_s"
 CONF_MAX_RUN_MS = "max_run_ms"
 CONF_STALL_A = "stall_current"
+CONF_STALL_MS = "stall_ms"
 
 CONFIG_SCHEMA = (
     cover.COVER_SCHEMA.extend(
@@ -46,7 +47,10 @@ CONFIG_SCHEMA = (
             cv.Optional(CONF_SPEED_MM_S, default=25.0): cv.positive_float,
             # safety
             cv.Optional(CONF_MAX_RUN_MS, default=25000): cv.positive_int,
-            cv.Optional(CONF_STALL_A, default=2.2): cv.positive_float,
+            # Just under the 1.8 A supply limit, which caps motor current at
+            # full duty - see desk_cover.cpp RUNNING and README §7.2.
+            cv.Optional(CONF_STALL_A, default=1.7): cv.positive_float,
+            cv.Optional(CONF_STALL_MS, default=300): cv.positive_int,
         }
     ).extend(cv.COMPONENT_SCHEMA)
 )
@@ -73,4 +77,5 @@ async def to_code(config):
                            config[CONF_RAMP_DOWN_MS]))
     cg.add(var.set_settle_ms(config[CONF_SETTLE_MS]))
     cg.add(var.set_geometry(config[CONF_TRAVEL_MM], config[CONF_SPEED_MM_S]))
-    cg.add(var.set_limits(config[CONF_MAX_RUN_MS], config[CONF_STALL_A]))
+    cg.add(var.set_limits(config[CONF_MAX_RUN_MS], config[CONF_STALL_A],
+                          config[CONF_STALL_MS]))
