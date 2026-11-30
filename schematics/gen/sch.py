@@ -339,8 +339,8 @@ for num, rs, tref, jn in ((PIN["SW_UP"], "R3", "TB1", "1"),
     s.junction((nx, p[1]))
     # R4's row is below R3's, so its text goes under it, not across
     # R3's wire.
-    # Both in one column, pin 2 straight onto TB1's pin.
-    r34_x = NODEX[PIN["SW_DN"]] + 25
+    # Both in R3's column, a straight wire on to TB1.
+    r34_x = NODEX[PIN["SW_UP"]] + 25
     s.place(R_, rs, "4k7", r34_x, p[1], angle=90,
             **hres_text(r34_x, p[1], below=(rs == "R4")))
     s.wire((nx, p[1]), s.pin(rs, "1"))
