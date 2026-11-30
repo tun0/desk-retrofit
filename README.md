@@ -1022,14 +1022,16 @@ stops sooner.
 2500 mV can be off by ±125 mV, which is ±0.68 A. That is larger than the
 0.10 A limit-switch threshold. `IDLE` therefore tracks the zero with a
 moving average (~0.3 s time constant), since current is known to be 0 there.
-The zero is bounded to 2500 mV ±10%, so a disconnected sensor cannot calibrate
-itself into looking healthy. Sensitivity (185 mV/A) is ratiometric too and is
+If the zero drifts more than ±150 mV from 2500 mV (the rail tolerance plus
+margin), the firmware faults instead of following it. Past that point the
+sensor or its supply is broken, and a zero that far off could hide a stall. Sensitivity (185 mV/A) is ratiometric too and is
 *not* corrected. Its ±5% matters far less than the offset, and correcting it
 from the same reading would also scale the ADC's own offset error into the
 result.
 
-**Stall detection is an interim rule.** It faults when |I| ≥ `stall_current`
-(1.7 A) continuously for `stall_ms` (300 ms), in `RUNNING` only. At full duty
+**Stall detection is an interim rule.** It faults when |I|, low-passed over
+~25 ms so a single noisy sample cannot restart the timer, stays at or above
+`stall_current` (1.7 A) for `stall_ms` (300 ms), in `RUNNING` only. At full duty
 the PSU caps motor current near 1.8 A, so a stall shows as current *pinned*
 at the limit, not as an overshoot (see §5, correction 15). It is not checked
 in `RAMPING`, where motor current can legitimately exceed supply current. Two

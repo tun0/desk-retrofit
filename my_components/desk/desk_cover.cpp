@@ -56,6 +56,9 @@ void DeskCover::tick_() {
   const uint32_t in_state = now - this->state_entered_ms_;
   const float amps = this->read_current_();
   this->amps_.store(amps);
+  // One noisy sample must not reset the stall timer: the margin under the
+  // supply limit is only ~0.1 A.
+  this->amps_filt_ += (std::fabs(amps) - this->amps_filt_) / 5.0f;
 
   // Dead reckoning. Phase 2 replaces this with the ToF reading.
   if (this->state_.load() == DeskState::RUNNING ||
@@ -77,11 +80,14 @@ void DeskCover::tick_() {
 
       // Current is known to be 0 here: FET off and relays released for at
       // least settle_ms_. Track the ratiometric zero (~0.3 s time constant).
-      // Bounded to +/-10% of nominal so a disconnected sensor cannot
-      // calibrate itself into looking healthy.
-      {
-        float z = this->zero_mv_ + (this->last_sensor_mv_ - this->zero_mv_) / 64.0f;
-        this->zero_mv_ = z < 2250.0f ? 2250.0f : (z > 2750.0f ? 2750.0f : z);
+      // The 5 V rail's +/-5% moves it +/-125 mV; outside +/-150 mV the
+      // sensor (or its supply) is broken, and a zero that far off could
+      // mask a stall, so fault rather than follow it.
+      this->zero_mv_ += (this->last_sensor_mv_ - this->zero_mv_) / 64.0f;
+      if (!this->fault_latched_ && std::fabs(this->zero_mv_ - 2500.0f) > 150.0f) {
+        this->zero_mv_ = 2500.0f;
+        this->fault_("current sensor zero out of range");
+        break;
       }
 
       if (this->fault_latched_) {
@@ -93,7 +99,7 @@ void DeskCover::tick_() {
         this->set_duty_(0.0f);
         this->apply_relays_(this->dir_);
         this->move_started_ms_ = now;
-        this->over_since_ms_ = 0;
+        this->over_ = false;
         this->enter_(DeskState::SETTLING);
       }
       break;
@@ -145,15 +151,17 @@ void DeskCover::tick_() {
       // traces allow the dI/dt detector of APPENDIX §1.1. Not checked in
       // RAMPING: at low duty motor current legitimately exceeds supply
       // current (APPENDIX §1.2).
-      if (std::fabs(amps) >= this->stall_a_) {
-        if (this->over_since_ms_ == 0)
-          this->over_since_ms_ = now | 1;  // 0 is reserved for "not over"
+      if (this->amps_filt_ >= this->stall_a_) {
+        if (!this->over_) {
+          this->over_ = true;
+          this->over_since_ms_ = now;
+        }
         if (now - this->over_since_ms_ >= this->stall_ms_) {
           this->fault_("stall: current pinned at supply limit");
           break;
         }
       } else {
-        this->over_since_ms_ = 0;
+        this->over_ = false;
       }
       if (now - this->move_started_ms_ > this->max_run_ms_) {
         this->fault_("travel timeout");

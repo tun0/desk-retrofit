@@ -125,7 +125,9 @@ class DeskCover : public cover::Cover, public Component {
   float duty_{0.0f};
   uint32_t state_entered_ms_{0};
   uint32_t move_started_ms_{0};
-  uint32_t over_since_ms_{0};  // when |I| first reached stall_a_, 0 = not
+  uint32_t over_since_ms_{0};  // when filtered |I| first reached stall_a_
+  bool over_{false};
+  float amps_filt_{0.0f};      // |I| low-passed (~25 ms) for the stall check
   float stop_from_duty_{0.0f};  // duty_ on entry to STOPPING
   // Sensor output at 0 A, in mV after undoing the divider. Nominally
   // VCC/2 = 2500, but the ACS712 is ratiometric to a +/-5% buck rail, so it
