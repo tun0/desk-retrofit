@@ -37,4 +37,30 @@ def _place(self, sym, ref, value, x, y, *a, **kw):
 
 schlib.Schematic.place = _place
 
+labels = []
+junctions = []
+_orig_label = schlib.Schematic.label
+_orig_glabel = schlib.Schematic.glabel
+_orig_junction = schlib.Schematic.junction
+
+
+def _label(self, name, x, y, *a, **kw):
+    labels.append(schlib._snap_pt((x, y)))
+    return _orig_label(self, name, x, y, *a, **kw)
+
+
+def _glabel(self, name, x, y, *a, **kw):
+    labels.append(schlib._snap_pt((x, y)))
+    return _orig_glabel(self, name, x, y, *a, **kw)
+
+
+def _junction(self, *pts):
+    junctions.extend(schlib._snap_pt(p) for p in pts)
+    return _orig_junction(self, *pts)
+
+
+schlib.Schematic.label = _label
+schlib.Schematic.glabel = _glabel
+schlib.Schematic.junction = _junction
+
 import sch  # noqa: E402  (side effect: populates segs/places above)

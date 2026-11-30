@@ -269,8 +269,8 @@ s.wire(r4_bot, r5_top)
 tap_y = (r4_bot[1] + r5_top[1]) / 2
 s.wire(isense_pin, (RX, tap_y))
 s.junction((RX, tap_y))
-s.wire(r4_top, (r4_top[0] + 12, r4_top[1]))
-s.glabel("VIOUT", r4_top[0] + 12, r4_top[1])
+s.wire(r4_top, (r4_top[0] + 2.54, r4_top[1]))
+s.glabel("VIOUT", r4_top[0] + 2.54, r4_top[1])
 gnd_y = r5_bot[1] + 5
 s.wire(r5_bot, (RX, gnd_y))
 gnd_tap(RX, gnd_y)
@@ -504,8 +504,8 @@ pvcc = s.pin("U2", "16", unit=3)
 s.wire(pvcc, (pvcc[0], 108.95))
 tap(pvcc[0], 108.95, V5)
 pgnd = s.pin("U2", "8", unit=3)
-s.wire(pgnd, (pgnd[0], 147.32))
-gnd_tap(pgnd[0], 147.32)
+s.wire(pgnd, (pgnd[0], pgnd[1] + 3.81))
+gnd_tap(pgnd[0], pgnd[1] + 3.81)
 
 
 def decouple(ref, vcc, gnd, dx, gy):
@@ -523,7 +523,7 @@ def decouple(ref, vcc, gnd, dx, gy):
     s.junction((gnd[0], gy))
 
 
-decouple("C6", pvcc, pgnd, 15.24, 147.32)  # clear of U2C's text
+decouple("C6", pvcc, pgnd, 15.24, pgnd[1] + 3.81)  # clear of U2C's text
 
 # Cext/RCext tied together (per the 74HC123 R/C timing configuration),
 # feeding in from a shared row to their left instead of reaching back
@@ -537,8 +537,8 @@ decouple("C6", pvcc, pgnd, 15.24, 147.32)  # clear of U2C's text
 # wants.
 p14, p15 = s.pin("U2", "14", unit=1), s.pin("U2", "15", unit=1)
 ROW_Y = p15[1]  # R7/C1 row level with RCext, a straight run in
-s.wire(p14, (p14[0] - 2.54, p14[1]))
-gnd_tap(p14[0] - 2.54, p14[1])
+s.wire(p14, (p14[0] - 3.81, p14[1]))
+gnd_tap(p14[0] - 3.81, p14[1])
 
 # Unused second monostable: inputs tied low (Clr low holds it reset), not
 # left floating - a floating CMOS input can sit mid-rail and draw
@@ -564,12 +564,12 @@ s.wire(r3_hi, (r3_hi[0], 108.95))
 tap(r3_hi[0], 108.95, V5)
 s.wire(r3_lo, (p14[0], ROW_Y))
 
-C3X = 257.81
+C3X = R3X - 3.81 - 5.08  # 2u from C1's pin to R7's column
 s.place(C_, "C1", "2u2", C3X, ROW_Y, angle=90, **hres_text(C3X, ROW_Y, gap=1.27))  # taller plates
 c3_l, c3_r = s.pin("C1", "1"), s.pin("C1", "2")
 s.wire(c3_r, r3_lo)
 
-GNDX = 248.92
+GNDX = c3_l[0] - 3.81  # 2u GND stub
 s.wire(c3_l, (GNDX, ROW_Y))
 gnd_tap(GNDX, ROW_Y)
 
@@ -703,11 +703,11 @@ DRAIN_X = 395.0  # shared column for Q1/Q2/Q3's drain/source stack
 Q1_X, Q1_Y = DRAIN_X - NMOS_DX, 330.0
 gate_px, gate_py = NMOS.offset("1")
 q1_gate = (Q1_X + gate_px, Q1_Y - gate_py)
-BJT_GAP = 4.0
+BJT_GAP = 5.08  # 2u emitter tie
 _, npn_e_py = BJT_NPN.offset("3")
 q4_y = pu6[1]
 q5_y = q4_y - 2 * npn_e_py + BJT_GAP
-BJT_X = 355.0
+BJT_X = 349.92  # 4u from R11 either side
 # Ref/value right of the emitter-tie column (mid_x below), not on it.
 BJT_TX = BJT_X + BJT_NPN.offset("3")[0] + 8.89
 s.place(BJT_NPN, "Q1", "BC337", BJT_X, q4_y, ref_at=(BJT_TX, q4_y - 1.27),
@@ -765,7 +765,7 @@ MRETX = 450.0
 # rather than stretched out - its pin 2 lands exactly on the corner
 # already in Q1's drain wire above, so it taps in with a junction
 # instead of its own separate run over.
-D5_GAP = 8.0
+D5_GAP = 10.16
 s.place(DH, "D1", "SB560", DRAIN_X, q1_drain[1] - D5_GAP - 3.81, angle=270,
         footprint="Diode_THT:D_DO-201AD_P12.70mm_Horizontal",
         **vtext(DRAIN_X, q1_drain[1] - D5_GAP - 3.81))
@@ -826,8 +826,8 @@ for i, (ref, val, qref, dref) in enumerate((
     nc = s.pin(ref, "12")
     # A glabel, not tap(): the power arrow's text rose onto NO's MRET
     # wire one pin-pitch above.
-    s.wire(nc, (nc[0] - 4, nc[1]))
-    s.glabel("VSW", nc[0] - 4, nc[1], angle=180)
+    s.wire(nc, (nc[0] - 2.54, nc[1]))
+    s.glabel("VSW", nc[0] - 2.54, nc[1], angle=180)
 
     # NO ties to the shared MRET column, also to the left.
     no = s.pin(ref, "14")
@@ -892,8 +892,8 @@ s.wire(VCC_BR, (C4X, VCC_BR[1]))
 s.junction(VCC_BR)
 c4_bot = s.pin("C2", "2")
 # Short drop: a longer one ended on VIOUT's label row below.
-s.wire(c4_bot, (c4_bot[0], c4_bot[1] + 2.54))
-gnd_tap(c4_bot[0], c4_bot[1] + 2.54)
+s.wire(c4_bot, (c4_bot[0], c4_bot[1] + 3.81))
+gnd_tap(c4_bot[0], c4_bot[1] + 3.81)
 
 p_filter = s.pin("U4", "6")
 C5X = p_filter[0] + 10
@@ -1009,7 +1009,7 @@ s.note("SUPPLY", j2_vsw[0] + 15, 80, 2.8)
 # plain tap()/gnd_tap() calls, same as before.
 
 SY = j2_vsw[1]
-GAP = 25.0
+GAP = 25.4  # one SUPPLY pitch between facing pins
 # F1 (fuse) removed entirely - the wall supply already current-limits
 # (CLAUDE.md's own hard invariant: that limit is the desk's only
 # collision protection, already relied on elsewhere in this design), so
@@ -1065,7 +1065,8 @@ s.wire(c1_hi, s.pin("U5", "1"))
 # net and K1/K2/D1's VSW taps connected to nothing but each other, so the
 # motor had no supply on the first fab board (README 5).
 s.junction(c1_hi)
-tap(c1_hi[0], c1_hi[1], VS)
+s.wire(c1_hi, (c1_hi[0], c1_hi[1] - 3.81))
+tap(c1_hi[0], c1_hi[1] - 3.81, VS)
 
 u1_out = s.pin("U5", "2")
 u1_gnd = s.pin("U5", "3")
@@ -1088,7 +1089,7 @@ gnd_tap(u1_onoff[0], GND_Y)
 # end taps up into it.
 c2_hi = s.pin("C5", "1")
 s.wire(u1_fb, c2_hi)
-BUCK_SWX = u1_out[0] + 7.62
+BUCK_SWX = u1_out[0] + 10.16
 sw = (BUCK_SWX, u1_out[1])
 s.place(DH, "D7", "SB560", BUCK_SWX, u1_out[1] + 3.81, angle=270,
         footprint="Diode_THT:D_DO-201AD_P12.70mm_Horizontal",
@@ -1096,7 +1097,7 @@ s.place(DH, "D7", "SB560", BUCK_SWX, u1_out[1] + 3.81, angle=270,
 d7_k, d7_a = s.pin("D7", "1"), s.pin("D7", "2")
 s.wire(d7_a, (d7_a[0], GND_Y))
 gnd_tap(d7_a[0], GND_Y)
-L1X = BUCK_SWX + 10.16
+L1X = BUCK_SWX + 13.97  # 4u from the SW node to L1
 s.place(L_, "L1", "330u", L1X, u1_out[1], angle=90,
         **hres_text(L1X, u1_out[1], below=True))  # FB runs just above
 l1_a, l1_b = sorted((s.pin("L1", "1"), s.pin("L1", "2")))
@@ -1106,7 +1107,8 @@ s.label("SW", u1_out[0] + 1.27, u1_out[1])
 s.wire(l1_b, (l1_b[0], u1_fb[1]))
 s.junction((l1_b[0], u1_fb[1]))
 s.junction(c2_hi)
-tap(c2_hi[0], c2_hi[1], V5)
+s.wire(c2_hi, (c2_hi[0], c2_hi[1] - 3.81))
+tap(c2_hi[0], c2_hi[1] - 3.81, V5)
 
 c2_lo = s.pin("C5", "2")
 s.wire(c2_lo, (c2_lo[0], GND_Y))
@@ -1117,8 +1119,8 @@ gnd_tap(c2_lo[0], GND_Y)
 # label - see that section. VIOUT (this pin) just needs a dead-end stub
 # of its own now, matching label, same mechanism WDOG uses.
 p_out = s.pin("U4", "7")
-s.wire(p_out, (p_out[0] + 12, p_out[1]))
-s.glabel("VIOUT", p_out[0] + 12, p_out[1])
+s.wire(p_out, (p_out[0] + 2.54, p_out[1]))
+s.glabel("VIOUT", p_out[0] + 2.54, p_out[1])
 
 
 # ================================================================= leg ====
@@ -1322,7 +1324,7 @@ s.wire(down_com, (down_com[0], BOTY_COM), (j4_2[0], BOTY_COM), j4_2)
 # order (see SUPPLY) - README doesn't pin down which OEM throw (NC vs
 # NO) is which conductor; swap the two glabels below if bring-up shows
 # the dry-contact reading inverted, nothing else needs to change.
-pigtail_break(j4_1, "HND_A", None, 0, 3.81, -2.54)
+pigtail_break(j4_1, "HND_A", None, 0, 5.08, -2.54)  # 3u: clears UP COM's row
 s.junction(j4_1)
 s.note("W2 (cont'd): from J1, elsewhere on this sheet", j4_1[0] - 45, j4_1[1] - 20.5, 1.0)
 for pin_, net, dx in ((j4_2, "HND_B", -2.54), (j4_3, "+3V3", 2.54),
