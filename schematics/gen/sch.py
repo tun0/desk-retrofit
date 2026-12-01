@@ -174,7 +174,10 @@ tap(mcu_3v3[0], mcu_3v3[1] - 14, V3)
 # this is an N16R8/octal-PSRAM part), avoid native USB (19/20), keep
 # ISENSE on an ADC1-capable pin.
 SIGNAL_GPIO = {"KICK": 4, "ISENSE": 2, "MODE": 8, "SW_UP": 9, "SW_DN": 10,
-               "SDA": 38, "SCL": 41, "DIR_A": 39, "DIR_B": 40, "PWM": 42}
+               "SDA": 38, "SCL": 21, "DIR_A": 39, "DIR_B": 41, "PWM": 42}
+# DIR_B moved GPIO40 -> GPIO41 (revision 2): in USB-OTG download boot
+# the ROM drives MTDO (GPIO40) high, which R9 cannot hold low, so K2
+# could pull in during boot. MTDI (GPIO41) stays an input there.
 # SDA/SCL moved from GPIO12/13 (physical pins 18/19) to GPIO38/41
 # (physical pins 35/38) - see conversation. Not a firmware-arbitrary
 # choice: pins 18/19 sit in a part of U2's real footprint where the PCB
@@ -183,12 +186,15 @@ SIGNAL_GPIO = {"KICK": 4, "ISENSE": 2, "MODE": 8, "SW_UP": 9, "SW_DN": 10,
 # 35/38 sit immediately next to DIR_A/DIR_B/PWM (pins 36/37/39) - GPIOs
 # that already route successfully from that exact neighborhood. Neither
 # is strapping/PSRAM-reserved/native-USB (same constraints as before).
+# SCL then moved again, GPIO41 -> GPIO21 (board revision 2): the milling
+# constraint above no longer applies to a fab board, and GPIO21 is on
+# the same side as SDA, so TB3 wires straight to U1 instead of by label.
 PIN = {sig: GPIO_PIN[g] for sig, g in SIGNAL_GPIO.items()}
 
 OUT = {PIN["DIR_A"]: "DIR_A", PIN["DIR_B"]: "DIR_B", PIN["PWM"]: "PWM",
        PIN["MODE"]: None, PIN["KICK"]: "KICK", PIN["ISENSE"]: "ISENSE",
-       PIN["SDA"]: "SDA", PIN["SCL"]: "SCL", PIN["SW_UP"]: "SW_UP",
-       PIN["SW_DN"]: "SW_DN"}
+       PIN["SDA"]: "SDA", PIN["SCL"]: "SCL", PIN["SW_UP"]: "SW_A",
+       PIN["SW_DN"]: "SW_B"}
 pins = {k: s.pin("U1", k) for k in OUT}
 
 # Every direct breakout off U2's own body gets the SAME stub length and
@@ -220,13 +226,10 @@ pins = {k: s.pin("U1", k) for k in OUT}
 STUB_LEN = 20.0
 # ISENSE isn't in this list - see the current-sense divider below, which
 # wires straight to U2's own pin instead of a uniform stub+label.
-RIGHT_SIDE = (PIN["KICK"], PIN["SW_UP"], PIN["SW_DN"],
-              PIN["SDA"])
-# SCL (GPIO41/pin38) is drawn on the symbol's LEFT side (checked directly
-# against MCU.pins_by_unit, same as the DIR_A/DIR_B/PWM warning above -
-# SDA's new pin (35) is still RIGHT_SIDE, SCL's isn't, they don't have to
-# match each other).
-LEFT_SIDE = (PIN["DIR_A"], PIN["DIR_B"], PIN["PWM"], PIN["SCL"])
+# SDA/SCL aren't in either list: TB3 is wired straight to their pins
+# (see the ToF section).
+RIGHT_SIDE = (PIN["KICK"], PIN["SW_UP"], PIN["SW_DN"])
+LEFT_SIDE = (PIN["DIR_A"], PIN["DIR_B"], PIN["PWM"])
 for num in RIGHT_SIDE:
     p = pins[num]
     x = p[0] + STUB_LEN
@@ -269,6 +272,17 @@ s.wire(r4_bot, r5_top)
 tap_y = (r4_bot[1] + r5_top[1]) / 2
 s.wire(isense_pin, (RX, tap_y))
 s.junction((RX, tap_y))
+# C8 holds the ADC's sample-and-hold kick off the 6.7k divider and,
+# with C3 (47n on U4's FILTER, ~2kHz), keeps PWM ripple out of the
+# single-sample end-stop decisions.
+# Beside R2, not on the tap wire: below that wire is KICK's label row.
+C8X = RX + 10.16
+s.place(C_, "C8", "100n", C8X, r5_top[1] + 3.81)
+s.wire(r5_top, s.pin("C8", "1"))
+s.junction(r5_top)
+c8_bot = s.pin("C8", "2")
+s.wire(c8_bot, (C8X, c8_bot[1] + 5.08))
+gnd_tap(C8X, c8_bot[1] + 5.08)
 s.wire(r4_top, (r4_top[0] + 2.54, r4_top[1]))
 s.glabel("VIOUT", r4_top[0] + 2.54, r4_top[1])
 gnd_y = r5_bot[1] + 5
@@ -441,25 +455,28 @@ s.note(NOTE_TEXT, j3_cx - len(NOTE_TEXT) * 1.7 * 0.6 / 2, note_y, 1.7)
 # Not a real connection yet - Phase 2 (README 8) isn't started. This just
 # breaks SDA/SCL out to a screw terminal now, while the board is being
 # built anyway, so adding the VL53L1X later doesn't need a re-spin.
-# +3V3/GND for it are NOT a separate terminal (was TB6, dropped - see
-# conversation): TB4 right above already carries +3V3/GND to the
-# handset, and the plan is to land a second wire under each of TB4's own
-# two screws for the ToF sensor instead of adding another connector.
-# Only reason this needed its own terminal at all rather than also
-# sharing TB3: SDA/SCL are a distinct signal pair with nowhere existing
-# to splice into. Same TERM2 part as TB1-4 (already bought in bulk for
-# those), same x column as TB3/TB4 above for visual consistency
-# (unmirrored, like TB3 - no J-connector forcing a side here).
-TOF_Y = note_y + 20
-s.place(TERM2, "TB3", "ToF signal pair", 584.14, TOF_Y)
-# SDA/SCL connect purely by matching label name to U2's own stub above
-# (see CONTROLLER) - same mechanism as every other U2 breakout on this
-# sheet, no physical wire needs to reach that far.
-tof_sda, tof_scl = s.pin("TB3", "1"), s.pin("TB3", "2")
-# Labels on TB3's pin side (its pins face left), not across its body.
-for pin_, net in ((tof_sda, "SDA"), (tof_scl, "SCL")):
-    s.wire(pin_, (pin_[0] - 2.54, pin_[1]))
-    s.glabel(net, pin_[0] - 2.54, pin_[1], angle=180)
+# TB6 carries the sensor's +3V3/GND (board revision 2; before that the
+# plan was a second wire under each of TB2's screws, which assumed those
+# clamps take two wires). Same TERM2 part as TB1/TB2/TB4/TB5. Sits just right of
+# U1's lower pins, below SDA's own stub, so the pair reads as part of the
+# controller rather than of the handset interface.
+# SDA (GPIO38) runs straight into TB3 pin 2; SCL (GPIO21, four pins
+# higher) drops to pin 1 one row above. TB3's order is free.
+p_sda, p_scl = pins[PIN["SDA"]], pins[PIN["SCL"]]
+s.place(TERM2, "TB3", "ToF signal pair", p_sda[0] + 25.4, p_sda[1] - 2.54)
+tof_scl, tof_sda = s.pin("TB3", "1"), s.pin("TB3", "2")
+s.wire(p_sda, tof_sda)
+s.label("SDA", p_sda[0] + 5.08, p_sda[1])
+scl_x = tof_scl[0] - 7.62
+s.wire(p_scl, (scl_x, p_scl[1]), (scl_x, tof_scl[1]), tof_scl)
+s.label("SCL", p_scl[0] + 5.08, p_scl[1])
+s.place(TERM2, "TB6", "ToF power pair", p_sda[0] + 25.4, p_sda[1] + 12.7)
+tof_v, tof_g = s.pin("TB6", "1"), s.pin("TB6", "2")
+tof_px = tof_v[0] - 5.08
+s.wire(tof_v, (tof_px, tof_v[1]), (tof_px, tof_v[1] - 3.81))
+tap(tof_px, tof_v[1] - 3.81, V3)
+s.wire(tof_g, (tof_px, tof_g[1]), (tof_px, tof_g[1] + 3.81))
+gnd_tap(tof_px, tof_g[1] + 3.81)
 
 # ===================================================== watchdog + gating ==
 s.note("WATCHDOG + GATING", 250, 80, 2.8)
@@ -478,8 +495,9 @@ s.place(MONO, "U2", "74HCT123", U3X, u3_y, unit=1,
 # Unit 3 (shared VCC/GND) sits beside unit 1 now, same row, instead of
 # above it - default ref/value placement (beside, not above) already
 # suits a power-only unit with no body room above.
-s.place(MONO, "U2", "74HCT123", U3X + 21.59, u3_y, unit=3,
-        **pwr_text(U3X + 21.59, u3_y))
+U2C_X = U3X + 66.04  # power unit after the spare half, C6 beside it
+s.place(MONO, "U2", "74HCT123", U2C_X, u3_y, unit=3,
+        **pwr_text(U2C_X, u3_y))
 
 pa = s.pin("U2", "1", unit=1)
 # KICK arrives here via JPDRV2, the destination half of JPDRV's pigtail
@@ -543,7 +561,7 @@ gnd_tap(p14[0] - 3.81, p14[1])
 # Unused second monostable: inputs tied low (Clr low holds it reset), not
 # left floating - a floating CMOS input can sit mid-rail and draw
 # shoot-through current. Its Cext/RCext and outputs stay open.
-U2B_X = U3X + 66.04  # room for C6 beside U2C
+U2B_X = U3X + 40.64  # its input bus clears U2A's Q column
 s.place(MONO, "U2", "74HCT123", U2B_X, u3_y, unit=2,
         **ic_text(U2B_X, u3_y, -7.62, 7.62))
 u2b_a, u2b_b = s.pin("U2", "9", unit=2), s.pin("U2", "10", unit=2)
@@ -645,9 +663,18 @@ targets = [pa, gate_targets[PIN["DIR_A"]], gate_targets[PIN["DIR_B"]],
            gate_targets[PIN["PWM"]]]
 labels = ["KICK", "DIR_A", "DIR_B", "PWM"]
 for target, label in zip(targets, labels):
-    x = target[0] - 8
+    x = target[0] - (20.32 if label == "KICK" else 8)
     s.wire(target, (x, target[1]))
     s.glabel(label, x, target[1], angle=180)
+
+# KICK is high-impedance through ESP32 reset; R12 holds U2's trigger
+# input quiet so noise can't retrigger it and keep WDOG high.
+kick_rx = pa[0] - 15.24
+s.place(R_, "R12", "100k", kick_rx, pa[1] + 3.81)
+s.junction((kick_rx, pa[1]))
+r12_bot = s.pin("R12", "2")
+s.wire(r12_bot, (kick_rx, r12_bot[1] + 3.81))
+gnd_tap(kick_rx, r12_bot[1] + 3.81)
 
 s.note("hold drive lines safe before boot", 250, 300, 1.5)
 
@@ -658,7 +685,8 @@ s.note("hold drive lines safe before boot", 250, 300, 1.5)
 # was previously above (y=200), which put its GND stub right through
 # U6A's own body (the first gate, at y=215) - moving past the last gate
 # instead gives both stubs open space to land in, so they're shorter too.
-U6P_Y = 332
+U6D_Y = 332  # spare gate first, power unit below it
+U6P_Y = U6D_Y + 40
 s.place(AND2, "U3", "74HCT08", U6X, U6P_Y, unit=5,
         **pwr_text(U6X, U6P_Y))
 u6_vcc, u6_gnd = s.pin("U3", "14", unit=5), s.pin("U3", "7", unit=5)
@@ -670,7 +698,6 @@ decouple("C7", u6_vcc, u6_gnd, 15.24, u6_gnd[1] + 4)
 
 # Unused fourth gate: both inputs tied low, same reasoning as U2's spare
 # half above.
-U6D_Y = U6P_Y + 40
 s.place(AND2, "U3", "74HCT08", U6X, U6D_Y, unit=4,
         **ic_text(U6X, U6D_Y, -3.81, 5.08))
 u6d_a, u6d_b = s.pin("U3", "12", unit=4), s.pin("U3", "13", unit=4)
@@ -730,6 +757,14 @@ s.wire(q4_e, q5_e)
 s.junction(q4_e)
 mid_x = q4_e[0] + 6
 s.wire(q4_e, (mid_x, q4_e[1]), (mid_x, q1_gate[1]), q1_gate)
+# The follower leaves the gate about one Vbe up when off; R13 bleeds it
+# to source.
+r13_x = 372.11
+s.place(R_, "R13", "10k", r13_x, q1_gate[1] + 3.81)
+s.junction((r13_x, q1_gate[1]))
+r13_bot = s.pin("R13", "2")
+s.wire(r13_bot, (r13_x, r13_bot[1] + 3.81))
+gnd_tap(r13_x, r13_bot[1] + 3.81)
 
 # base resistor, straight in line with U6C's output and Q4's base.
 r7_x = (pu6[0] + q4_b[0]) / 2
@@ -790,8 +825,8 @@ tap(DRAIN_X, d5_top[1] - VS_GAP, VS)
 A1_OFF = 5.08  # A1's own y offset from centre at this rotation
 COMX = {}
 for i, (ref, val, qref, dref) in enumerate((
-        ("K1", "energized = UP (raises desk)", "Q3", "D2"),
-        ("K2", "energized = DOWN (lowers desk)", "Q4", "D3"))):
+        ("K1", "SRD-05VDC-SL-C", "Q3", "D2"),
+        ("K2", "SRD-05VDC-SL-C", "Q4", "D3"))):
     drain_y = s.pin(qref, "3")[1]
     k_y = drain_y - A1_OFF
     # ref/value beside the body (half-width 10.16 + 1.27, left-justified),
@@ -856,7 +891,7 @@ s.label("MRET", MRETX, d5_bottom[1] - 6)
 # match rather than forcing the part into the old layout. IP+/IP- are
 # interchangeable for this design (README 4.4 - either leg works,
 # current direction isn't used) - IP- (the lower pin) goes to K1 since
-# K1 sits below; IP+ (the upper pin) goes to J2's MOT_B since J2 sits
+# K1 sits below; IP+ (the upper pin) goes to J2's MOT_1 since J2 sits
 # above. FILTER (pin 6) gets its own cap to GND below (C5) - see there.
 # Underneath J2 (same x) leaves ample room on every side, clear of
 # MRETX (now on the far side of K1/K2, to their left) and clear of the
@@ -864,7 +899,7 @@ s.label("MRET", MRETX, d5_bottom[1] - 6)
 U5X = 560.0
 # Y chosen so IP- lands exactly on K1's own COM row (now pointing right
 # after the rotation above) - straight wire instead of a jog.
-U5Y = s.pin("K1", "11")[1] - 5.08
+U5Y = s.pin("K2", "11")[1] - 5.08
 s.place(ACS, "U4", "ACS712ELCTR-05B", U5X, U5Y)
 p_vcc, p_gnd = s.pin("U4", "8"), s.pin("U4", "5")
 s.wire(p_vcc, (p_vcc[0], p_vcc[1] - 8.89))
@@ -897,28 +932,27 @@ gnd_tap(c4_bot[0], c4_bot[1] + 3.81)
 
 p_filter = s.pin("U4", "6")
 C5X = p_filter[0] + 10
-s.place(C_, "C3", "1n", C5X, p_filter[1] + 3.81)
+s.place(C_, "C3", "47n", C5X, p_filter[1] + 3.81)
 s.wire(p_filter, (C5X, p_filter[1]))
 c5_bot = s.pin("C3", "2")
 s.wire(c5_bot, (c5_bot[0], c5_bot[1] + 8))
 gnd_tap(c5_bot[0], c5_bot[1] + 8)
 
+# U4 sits in K2's leg (MOT_2), level with K2's COM: K1's rise to TB4
+# then starts above U4's row and K2's run never crosses it. Which leg
+# carries U4 doesn't matter (README 4.4); the firmware uses |current|.
 pk1 = (COMX["K1"], s.pin("K1", "11")[1])
-ip_minus = s.pin("U4", "3")
-# pk1 and ip_minus already share a y (U5Y is chosen for exactly this),
-# so a straight 2-point wire - a 3-point version with a now-coincident
-# middle waypoint produced an invisible zero-length first segment.
-s.wire(pk1, ip_minus)
-s.label("DRV_UP", COMX["K1"], pk1[1])
-ip_plus = s.pin("U4", "1")
 pk2 = (COMX["K2"], s.pin("K2", "11")[1])
+ip_minus = s.pin("U4", "3")
+s.wire(pk2, ip_minus)
+ip_plus = s.pin("U4", "1")
 
 # J2 (the board-side Mini-Fit to the motor housing) is dropped from this
 # sheet - see symbols.py. In its place, two 2-position screw terminals
 # (motor pair, supply pair) are placed so their pins land exactly where
 # J2's own two pin columns used to be, so nothing downstream needs to
 # change: same reasoning J2 always had for sitting here (above and to
-# the right of U5, ample room, MOT_A/MOT_B each get their own column on
+# the right of U5, ample room, MOT_1/MOT_2 each get their own column on
 # the way up).
 s.place(TERM2, "TB4", "motor pair", 559.74, 119.05)
 # mirror="y": TB2's wire goes right (into the SUPPLY chain), not left -
@@ -928,14 +962,13 @@ s.place(TERM2, "TB4", "motor pair", 559.74, 119.05)
 # same as a single 2x2 connector's own column spacing) for clearance -
 # no longer one physical part, no reason to sit that close.
 s.place(TERM2, "TB5", "supply pair", 605.07, 119.05, mirror="y")
-# MOT_A/MOT_B order on pin 1/2 is still provisional - MOT_A is defined by
-# function (README 1.6: whichever conductor raises the desk), so if
-# bring-up shows this backwards, the fix is relabelling here, not
-# rewiring anything.
-j2_mota, j2_motb = s.pin("TB4", "1"), s.pin("TB4", "2")
+# MOT_n is circuit n (README 1.6, which matches Molex's own numbering
+# and so the plug's pin numbers). The pigtail runs top pin to top pin,
+# so TB4 (freely swappable) follows.
+j2_mota, j2_motb = s.pin("TB4", "2"), s.pin("TB4", "1")
 j2_vsw, j2_gnd = s.pin("TB5", "1"), s.pin("TB5", "2")
-s.wire(pk2, (pk2[0], j2_mota[1]), j2_mota)
-s.wire(ip_plus, (ip_plus[0], j2_motb[1]), j2_motb)
+s.wire(pk1, (pk1[0], j2_motb[1]), j2_motb)
+s.wire(ip_plus, (ip_plus[0], j2_mota[1]), j2_mota)
 # GND_Y (defined properly below, with the rest of SUPPLY's grounds) is
 # used here too so TB2's own GND symbol lines up with that whole row
 # instead of sitting at its own, different height.
@@ -957,7 +990,7 @@ J2X, J2Y = 581.5, 119.38
 place_with_note(CONN, "J2", "on pigtail", J2X, J2Y,
                 "plug crimped here, mates with J3", (J2X, J2Y - 12.7),
                 on_board=False)
-j2p_mota, j2p_motb = s.pin("J2", "1"), s.pin("J2", "2")
+j2p_mota, j2p_motb = s.pin("J2", "2"), s.pin("J2", "1")
 j2p_vsw, j2p_gnd = s.pin("J2", "3"), s.pin("J2", "4")
 
 # J2's pins 1/2 (and 3/4) share one x column, 2.54mm apart - rising
@@ -972,21 +1005,21 @@ j2p_vsw, j2p_gnd = s.pin("J2", "3"), s.pin("J2", "4")
 # rise (unavoidable at this pitch with a simple two-bend path; no
 # junction drawn there, so no short - same kind of crossing already
 # accepted elsewhere on this sheet, see find_crossings.py's baseline).
-pigtail_pair(j2p_mota, j2p_motb, j2_mota, j2_motb)
+pigtail_pair(j2p_motb, j2p_mota, j2_motb, j2_mota)
 pigtail_pair(j2p_vsw, j2p_gnd, j2_vsw, j2_gnd)
 
 # J2's own pins carry the pigtail onward to J1 (see LEG) with the same
 # matching-glabel mechanism as before - now attached to the plug
 # itself, not to the board's screw terminals.
 s.wire(j2p_mota, (j2p_mota[0] - 2.54, j2p_mota[1]))
-s.glabel("MOT_A", j2p_mota[0] - 2.54, j2p_mota[1], angle=180)
+s.glabel("MOT_2", j2p_mota[0] - 2.54, j2p_mota[1], angle=180)
 s.wire(j2p_motb, (j2p_motb[0] - 2.54, j2p_motb[1]))
-s.glabel("MOT_B", j2p_motb[0] - 2.54, j2p_motb[1], angle=180)
+s.glabel("MOT_1", j2p_motb[0] - 2.54, j2p_motb[1], angle=180)
 s.wire(j2p_vsw, (j2p_vsw[0] + 2.54, j2p_vsw[1]))
-s.glabel("VSW", j2p_vsw[0] + 2.54, j2p_vsw[1])
+s.glabel("VIN", j2p_vsw[0] + 2.54, j2p_vsw[1])
 s.wire(j2p_gnd, (j2p_gnd[0] + 2.54, j2p_gnd[1]))  # see j3p_gnd, HANDSET
 s.glabel("GND", j2p_gnd[0] + 2.54, j2p_gnd[1])
-s.note("W1: pigtail, 4-cond, bare wire into TB4/TB5", j2p_mota[0] - 6, J2Y - 17, 1.0)
+s.note("W1: pigtail, 4-cond, bare wire into TB4/TB5", j2p_motb[0] - 6, J2Y - 17, 1.0)
 
 # ============================================================== supply ====
 # Moved here (next to TB2) instead of its own block elsewhere on the
@@ -1021,12 +1054,20 @@ D1X = j2_vsw[0] + GAP
 # angle=270: TVS's real symbol has horizontal pins natively (see
 # symbols.py) - rotated here so pin 1 lands on the SY rail and pin 2
 # drops straight to GND_Y, same shunt-to-ground topology as before.
-s.place(TVS, "D4", "33V bidir", D1X, SY + 3.81, angle=270,
+s.place(TVS, "D4", "36V bidir", D1X, SY + 3.81, angle=270,
         **vtext(D1X, SY + 3.81))
-s.wire(j2_vsw, s.pin("D4", "1"))
+# D8: series Schottky, reverse-polarity protection. TB5 is a pigtail
+# terminal, so a swapped supply pair would otherwise put -29 V on every
+# rail (through Q5's body diode and D1 into VSW). Costs ~0.45 V at 1.8 A.
+# Upstream of D4/C4 so they only ever see the right polarity.
+D8X = j2_vsw[0] + 10.16 + 3.81  # 4u in, 3u out
+s.place(DH, "D8", "SB560", D8X, SY, mirror="y",
+        footprint="Diode_THT:D_DO-201AD_P12.70mm_Horizontal")
+s.wire(j2_vsw, s.pin("D8", "2"))
+s.wire(s.pin("D8", "1"), s.pin("D4", "1"))
 
 C1X = D1X + GAP
-s.place(C_, "C4", "220u 50V", C1X, SY + 3.81,
+s.place(C_, "C4", "220u 63V low-ESR", C1X, SY + 3.81,
         footprint="Capacitor_THT:CP_Radial_D10.0mm_P5.00mm")
 
 U1X = C1X + GAP + 12.7  # VIN sits 12.7mm left of centre
@@ -1035,7 +1076,7 @@ s.place(BUCK, "U5", "LM2576HVS-5.0 29V-5V", U1X, SY + 2.54,
 fb_x = U1X + 12.7  # FB sits 12.7mm right of centre, same y as VIN
 
 C2X = fb_x + GAP + 10
-s.place(C_, "C5", "220u 10V", C2X, SY + 3.81,
+s.place(C_, "C5", "470u 10V", C2X, SY + 3.81,
         footprint="Capacitor_THT:CP_Radial_D8.0mm_P3.50mm")
 
 # Every ground drop in this section (GND_Y, set above with J2's own)
@@ -1156,7 +1197,7 @@ J1X, J1Y = 420.0, 476.0
 place_with_note(CONN, "J3", "in motor housing", J1X, J1Y,
                 "mates with board pigtail (TB4/TB5)", (J1X, J1Y + 22.2),
                 on_board=False)
-j1_mota, j1_motb = s.pin("J3", "1"), s.pin("J3", "2")
+j1_mot1, j1_mot2 = s.pin("J3", "1"), s.pin("J3", "2")
 j1_vsw, j1_gnd = s.pin("J3", "3"), s.pin("J3", "4")
 # Pins 1/2's own wire down to SW3/SW4 arrives vertically (last segment),
 # so this branch escapes sideways (dx1) before rising - going straight
@@ -1167,11 +1208,11 @@ j1_vsw, j1_gnd = s.pin("J3", "3"), s.pin("J3", "4")
 # all the way past SW3/D3 (their own wire leaves at a different y, not
 # this one), so both escape that way instead.
 # Straight out of each pin on its own row, the same shape as J2's labels.
-for pin_, net in ((j1_mota, "MOT_A"), (j1_motb, "MOT_B")):
+for pin_, net in ((j1_mot1, "MOT_1"), (j1_mot2, "MOT_2")):
     s.wire(pin_, (pin_[0] - 2.54, pin_[1]))
     s.glabel(net, pin_[0] - 2.54, pin_[1], angle=180)
     s.junction(pin_)
-s.note("W1 (cont'd): from J2, SUPPLY", j1_mota[0] - 26, j1_mota[1] - 3.5,
+s.note("W1 (cont'd): from J2, SUPPLY", j1_mot1[0] - 26, j1_mot1[1] - 3.5,
        1.0)
 
 # SW3/SW4 sit a bit clear of M1's own pin row (EXTRA) instead of right
@@ -1190,8 +1231,8 @@ GAP = 12.0
 # row intersection is a real 3-way junction.
 OUTSET = 1.27
 
-s.place(LIM, "SW1", "top limit", SWX, m1_plus[1] - EXTRA, on_board=False)
-s.place(DH, "D5", "allows down", SWX, m1_plus[1] - EXTRA - GAP, mirror="y",
+s.place(LIM, "SW1", "end stop", SWX, m1_plus[1] - EXTRA, on_board=False)
+s.place(DH, "D5", "bypass", SWX, m1_plus[1] - EXTRA - GAP, mirror="y",
         on_board=False)
 sw3_l, sw3_r = s.pin("SW1", "1"), s.pin("SW1", "2")
 d3_k, d3_a = s.pin("D5", "1"), s.pin("D5", "2")
@@ -1203,11 +1244,11 @@ s.wire(sw3_lp, (lbus, d3_a[1]), d3_a)
 s.junction(sw3_lp)
 s.wire(sw3_r, sw3_rp)
 s.wire(sw3_rp, (rbus, d3_k[1]), d3_k)
-s.wire(sw3_rp, (j1_mota[0], sw3_r[1]), j1_mota)
+s.wire(sw3_rp, (j1_mot1[0], sw3_r[1]), j1_mot1)
 s.junction(sw3_rp)
 
-s.place(LIM, "SW2", "bottom limit", SWX, m1_minus[1] + EXTRA, on_board=False)
-s.place(DH, "D6", "allows up", SWX, m1_minus[1] + EXTRA + GAP, mirror="y",
+s.place(LIM, "SW2", "end stop", SWX, m1_minus[1] + EXTRA, on_board=False)
+s.place(DH, "D6", "bypass", SWX, m1_minus[1] + EXTRA + GAP, mirror="y",
         on_board=False)
 sw4_l, sw4_r = s.pin("SW2", "1"), s.pin("SW2", "2")
 d4_k, d4_a = s.pin("D6", "1"), s.pin("D6", "2")
@@ -1218,7 +1259,7 @@ s.wire(sw4_lp, (lbus, d4_a[1]), d4_a)
 s.junction(sw4_lp)
 s.wire(sw4_r, sw4_rp)
 s.wire(sw4_rp, (rbus, d4_k[1]), d4_k)
-s.wire(sw4_rp, (j1_motb[0], sw4_r[1]), j1_motb)
+s.wire(sw4_rp, (j1_mot2[0], sw4_r[1]), j1_mot2)
 s.junction(sw4_rp)
 
 # PSU (see symbols.py) mirrored so its output faces J1 (to its left) and
@@ -1236,7 +1277,7 @@ psu_plus, psu_minus = s.pin("PSU1", "6"), s.pin("PSU1", "3")
 midx = (psu_plus[0] + j1_vsw[0]) / 2
 s.wire(psu_plus, (midx, psu_plus[1]), (midx, j1_vsw[1]), j1_vsw)
 s.wire(psu_minus, (midx, psu_minus[1]), (midx, j1_gnd[1]), j1_gnd)
-pigtail_break(j1_vsw, "VSW", None, 0, 16, 6)
+pigtail_break(j1_vsw, "VIN", None, 0, 16, 6)
 pigtail_break(j1_gnd, "GND", None, 0, -16, 6)  # see j2_gnd, SUPPLY
 
 # Mains L/N - power.kicad_sym's generic "AC" flag reused per instance
@@ -1277,8 +1318,8 @@ SWY = 476.0
 s.note("HANDSET (unmodified)", 520, 435, 2.8)
 s.box(520, 440, 637, 513)
 
-s.place(ROCKER, "SW3", "DOWN rocker", DOWN_X, SWY, on_board=False)
-s.place(ROCKER, "SW4", "UP rocker", UP_X, SWY, mirror="y", on_board=False)
+s.place(ROCKER, "SW3", "rocker", DOWN_X, SWY, on_board=False)
+s.place(ROCKER, "SW4", "rocker", UP_X, SWY, mirror="y", on_board=False)
 down_a, down_com, down_c = s.pin("SW3", "1"), s.pin("SW3", "2"), s.pin("SW3", "3")
 up_a, up_com, up_c = s.pin("SW4", "1"), s.pin("SW4", "2"), s.pin("SW4", "3")
 s.wire(down_a, up_a)
@@ -1287,12 +1328,14 @@ s.wire(down_c, up_c)
 J4X = UP_X + 45
 # val_at pushed further down than the library's own default (5.08), same
 # reasoning as J1 - two lines now, not one.
-place_with_note(CONN, "J4", "in handset", J4X, SWY,
-                "mates with board pigtail (TB1/TB2)", (J4X, SWY + 23.2),
+# J4 sits 2u below the rockers' row so pin 1's wire from SW4 arrives
+# from above and both labels leave straight out, as at J3 in LEG.
+J4Y = SWY + 5.08
+place_with_note(CONN, "J4", "in handset", J4X, J4Y,
+                "mates with board pigtail (TB1/TB2)", (J4X, J4Y + 22.2),
                 on_board=False)
 j4_1, j4_2, j4_3, j4_4 = (s.pin("J4", str(n)) for n in (1, 2, 3, 4))
 
-# UP's COM is already adjacent to J4 - straight in, no jog needed.
 s.wire(up_com, (j4_1[0], up_com[1]), j4_1)
 
 # The shared contacts each branch to J4 from the midpoint of the tie
@@ -1320,14 +1363,13 @@ s.wire(down_com, (down_com[0], BOTY_COM), (j4_2[0], BOTY_COM), j4_2)
 # row first. Value text above sits below every wire (val_at, SWY + 24):
 # the arrivals into pins 2 and 4 run vertically through the space
 # directly under the body.
-# mid_a/mid_c -> +3V3/GND pairing is provisional, like MOT_A/MOT_B's own
+# mid_a/mid_c -> +3V3/GND pairing is provisional, like MOT_1/MOT_2's own
 # order (see SUPPLY) - README doesn't pin down which OEM throw (NC vs
 # NO) is which conductor; swap the two glabels below if bring-up shows
 # the dry-contact reading inverted, nothing else needs to change.
-pigtail_break(j4_1, "HND_A", None, 0, 5.08, -2.54)  # 3u: clears UP COM's row
-s.junction(j4_1)
-s.note("W2 (cont'd): from J1, elsewhere on this sheet", j4_1[0] - 45, j4_1[1] - 20.5, 1.0)
-for pin_, net, dx in ((j4_2, "HND_B", -2.54), (j4_3, "+3V3", 2.54),
+s.note("W2 (cont'd): from J1, elsewhere on this sheet", j4_1[0] - 45, j4_1[1] - 25.58, 1.0)
+for pin_, net, dx in ((j4_1, "HND_A", -2.54), (j4_2, "HND_B", -2.54),
+                      (j4_3, "+3V3", 2.54),
                       (j4_4, "GND", 2.54)):
     s.wire(pin_, (pin_[0] + dx, pin_[1]))
     s.glabel(net, pin_[0] + dx, pin_[1], angle=180 if dx < 0 else 0)
@@ -1341,27 +1383,26 @@ notes = [
     "dry contacts - high at rest through the OEM NC contact, low when pressed.  Because 29V can",
     "never appear on those conductors, no clamp diodes are needed.",
     "",
-    "POLARITY (measured on the 4-pin Mini-Fit Jr, circuits numbered on the housing):",
-    "    circuit 1 = motor      circuit 3 = supply +",
-    "    circuit 2 = motor      circuit 4 = supply -",
-    "    circuit 2 positive, circuit 1 negative  =  UP.   Reverse = DOWN.",
-    "MOT_A is defined as the conductor that must be POSITIVE to raise the desk",
-    "(circuit 2).  MOT_B is circuit 1.",
+    "4-pin Mini-Fit Jr (circuit = Molex pin number, README 1.6):",
+    "    circuit 1 = MOT_1      circuit 3 = supply +  (VIN)",
+    "    circuit 2 = MOT_2      circuit 4 = supply -",
+    "The board is direction-neutral: which relay raises the desk is set in desk.yaml",
+    "(relay_up / relay_down), as is which rocker is which.  Only the supply pair's",
+    "polarity matters, and D8 blocks it if reversed.",
     "",
     "K1 / K2 reproduce the OEM rest behaviour:",
     "    both off  ->  both winding ends on VSW  =  BRAKE",
-    "    K1 on -> MOT_B to return, MOT_A stays positive  =  UP",
-    "    K2 on -> MOT_A to return, MOT_B stays positive  =  DOWN",
+    "    K1 on -> MOT_1 to MRET,  K2 on -> MOT_2 to MRET  (the other end stays on VSW)",
     "No combination of relay states can short the supply; there is no shoot-through failure mode.",
     "",
-    "SEQUENCING: relays change state only with Q1 off and current decayed (~50ms).  On a watchdog",
-    "trip Q1 turns off in microseconds while the relays take milliseconds to release, so the",
-    "contacts are cold-switched even in a fault.  Loss of drive is coast, which is safe because",
-    "the spindle is self-locking and holds the load unpowered.",
+    "SEQUENCING: relays change state only with Q5 off and current decayed (~50ms).  On a watchdog",
+    "trip Q5 turns off in microseconds while the relays take milliseconds to release, so the",
+    "contacts open with no supply current, though still on the motor's back-EMF.  Loss of drive",
+    "is brake (both relays off), and the spindle is self-locking, holding the load unpowered.",
     "",
-    "U5 sits in the motor leg so it reads current during freewheel as well as during the PWM",
+    "U4 sits in the motor leg so it reads current during freewheel as well as during the PWM",
     "on-time, which a low-side shunt would not.  ISENSE must be on ADC1 (ADC2 dies with WiFi).",
-    "R1 / R2 / R6 must sit on non-strapping GPIOs.",
+    "R8 / R9 / R10 must sit on non-strapping GPIOs.",
 ]
 for i, t in enumerate(notes):
     if t:

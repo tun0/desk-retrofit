@@ -166,14 +166,20 @@ housings are polarised, so the box itself cannot be mated the wrong way round.
 | 3→2 and 4→1 (circuit 2 positive) | **UP** |
 | 3→1 and 4→2 (circuit 1 positive) | **DOWN** |
 
-**Naming convention used throughout this project:**
+**Naming convention (since board revision 2):** the motor nets are
+**MOT_1** and **MOT_2**, named by connector circuit, and the board is
+direction-neutral. The polarity table above is what `desk.yaml` is configured
+from: circuit 2 positive = UP, so the relay that pulls MOT_1 to return (K1)
+is `relay_up:`.
 
-> **MOT_A** is the conductor that must be **positive to raise** the desk =
-> circuit 2.
-> **MOT_B** = circuit 1.
-
-Defining it this way makes the schematic correct by construction, so the only
-project-specific fact to remember is which circuit MOT_A is.
+Before revision 2 the nets were named by function: **MOT_A** was "the
+conductor that must be positive to raise" (= circuit 2) and **MOT_B** was
+circuit 1, on the reasoning that this made the schematic correct by
+construction. It didn't: the drawing still had to put MOT_A on a numbered
+pin, and it put it on pin 1. Since every direction-dependent part (relays,
+rockers, current sense) can be swapped in firmware config, naming by pin
+removes that class of mistake instead. Older text below that says MOT_A
+means circuit 2.
 
 **On wire colours — not needed.** The colours in §1.4 did one job: deriving
 the rocker topology. Everything downstream works in circuit numbers, because
@@ -350,13 +356,14 @@ PSU 29V ────────┬── VSW rail
 
 ### 4.2 Relay truth table
 
-`MOT_A` = circuit 2, positive to raise (§1.6). `MOT_B` = circuit 1.
+`MOT_1`/`MOT_2` = circuits 1/2 (§1.6). UP/DOWN below assume the measured
+polarity; the board itself doesn't care, the mapping lives in `desk.yaml`.
 
 | K1 | K2 | Result |
 |---|---|---|
 | off | off | both winding ends on VSW → **brake** (matches OEM rest state, and is the boot state) |
-| **on** | off | MOT_B to return, MOT_A stays positive → **UP** |
-| off | **on** | MOT_A to return, MOT_B stays positive → **DOWN** |
+| **on** | off | MOT_1 to return, MOT_2 stays positive → **UP** |
+| off | **on** | MOT_2 to return, MOT_1 stays positive → **DOWN** |
 | on | on | both ends on MRET → coast if Q5 off, brake to ground if on |
 
 No combination shorts the supply.
@@ -364,8 +371,10 @@ No combination shorts the supply.
 The signal chain therefore runs `DIR_A → U3 → Q3 → K1 = up` and
 `DIR_B → U3 → Q4 → K2 = down` (same chip, different gate units - see
 NETLIST.md), which is what `relay_up:` and `relay_down:` in
-`desk.yaml` are wired to. The current sensor sits in the K1 (MOT_B) leg; either
-leg works, since it only needs to be inside the freewheel loop.
+`desk.yaml` are wired to. The current sensor sits in the K2 (MOT_2) leg
+(it was in K1's until revision 2, moved to remove two wire crossings); either
+leg works, since it only needs to be inside the freewheel loop, and the
+firmware compares the current's magnitude, not its sign.
 
 ### 4.3 The handset
 
@@ -576,9 +585,81 @@ the chosen design in §4.
     were added: the relay coils and the 52 kHz buck share that rail, and
     a supply glitch on the 74HCT123 can cut a watchdog pulse short.
 
-    Not changed: D4. A P6KE33CA's rated standoff (28.2 V) is slightly
+    D4 was first left as a P6KE33CA: its rated standoff (28.2 V) is
     under the 29 V rail, though its minimum breakdown (31.4 V) is above
-    it. A P6KE36CA fits the same footprint if that margin ever matters.
+    it. Changed to a P6KE36CA (same footprint) after the independent
+    review below, since nothing was gained by keeping the thin margin.
+
+    An independent review of revision 2 (a fresh model given only the
+    schematic, firmware and a functional spec, not this README) found no
+    board-killing fault, but these, now fixed in the schematic:
+
+    - `MOT_A` was on J2/J3 pin 1 while the sheet's own polarity note
+      (and §1.6) puts it on circuit 2, which is Molex pin 2. The old
+      generator comment called the pin order "provisional, relabel at
+      bring-up", but J2/J3 are crimped to a fixed numbering, so a pigtail
+      built as drawn would have run the desk backwards. Now pin 2;
+      TB4's order (free, pigtailed) follows.
+    - C5 220 µF was below the LM2576 output-cap stability minimum
+      (TI: 13,300 × VIN(max) / (VOUT × L) ≈ 234 µF at 29 V / 330 µH),
+      before tolerance. Now 470 µF low-ESR.
+    - Q5's gate had no bleed resistor; the BC337/BC327 follower leaves it
+      about one Vbe up when off. R13 (10k) gate to source.
+    - `KICK` floats while the ESP32 is in reset, so noise could retrigger
+      U2 and keep `/WDOG` high. Boot safety still held through R8–R10,
+      but that was the only layer. R12 (100k) to GND.
+    - Stale sheet notes named U5/Q1/R1-R2-R6 for what are U4/Q5/R8-R10.
+
+    Follow-up, same revision: the board was made direction-neutral
+    (nets `MOT_1`/`MOT_2` by circuit, `SW_A`/`SW_B` for the rockers, relay
+    values are the part number, and the leg's end stops and the handset's
+    rockers are no longer labelled top/bottom or up/down) because the review's polarity finding
+    showed direction-named nets add a failure mode without protecting
+    anything: every direction-dependent part is swappable in
+    `desk.yaml`. That left the supply pair as the only wiring whose
+    polarity matters, and nothing protected it: a reversed pigtail put
+    −29 V on every rail through Q5's body diode and D1. D8 (SB560, the
+    part already used for D1/D7) now sits in series after TB5, about
+    0.45 V / 0.8 W at 1.8 A; its anode side is the new `VIN` net. A
+    P-FET ideal diode would lose less but needs a gate clamp at 29 V
+    (Vgs max is 20 V) and two more parts.
+
+    It also found firmware faults (signed current treated as unsigned,
+    stop ramp always from 100 %, relays released in the same tick PWM
+    reaches 0); those are firmware work, tracked separately. Raised but
+    not acted on: the buck shares the rail the PSU collapses on a stall,
+    so a stall browns out the ESP32 (safe, loses position), and the
+    watchdog does not latch, so drive returns if kicks resume.
+
+    A second independent review, on the direction-neutral sheet, found
+    nothing board-killing and four cheap fixes, all applied:
+
+    - **DIR_B moved GPIO40 → GPIO41.** Espressif's schematic checklist
+      lists the pads the ROM drives in USB-OTG download boot: MTDO
+      (GPIO40) is driven high, which R9 (a pull-down) cannot hold, so K2
+      could pull in during that boot. Q5 stays off, so the motor would
+      not move, but requirement "drive lines off through boot" fails.
+      MTDI (GPIO41) stays an input there, and the SCL move had freed it.
+      The checklist gives no duration, so whether this happens on every
+      reset or only when that boot mode is entered is not known; the
+      move makes it moot. GPIO39/42 (DIR_A, PWM) are inputs in that table.
+    - **C3 1n → 47n, plus C8 100n at GPIO2.** 1n on U4's FILTER left
+      ~80 kHz of bandwidth, so sensor noise and 20 kHz PWM ripple reached
+      an ADC the firmware reads one sample at a time for end stops. 47n
+      with U4's internal ~1.7k is ~2 kHz; C8 is the ADC's sample-and-hold
+      reservoir behind the 6.7k divider, ~240 Hz, still settled well
+      inside one 5 ms loop.
+    - **C4 → 63 V low-ESR.** It carries about 2 A rms of ripple during
+      ramps, and its 50 V rating sat at D4's clamp voltage.
+    - **Sheet note corrected.** It said contacts are "cold-switched even
+      in a fault" and that loss of drive is coast. On a watchdog trip the
+      supply current is gone, but the relays still open onto the motor's
+      back-EMF; and with both relays off the motor is braked, not coasting.
+
+    Not acted on: a stall still collapses the shared rail and browns out
+    the buck (this review rated it functional, the first marginal); a
+    hold-up diode and bulk cap for U5 would fix it but is a design
+    decision. Its firmware findings are firmware work, handled separately.
 
     What would have caught each: `kicad-cli pcb drc --schematic-parity`
     for the header, and reading each IC's datasheet application circuit
@@ -729,7 +810,7 @@ Substitution criterion is the **package**, not just the part:
 | IRLZ44N | TO-220 |
 | 2N7000 | TO-92 |
 | SB560 | DO-201AD axial |
-| TVS 33 V | `P6KE33CA` or `1.5KE33CA`, axial |
+| TVS 36 V | `P6KE36CA` or `1.5KE36CA`, axial |
 | Coil flyback | `1N4148`, DO-35 |
 | SRD-05VDC-SL-C relay | bare relay, TO-5-ish THT (EN50005/Form C) |
 | ACS712 | bare SOIC-8 chip on a generic SOIC-8→DIP-8 adapter, socketed like U1 |
@@ -907,11 +988,11 @@ current collapse — one trip down re-homes the desk.
 **Board prep done now, ahead of the actual build (see conversation):**
 SDA/SCL break out to a real connector, `TB3`, a 5th screw terminal of the
 same type as TB1, TB2, TB4, TB5, fully routed and DRC-clean. +3V3/GND for the sensor
-don't get their own terminal - land a second wire under each of `TB2`'s
-own two screws instead (it already carries +3V3/GND to the handset; check
-that this terminal's rising-clamp accepts two wires per screw before
-counting on it - a dedicated second terminal, `TB6`, was tried and
-dropped once TB2-sharing made it unnecessary).
+were first planned as a second wire under each of `TB2`'s screws (a
+dedicated `TB6` was tried and dropped on the hand-milled board, where
+space was tight). Board revision 2 brings `TB6` back: a fab board has the
+room, and it removes the unchecked assumption that TB2's rising clamps
+take two wires each.
 
 **SDA/SCL are on GPIO38/GPIO41, not GPIO12/GPIO13.** The original choice
 (physical pins 18/19 on U1's footprint) turned out to sit in a part of the
@@ -925,6 +1006,15 @@ the first attempt after that. Neither is strapping/PSRAM-reserved/native-
 USB, same constraints as the original choice. Firmware should target
 GPIO38 (SDA) and GPIO41 (SCL) for this reason - not the GPIO12/13 an
 earlier version of this section named.
+
+**Board revision 2: SCL moved again, to GPIO21.** The routing reason above
+was specific to the hand-milled board; a fab board laid out from scratch
+doesn't share it. GPIO21 sits on the same header side as GPIO38, so TB3 now
+wires straight to U1 instead of by label. GPIO37, the obvious neighbour,
+is out: GPIO35-37 belong to the octal PSRAM on this N16R8 module.
+Firmware should target **GPIO38 (SDA) and GPIO21 (SCL)**. GPIO38 also drives
+the DevKitC-1 v1.1's RGB LED, so I2C traffic will flicker it; harmless, and
+moving SDA to GPIO47 would avoid it if that ever matters.
 
 ### 8.2 Data worth logging from day one
 

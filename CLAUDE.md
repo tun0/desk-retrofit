@@ -53,12 +53,13 @@ them without explicit discussion.
 
 ## Conventions
 
-- **`MOT_A` is the conductor that must be POSITIVE to raise the desk**
-  (connector circuit 2). `MOT_B` is circuit 1. Defining it by function means
-  the schematic is correct by construction.
-- **K1 = up, K2 = down.** Chain: `DIR_A → U3 → Q3 → K1 = up`. This matches
-  `relay_up:` / `relay_down:` in `desk.yaml`. If the relay assignment ever
-  changes, the YAML keys must change with it.
+- **The board is direction-neutral.** `MOT_1`/`MOT_2` are connector
+  circuits 1/2; no schematic label says up or down. Direction lives only in
+  `desk.yaml` (`relay_up:` / `relay_down:`, and which GPIO is which rocker),
+  so a motor or handset wired backwards is a config swap. With the measured
+  polarity (README §1.6) K1 (`DIR_A`, pulls `MOT_1` to `MRET`) raises the desk.
+- **Only the supply pair's polarity matters.** D8 (series Schottky after
+  TB5) blocks a reversed supply; `VIN` is the supply before it, `VSW` after.
 - **Both relays off = brake** (both winding ends on VSW), matching the OEM
   rest state. This is also the boot state and the watchdog-timeout state.
 - Connector circuit numbering is a **project-local convention** defined by the

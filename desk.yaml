@@ -37,7 +37,7 @@ cover:
       number: GPIO39       # DIR_A
       inverted: false      # fixed by this board's own drive polarity, see README §7.3/§6.3
     relay_down:
-      number: GPIO40       # DIR_B
+      number: GPIO41       # DIR_B (GPIO40 until board revision 2, README §5 item 14)
       inverted: false
     watchdog_pin: GPIO4    # KICK
     current_pin: 2         # ISENSE, ADC1_CHANNEL_1 on the S3 - ADC2 is unusable with WiFi

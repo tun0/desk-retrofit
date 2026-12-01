@@ -9,21 +9,27 @@ Purchase-ready BOM. Check off as ordered — don't delete rows.
 - [x] 100k — qty 3 (R7, R5, R6)
 - [x] 4k7 — qty 2 (R3, R4)
 - [x] 1k — qty 1 (R11)
+- [ ] 10k — qty 1 (R13: Q5 gate bleed, board revision 2). Likely already on hand from the R8–R10 batch.
+- [ ] 100k — qty 1 (R12: KICK pulldown, board revision 2). Likely already on hand from the R5–R7 batch.
 
 ## Capacitors (THT)
 
-- [x] 220µF, ≥50V — qty 1 (C4)
-- [x] 220µF, ≥10V — qty 1 (C5)
+- [x] 220µF, ≥50V — qty 1 (C4) — superseded in board revision 2, see next line
+- [ ] 220µF, ≥63V, low-ESR — qty 1 (C4, board revision 2: carries ~2 A rms ripple in ramps, and 50 V sat at D4's clamp voltage)
+- [x] 220µF, ≥10V — qty 1 (C5) — superseded in board revision 2, see next line
+- [ ] 470µF, ≥10V, low-ESR — qty 1 (C5, board revision 2: 220µF was below the LM2576 stability minimum)
 - [x] 2.2µF — qty 1 (C1)
 - [x] 100nF (0.1µF), ≥10V — qty 1 (C2)
 - [x] 100nF (0.1µF) ceramic, ≥10V — qty 2 (C6, C7: U2/U3 decoupling, board revision 2). From the AliExpress ceramic assortment already on hand, same as C2/C3 — nothing to order.
-- [x] 1nF — qty 1 (C3)
+- [x] 1nF — qty 1 (C3) — superseded in board revision 2, see next line
+- [ ] 47nF ceramic — qty 1 (C3, board revision 2: ~2 kHz sense bandwidth instead of ~80 kHz)
+- [x] 100nF (0.1µF) ceramic, ≥10V — qty 1 (C8: ADC input cap at ISENSE, board revision 2). From the ceramic assortment already on hand.
 
 ## Diodes
 
 - [x] 1N4148, DO-35 — qty 2 (D2, D3)
-- [ ] SB560, DO-201AD axial — qty 2 (D1, D7), order 5
-- [ ] TVS, 33V bidirectional (`P6KE33CA` or `1.5KE33CA`, axial) — qty 1 (D4), order 5
+- [ ] SB560, DO-201AD axial — qty 3 (D1, D7, D8: D8 added in board revision 2 for reverse-polarity protection), order 5
+- [ ] TVS, 36V bidirectional (`P6KE36CA` or `1.5KE36CA`, axial) — qty 1 (D4), order 5. Was 33V; changed in board revision 2 for standoff margin over the 29 V rail.
 
 ## Current sensor
 
@@ -56,7 +62,7 @@ Purchase-ready BOM. Check off as ordered — don't delete rows.
 
 ## Board-side terminals
 
-- [x] 2-position screw terminal, 2.54mm pitch — qty 5 (TB1-TB5), order 8. Degson `DG308-2.54-02P-14-00A(H)`.
+- [x] 2-position screw terminal, 2.54mm pitch — qty 6 (TB1-TB6; TB6 added in board revision 2, covered by the 8 ordered), order 8. Degson `DG308-2.54-02P-14-00A(H)`.
 
 ## Modules
 
