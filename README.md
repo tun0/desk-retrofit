@@ -690,6 +690,14 @@ the chosen design in §4.
     input pin reads 0.3 V, open reversed. So IN-OUT is open and the
     seller's schematic is right on this point.
 
+    U1's footprint outline and courtyard follow the seller's dimension
+    drawing for this layout, not a measurement: board 27.94 × 57.15 mm
+    (pins 1.905 mm in from each end), 63.39 mm with the module's antenna
+    overhang past the pin-1 end, the module taken as an 18 mm WROOM-1.
+    The USB-C sockets stick out a fraction of a millimetre past the other
+    end (seen on the unit), so the courtyard allows 1 mm there. The
+    previous courtyard was an estimate (antenna ~7 mm, USB ~2.5 mm).
+
     What would have caught each: `kicad-cli pcb drc --schematic-parity`
     for the header, and reading each IC's datasheet application circuit
     against the drawn one for the other four. Neither needs hardware.

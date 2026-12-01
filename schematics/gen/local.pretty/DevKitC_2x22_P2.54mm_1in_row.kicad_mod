@@ -254,44 +254,124 @@
 		(uuid "9e970155-95f4-428e-ad8c-48c4e8b5467a")
 	)
 	(fp_line
-		(start -1.5 -8.5)
-		(end 26.9 -8.5)
+		(start -1.38 -2.015)
+		(end 3.59 -2.015)
 		(stroke
-			(width 0.05)
+			(width 0.12)
 			(type solid)
 		)
-		(layer "F.CrtYd")
-		(uuid "00000000-0000-0000-0000-000000000000")
+		(layer "F.SilkS")
+		(uuid "3da5d3a8-6d5f-4d54-b0c8-8bda9bcd48c5")
 	)
 	(fp_line
-		(start 26.9 -8.5)
-		(end 26.9 57.34)
+		(start 3.59 -2.015)
+		(end 3.59 -8.255)
 		(stroke
-			(width 0.05)
+			(width 0.12)
 			(type solid)
 		)
-		(layer "F.CrtYd")
-		(uuid "00000000-0000-0000-0000-000000000001")
+		(layer "F.SilkS")
+		(uuid "becbf26b-c392-477a-808b-780b2c79ad4a")
 	)
 	(fp_line
-		(start 26.9 57.34)
-		(end -1.5 57.34)
+		(start 3.59 -8.255)
+		(end 21.81 -8.255)
 		(stroke
-			(width 0.05)
+			(width 0.12)
 			(type solid)
 		)
-		(layer "F.CrtYd")
-		(uuid "00000000-0000-0000-0000-000000000002")
+		(layer "F.SilkS")
+		(uuid "909a7a83-17ee-4a2c-b063-0c484364991c")
 	)
 	(fp_line
-		(start -1.5 57.34)
-		(end -1.5 -8.5)
+		(start 21.81 -8.255)
+		(end 21.81 -2.015)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "67688afd-8e1c-436e-a871-b9644a3789d3")
+	)
+	(fp_line
+		(start 21.81 -2.015)
+		(end 26.78 -2.015)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "edb956a4-1b27-4b0f-88c5-92fee7feedfe")
+	)
+	(fp_line
+		(start 26.78 -2.015)
+		(end 26.78 55.355)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "9eba1001-e55f-40ce-8821-bd8f7f57d5be")
+	)
+	(fp_line
+		(start 26.78 55.355)
+		(end -1.38 55.355)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "d68279e7-8a95-4042-b30a-a88d7bb3ed42")
+	)
+	(fp_line
+		(start -1.38 55.355)
+		(end -1.38 -2.015)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "e93afbdd-9aa3-4acd-88e4-a81d42c11547")
+	)
+	(fp_line
+		(start -1.52 -8.4)
+		(end 26.92 -8.4)
 		(stroke
 			(width 0.05)
 			(type solid)
 		)
 		(layer "F.CrtYd")
-		(uuid "00000000-0000-0000-0000-000000000003")
+		(uuid "e773dc16-b9ca-4b6c-85d2-79c911918809")
+	)
+	(fp_line
+		(start 26.92 -8.4)
+		(end 26.92 56.5)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(layer "F.CrtYd")
+		(uuid "d211d4ae-2371-4a67-96c6-9c81e98738eb")
+	)
+	(fp_line
+		(start 26.92 56.5)
+		(end -1.52 56.5)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(layer "F.CrtYd")
+		(uuid "f42059a3-07ce-40c3-822c-153b3349bd18")
+	)
+	(fp_line
+		(start -1.52 56.5)
+		(end -1.52 -8.4)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(layer "F.CrtYd")
+		(uuid "efc1483e-43db-4cb9-b5b9-099690c47a89")
 	)
 	(pad "1" thru_hole rect
 		(at 0 0)
@@ -649,6 +729,17 @@
 	(model "${KICAD10_3DMODEL_DIR}/Connector_PinSocket_2.54mm.3dshapes/PinSocket_1x22_P2.54mm_Vertical.step"
 		(offset
 			(xyz 0 0 0)
+		)
+		(scale
+			(xyz 1 1 1)
+		)
+		(rotate
+			(xyz 0 0 0)
+		)
+	)
+	(model "${KICAD10_3DMODEL_DIR}/Connector_PinSocket_2.54mm.3dshapes/PinSocket_1x22_P2.54mm_Vertical.step"
+		(offset
+			(xyz 25.4 0 0)
 		)
 		(scale
 			(xyz 1 1 1)
