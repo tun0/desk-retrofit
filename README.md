@@ -1060,7 +1060,8 @@ settle. Tune the ramps by feel.
 
 - `read_current_()` is implemented (both IDF 4.x `adc1_get_raw` and 5.x
   `adc_oneshot_read` paths, selected via `ESP_IDF_VERSION` - see
-  `desk_cover.cpp`), but not yet compiled or flash-tested against real
+  `desk_cover.cpp`). The component now compiles warning-free on ESPHome
+  2026.10 (IDF 5.x path), but is not yet flash-tested against real
   hardware. Why the YAML specifies `esp-idf` rather than Arduino at all:
   ESPHome's `adc` sensor is far too slow for a 200 Hz control loop.
 - Relay `inverted:` flags follow this board's own direct-drive polarity

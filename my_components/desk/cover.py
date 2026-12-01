@@ -8,6 +8,7 @@ import esphome.codegen as cg
 import esphome.config_validation as cv
 from esphome import pins
 from esphome.components import cover, output
+from esphome.components.esp32 import include_builtin_idf_component
 from esphome.const import CONF_ID
 
 AUTO_LOAD = ["cover"]
@@ -28,9 +29,8 @@ CONF_STALL_A = "stall_current"
 CONF_STALL_MS = "stall_ms"
 
 CONFIG_SCHEMA = (
-    cover.COVER_SCHEMA.extend(
+    cover.cover_schema(DeskCover).extend(
         {
-            cv.GenerateID(): cv.declare_id(DeskCover),
             # hardware
             cv.Required(CONF_PWM): cv.use_id(output.FloatOutput),
             cv.Required(CONF_RELAY_UP): pins.gpio_output_pin_schema,
@@ -53,6 +53,10 @@ CONFIG_SCHEMA = (
 
 
 async def to_code(config):
+    # desk_cover.h includes esp_adc/adc_oneshot.h; ESPHome excludes esp_adc
+    # from the IDF build unless a component asks for it.
+    include_builtin_idf_component("esp_adc")
+
     var = cg.new_Pvariable(config[CONF_ID])
     await cg.register_component(var, config)
     await cover.register_cover(var, config)

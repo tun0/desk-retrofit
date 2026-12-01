@@ -362,8 +362,10 @@ void DeskCover::control(const cover::CoverCall &call) {
 void DeskCover::dump_config() {
   ESP_LOGCONFIG(TAG, "Desk cover:");
   ESP_LOGCONFIG(TAG, "  tick %u Hz, ramp %u/%u ms, settle %u ms",
-                TICK_HZ, this->ramp_up_ms_, this->ramp_down_ms_,
-                this->settle_ms_);
+                static_cast<unsigned>(TICK_HZ),
+                static_cast<unsigned>(this->ramp_up_ms_),
+                static_cast<unsigned>(this->ramp_down_ms_),
+                static_cast<unsigned>(this->settle_ms_));
   ESP_LOGCONFIG(TAG, "  max run %u ms",
                 static_cast<unsigned>(this->max_run_ms_));
   ESP_LOGCONFIG(TAG, "  stall at %.2f A held %u ms", this->stall_a_,
