@@ -661,6 +661,35 @@ the chosen design in §4.
     hold-up diode and bulk cap for U5 would fix it but is a design
     decision. Its firmware findings are firmware work, handled separately.
 
+    USB plugged in while the board is powered needs nothing either: the
+    DevKitC-1 v1.1 schematic (Espressif, 2022-11-30) feeds its 5V header
+    pin from each USB VBUS through its own 1N5819 Schottky, so the
+    board's buck can't push into a PC's port. The other way, USB alone
+    runs `+5V` at about 4.7 V (logic, U4, relay coils), with no motor
+    supply, so nothing can move. That schematic is Espressif's own board.
+    The unit on hand is a clone: two USB-C ports, an AMS1117-3.3 instead
+    of the SGM2212, three SMD diodes beside the ports, and the header
+    pinout matches (pin 21 "5Vin"). The seller's schematic for this
+    layout (not checked against the unit: it shows a CJ6107 regulator
+    where the unit has a 1117) puts a diode in each USB VBUS *and* one
+    in the 5Vin pin, all feeding the devkit's own 5 V rail:
+
+    - D1: CH343 USB port VBUS → devkit 5 V.
+    - D2: native USB port VBUS → devkit 5 V, bypassed by the "USB-OTG"
+      jumper (bottom), so the board can power an OTG device.
+    - D3: header pin 21 → devkit 5 V, bypassed by the "IN-OUT" jumper
+      (top, by pin 21), so the pin can also output USB 5 V.
+    - "RGB" jumper: GPIO48 → the WS2812's data in. Open, the LED is
+      disconnected.
+
+    All three jumpers are open on the unit on hand. **Leave IN-OUT and
+    USB-OTG open**: bridged, the buck drives a USB port's VBUS. With D3
+    in place, USB alone powers only the devkit, not this board's `+5V`,
+    and the devkit runs about 0.3 V below `+5V` (fine for the 1117).
+    D3 is measured present: diode mode, pin 21 (red) to the 1117's
+    input pin reads 0.3 V, open reversed. So IN-OUT is open and the
+    seller's schematic is right on this point.
+
     What would have caught each: `kicad-cli pcb drc --schematic-parity`
     for the header, and reading each IC's datasheet application circuit
     against the drawn one for the other four. Neither needs hardware.
@@ -1014,7 +1043,9 @@ wires straight to U1 instead of by label. GPIO37, the obvious neighbour,
 is out: GPIO35-37 belong to the octal PSRAM on this N16R8 module.
 Firmware should target **GPIO38 (SDA) and GPIO21 (SCL)**. GPIO38 also drives
 the DevKitC-1 v1.1's RGB LED, so I2C traffic will flicker it; harmless, and
-moving SDA to GPIO47 would avoid it if that ever matters.
+moving SDA to GPIO47 would avoid it if that ever matters. The unit on hand
+is a clone (see §5 item 14) whose LED sits on GPIO48 behind an open
+"RGB" jumper, so there it does not apply.
 
 ### 8.2 Data worth logging from day one
 
