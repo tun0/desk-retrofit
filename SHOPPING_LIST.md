@@ -2,6 +2,8 @@
 
 Purchase-ready BOM. Check off as ordered — don't delete rows.
 
+Board revision 2 reuses every part of the assembled revision-1 board (README §5 item 14). Those rows are checked "salvage from revision 1". What is still unchecked is what revision 2 adds or changes.
+
 ## Resistors (THT, 1/4W unless noted)
 
 - [x] 10k — qty 4 (R8, R9, R1, R10)
@@ -15,9 +17,9 @@ Purchase-ready BOM. Check off as ordered — don't delete rows.
 ## Capacitors (THT)
 
 - [x] 220µF, ≥50V — qty 1 (C4) — superseded in board revision 2, see next line
-- [ ] 220µF, ≥63V, low-ESR — qty 1 (C4, board revision 2: carries ~2 A rms ripple in ramps, and 50 V sat at D4's clamp voltage)
+- [x] 220µF, ≥63V, low-ESR — qty 1 (C4, board revision 2: carries ~2 A rms ripple in ramps, and 50 V sat at D4's clamp voltage). Covered by the TME order: Nichicon `UPW1J221MPD` ×2, 220 µF 63 V low-impedance.
 - [x] 220µF, ≥10V — qty 1 (C5) — superseded in board revision 2, see next line
-- [ ] 470µF, ≥10V, low-ESR — qty 1 (C5, board revision 2: 220µF was below the LM2576 stability minimum)
+- [x] 470µF, ≥10V, low-ESR — qty 1 (C5, board revision 2: 220µF was below the LM2576 stability minimum). Covered by the TME order's capacitor stock: Samwha `RD1V477M10016BB` ×3, 470 µF 35 V. General-purpose rather than low-ESR, which the LM2576 tolerates.
 - [x] 2.2µF — qty 1 (C1)
 - [x] 100nF (0.1µF), ≥10V — qty 1 (C2)
 - [x] 100nF (0.1µF) ceramic, ≥10V — qty 2 (C6, C7: U2/U3 decoupling, board revision 2). From the AliExpress ceramic assortment already on hand, same as C2/C3 — nothing to order.
@@ -28,33 +30,34 @@ Purchase-ready BOM. Check off as ordered — don't delete rows.
 ## Diodes
 
 - [x] 1N4148, DO-35 — qty 2 (D2, D3)
-- [ ] SB560, DO-201AD axial — qty 3 (D1, D7, D8: D8 added in board revision 2 for reverse-polarity protection), order 5
+- [x] SB560, DO-201AD axial — qty 1 (D1). Salvage from revision 1.
+- [ ] SB560, DO-201AD axial — qty 2 (D7 buck catch diode, D8 reverse-polarity, both new in board revision 2), plus 2 for the bench indicator below, order 5
 - [ ] TVS, 36V bidirectional (`P6KE36CA` or `1.5KE36CA`, axial) — qty 1 (D4), order 5. Was 33V; changed in board revision 2 for standoff margin over the 29 V rail.
 
 ## Current sensor
 
-- [ ] ACS712ELCTR-05B, SOIC-8 — qty 1 (U4), order 3
-- [ ] DIP-8 IC socket, 0.3"/7.62mm — qty 1, order 5
+- [x] ACS712ELCTR-05B, SOIC-8 — qty 1 (U4), order 3. Salvage from revision 1 (on its DIP adapter).
+- [x] DIP-8 IC socket, 0.3"/7.62mm — qty 1, order 5. Salvage from revision 1.
 
 ## Transistors
 
-- [ ] 2N7000, TO-92 — qty 2 (Q3, Q4), order 10
+- [x] 2N7000, TO-92 — qty 2 (Q3, Q4), order 10. Salvage from revision 1.
 - [x] BC337, TO-92 — qty 1 (Q1)
 - [x] BC327, TO-92 — qty 1 (Q2)
-- [ ] IRLZ44N, TO-220 — qty 1 (Q5), order 3. **Not IRLB8721** (30V VDSS too low for this rail).
+- [x] IRLZ44N, TO-220 — qty 1 (Q5), order 3. **Not IRLB8721** (30V VDSS too low for this rail). Salvage from revision 1.
 
 ## ICs (THT/DIP)
 
 - [ ] 74HCT123N / CD74HCT123E, DIP-16 — qty 1 (U2), order 3. **Must be retriggerable** — not 74HCT221. **HCT, not HC** (README §5 item 14); a 74HC123 already bought fits the socket but is out of spec on a 3V3 input.
-- [ ] DIP-16 IC socket, 0.3"/7.62mm — qty 1, order 5
+- [x] DIP-16 IC socket, 0.3"/7.62mm — qty 1, order 5. Salvage from revision 1.
 - [ ] SN74HCT08N, DIP-14 — qty 1 (U3), order 3. **HCT, not HC**, same reason as U2.
-- [ ] DIP-14 IC socket, 0.3"/7.62mm — qty 1, order 5
+- [x] DIP-14 IC socket, 0.3"/7.62mm — qty 1, order 5. Salvage from revision 1.
 
 ## Buck regulator
 
-- [ ] 330 µH power inductor, through-hole — qty 1 (L1). Toroid or drum core, saturation current ≥ 1.5 A. Not an axial colour-ring choke.
+- [ ] 330 µH power inductor, through-hole — qty 1 (L1, new in board revision 2). Toroid or drum core, saturation current ≥ 3.5 A (was ≥ 1.5 A, too low). Not an axial colour-ring choke. Exact part not chosen yet.
 
-- [ ] LM2576HVS-5.0/NOPB, TO-263-5 SMD — qty 1 (U5), order 2. Must be the true **HV** variant.
+- [x] LM2576HVS-5.0/NOPB, TO-263-5 SMD — qty 1 (U5), order 2. Must be the true **HV** variant. Salvage from revision 1 (hot air for the tab). It ran there with no inductor, so if it misbehaves, the second one from the order of 2 is the spare.
 
 ## Relays
 
@@ -83,8 +86,15 @@ Also needed: crimp tool, wire for the two pigtails + coupler (20-22 AWG).
 - [ ] 70×100mm copper-clad blank, double-sided, 1.5mm — pre-cut to the board's own size, no separate cutout pass needed (see mill.tcl); ASIN `B07RFRVTGB` was for a 150×100mm sheet, needs re-sourcing at this size
 - [ ] CNC V-bit, 1/8" shank, 15° — Genmitsu `70V15` (Amazon.nl `B07P99C2FH`)
 - [x] End mill set, 10pcs, 0.8-3mm, 1/8" shank — Genmitsu Nano Blue Coat (Amazon.nl `B07P7LGQJ6`) — ordered; originally for the (now-removed) cutout pass, repurposed as the single bit for drilling all hole diameters via circular toolpaths (see mill.tcl) - the 6 vias that were smaller than this set's 0.8mm minimum were widened to 0.8mm in the design instead of sourcing a separate small bit
-- [ ] DIP IC socket assortment, 66pcs, 6-28 pin — Amazon.nl `B0C442NFWC` (covers the DIP-8/14/16 sockets above)
+- [x] DIP IC socket assortment, 66pcs, 6-28 pin — Amazon.nl `B0C442NFWC` (covers the DIP-8/14/16 sockets above). Not needed: sockets salvaged from revision 1.
 - [ ] M3 hardware for corner mounting holes (H1-H4, 3.2mm NPTH) — hold off until enclosure is finalized
+
+## Bench test load (preliminary, not on the board)
+
+Dummy motor load and direction indicator for bring-up. Not settled: depends on how the stall-brownout measurements are done.
+
+- [ ] Halogen G4 bulb, 12V 10W — 10-pack (Amazon.nl, ~€6). About 14 Ω hot, 1.2 Ω cold, so calibrate the real V/I curve on the RD6006 before trusting any arrangement. Four in parallel draws the supply into current limit (stall stand-in). Two in series per direction branch for the indicator.
+- [ ] SB560 — qty 2, series diode per indicator branch (two branches antiparallel across the motor terminals, so each lights for one direction only and both are dark in brake). Included in the order of 5 above.
 
 ## Not purchased (already exists / out of scope)
 

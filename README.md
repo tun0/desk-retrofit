@@ -661,6 +661,40 @@ the chosen design in §4.
     hold-up diode and bulk cap for U5 would fix it but is a design
     decision. Its firmware findings are firmware work, handled separately.
 
+    **Decided: the stall brownout is accepted, not engineered out.** At
+    first it looked like a hold-up stage needed sizing, which in turn
+    needed a measurement of how the PSU limits (constant current,
+    foldback, hiccup or latch). That measurement only matters if the
+    board has to ride through a stall, and it doesn't: the brownout is
+    a safe, self-limiting stop. Reasoning (inferred, not measured):
+
+    - Stall: VSW drops to about 1.8 A × 2.5 Ω + D8 ≈ 5 V, under U5's
+      dropout. The ESP32 resets, R8–R10 hold the drive lines low, Q5
+      turns off and the relays drop out to brake. The rail recovers and
+      the firmware boots into `IDLE`; nothing restarts the motor until a
+      new command arrives, so there is no reboot loop. The outcome is
+      "stop", which is what a collision wants. The stock desk does
+      worse: it sits in current limit until the rocker is released.
+    - Cost: a few seconds of reboot (the desk briefly unavailable in
+      Home Assistant). Position is not lost, because the firmware no
+      longer dead-reckons one (§5 item 16).
+    - Two invariants are bent only in this fault: the relays open with
+      current still flowing, but onto a rail already near 5 V; and U2/U3
+      run below their 4.5 V minimum, but Q5's gate drive collapses with
+      the same rail, so nothing they do can drive the motor.
+    - If the PSU turns out to latch off rather than limit, the desk
+      needs a power cycle after a stall, as the stock desk would.
+    - Normal starts do not brown out. The PWM stage acts as a buck, so at
+      low duty the motor can draw more than 1.8 A without the PSU
+      limiting; a blocked rotor only reaches the 52 W limit above about
+      40 % duty ((0.39 × 29 V)² / 2.5 Ω ≈ 52 W). Under heavy load
+      while running (§2.4: the desk runs near the limit) back-EMF keeps
+      VSW far above U5's ~7 V dropout.
+
+    Verified at bring-up instead (step 5, a deliberate stall with the
+    real board): the desk stops, the ESP32 reboots once and comes up
+    idle, and the relays don't chatter.
+
     USB plugged in while the board is powered needs nothing either: the
     DevKitC-1 v1.1 schematic (Espressif, 2022-11-30) feeds its 5V header
     pin from each USB VBUS through its own 1N5819 Schottky, so the
