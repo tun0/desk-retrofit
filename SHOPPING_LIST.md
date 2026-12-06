@@ -55,7 +55,7 @@ Board revision 2 reuses every part of the assembled revision-1 board (README §5
 
 ## Buck regulator
 
-- [ ] 330 µH power inductor, through-hole — qty 1 (L1, new in board revision 2). Toroid or drum core, saturation current ≥ 3.5 A (was ≥ 1.5 A, too low). Not an axial colour-ring choke. Exact part not chosen yet.
+- [ ] 330 µH power inductor, through-hole — qty 1 (L1, new in board revision 2). Toroid or drum core, current rating ≥ 1 A. Not an axial colour-ring choke. Ferrocore `DPT330A3` (TME, in stock): vertical toroid, 3 A, 0.19 Ω, ⌀16.5 × 9 mm max. `DPT330A1` (1 A) is the fallback. Lead pitch is set by the footprint; the leads are formed to fit. (Fastron `09HVP-331K-50` was the first pick: no stock, MOQ 500.) Why ≥ 1 A: README §6.
 
 - [x] LM2576HVS-5.0/NOPB, TO-263-5 SMD — qty 1 (U5), order 2. Must be the true **HV** variant. Salvage from revision 1 (hot air for the tab). It ran there with no inductor, so if it misbehaves, the second one from the order of 2 is the spare.
 
