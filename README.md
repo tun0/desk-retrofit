@@ -195,6 +195,21 @@ the colours are visible at the motor housing terminals, so continuity from a
 housing terminal to a connector pin gives the mapping with the cable still
 installed.
 
+**The self-made handset extension cord** (Mini-Fit Jr. both ends, from
+the move of the handset to the other side of the desk) is the source of
+the board's J1/J2 pigtails, and its colours are its own:
+
+| Circuit | Colour | How established |
+|---|---|---|
+| 1 (motor, positive lowers) | yellow | measured: desk at the top stop, diode mode, red probe on yellow reads ~0.6 V |
+| 2 (motor, positive raises) | white | measured: desk at the bottom stop, diode mode, red probe on white reads ~0.6 V |
+| 3 (supply +) | **black** | measured, DC volts |
+| 4 (supply −) | **red** | measured, DC volts |
+
+Red is minus. Re-pinning to fix that failed (the terminals would not
+release), so the pigtail wires are labelled by circuit number instead.
+Don't trust the colour on this cord.
+
 **Re-identification recipe.** The numbering is a convenience, not a
 dependency — every fact above is re-measurable in about five minutes with
 nothing but a multimeter:
