@@ -677,7 +677,11 @@ the chosen design in §4.
       worse: it sits in current limit until the rocker is released.
     - Cost: a few seconds of reboot (the desk briefly unavailable in
       Home Assistant). Position is not lost, because the firmware no
-      longer dead-reckons one (§5 item 16).
+      longer dead-reckons one (§7.3).
+    - The firmware's own stall rule (§7.2: current pinned at the limit
+      for `stall_ms`) probably never fires on a hard stall, since the
+      rail collapses first. It still covers a soft one, where the motor
+      slows into the limit without the rail falling below dropout.
     - Two invariants are bent only in this fault: the relays open with
       current still flowing, but onto a rail already near 5 V; and U2/U3
       run below their 4.5 V minimum, but Q5's gate drive collapses with
