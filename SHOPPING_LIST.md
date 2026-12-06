@@ -24,7 +24,7 @@ Board revision 2 reuses every part of the assembled revision-1 board (README §5
 - [x] 100nF (0.1µF), ≥10V — qty 1 (C2)
 - [x] 100nF (0.1µF) ceramic, ≥10V — qty 2 (C6, C7: U2/U3 decoupling, board revision 2). From the AliExpress ceramic assortment already on hand, same as C2/C3 — nothing to order.
 - [x] 1nF — qty 1 (C3) — superseded in board revision 2, see next line
-- [ ] 47nF ceramic — qty 1 (C3, board revision 2: ~2 kHz sense bandwidth instead of ~80 kHz)
+- [x] 47nF ceramic — qty 1 (C3, board revision 2: ~2 kHz sense bandwidth instead of ~80 kHz). From the ceramic assortment already on hand ("473" present).
 - [x] 100nF (0.1µF) ceramic, ≥10V — qty 1 (C8: ADC input cap at ISENSE, board revision 2). From the ceramic assortment already on hand.
 
 ## Diodes
