@@ -433,18 +433,18 @@ be on ADC1** — ADC2 is unusable while WiFi is active.
   (~50 ms). Switching contacts under a couple of amps of inductive DC is how
   relays weld, and a welded direction relay on a desk is a genuinely bad
   failure. On a watchdog trip this holds automatically: Q5 turns off in
-  microseconds while relays take milliseconds to release. Recovery does
-  not: when kicks resume, U3 re-enables the relay and PWM in the same
-  instant, so the contacts close under load. The firmware must not kick
-  after a late tick (not implemented yet, `TODO.md`).
+  microseconds while relays take milliseconds to release. Recovery needs
+  the firmware's help: when kicks resume, U3 re-enables the relay and PWM
+  in the same instant, which would close the contacts under load. So a
+  tick more than 40 ms late faults (FET off at once) and kicking waits
+  until `IDLE` has released the relays (§7.2).
 - **Coast is safe.** Loss of drive leaves the desk where it is, because the
   spindle is self-locking. This is why the stock desk isn't dangerous despite
   having no electronics at all.
-- **Duty cycle.** Enforce the manual's 10% / 2-minute limit in firmware.
-  Thermal damage is the boring failure mode. Not implemented yet: the
-  firmware limits each move, not the total (`TODO.md`).
-- **Travel timeout.** Full range is 500 mm at 25 mm/s, so anything over ~25 s
-  of continuous drive is a fault.
+- **Duty cycle.** The firmware enforces the manual's 10% / 2-minute limit
+  (§7.2). Thermal damage is the boring failure mode.
+- **Travel timeout.** Full range is 500 mm at a nominal 25 mm/s (~20 s),
+  slower under load, so continuous drive over 35 s is a fault.
 
 ---
 
@@ -1125,10 +1125,10 @@ the `.cpp`.
 
 ### 7.2 Control loop
 
-A FreeRTOS task pinned to **core 0**, ticking at 200 Hz via `vTaskDelayUntil`,
-off ESPHome's main loop (core 1). It is not isolated from WiFi: ESP-IDF's
-WiFi task also runs on core 0 by default, at a higher priority, so a WiFi
-burst can delay a tick. Each tick reads current, runs the
+A FreeRTOS task pinned to **core 1**, ticking at 200 Hz via `vTaskDelayUntil`.
+ESP-IDF runs its WiFi task on core 0 at a higher priority, where a WiFi
+burst could delay a tick; core 1 holds ESPHome's loop task at priority 1,
+which this task pre-empts. Each tick reads current, runs the
 state machine, updates PWM duty, and *then* kicks the watchdog — after a
 completed iteration, never on a timer.
 
@@ -1179,6 +1179,26 @@ known weaknesses:
 Both get settled by the current traces in §8.2. Those traces are also the
 prerequisite for the dI/dt-against-baseline detector that APPENDIX §1.1
 recommends, which is what should eventually replace this rule.
+
+**A late tick faults.** If more than 40 ms passed since the last kick (eight
+ticks; the watchdog times out at ~100 ms), the hardware may already have cut
+drive, and the next kick would restore the relay and PWM together. Outside
+`IDLE`/`FAULT` the task therefore faults first (FET off), and stops kicking
+until the relays are released. With no kicks the watchdog trips anyway, so
+drive is off on both sides until the state machine and the hardware agree.
+
+**Duty cycle.** Drive time fills a 120 s bucket (the manual's 2 minutes
+continuous) that drains at a ninth of real time while idle (10% on
+average). A move starts only if the bucket has room for a whole
+`max_run_ms`, so an accepted move is never cut short by it; otherwise the
+request is dropped with a log line saying how long to rest. A reboot empties
+the bucket.
+
+**Stops that don't depend on the main loop.** Rocker release reaches the
+task through ESPHome's main loop (a binary sensor's `on_release`). If that
+loop stalls for 500 ms mid-move, as it does while receiving an OTA image,
+the task ramps the desk down itself. `on_shutdown()` stops the motor and
+waits for the relays to release before any reboot.
 
 **Clearing a fault.** A stop command (rocker release, or stop from Home
 Assistant) clears `FAULT` once it has been latched for at least 2 s. A stop

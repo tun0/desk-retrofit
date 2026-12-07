@@ -41,6 +41,7 @@ class DeskCover : public cover::Cover, public Component {
   void setup() override;
   void loop() override;
   void dump_config() override;
+  void on_shutdown() override;
   float get_setup_priority() const override { return setup_priority::LATE; }
 
   cover::CoverTraits get_traits() override;
@@ -84,6 +85,19 @@ class DeskCover : public cover::Cover, public Component {
   // A stop arriving sooner than this after FAULT is ignored, so letting go
   // of the rocker promptly after a fault does not clear it.
   static constexpr uint32_t FAULT_HOLD_MS = 2000;
+  // A tick later than this may already have tripped the hardware watchdog
+  // (~100 ms; less with a lossy C1), and the next kick would re-enable the
+  // relay and the PWM in the same instant: contacts closing under load.
+  // So a late tick faults first, and kicking waits for the relays to be
+  // released (README §4.5).
+  static constexpr uint32_t LATE_TICK_MS = 40;
+  // The manual's duty cycle: 2 min continuous, 10% on average. Drive time
+  // fills a bucket that drains at a ninth of real time while idle.
+  static constexpr uint32_t RUN_BUDGET_MS = 120000;
+  static constexpr uint32_t REST_PER_RUN = 9;
+  // ESPHome's main loop turns rocker release into a stop. If it stalls
+  // (OTA, API) this long mid-move, the control task stops the desk itself.
+  static constexpr uint32_t MAIN_STALL_MS = 500;
 
   output::FloatOutput *pwm_{nullptr};
   GPIOPin *relay_up_{nullptr};
@@ -103,7 +117,7 @@ class DeskCover : public cover::Cover, public Component {
   bool adc_calibrated_{false};
 
   uint32_t ramp_up_ms_{500}, ramp_down_ms_{300}, settle_ms_{50};
-  uint32_t max_run_ms_{25000}, stall_ms_{300};
+  uint32_t max_run_ms_{35000}, stall_ms_{300};
   float stall_a_{1.7f};
 
   // Written by the control task, read by the ESPHome loop.
@@ -116,6 +130,8 @@ class DeskCover : public cover::Cover, public Component {
   // Written by the ESPHome loop, read by the control task.
   std::atomic<int8_t> request_{0};        // +1 up, -1 down, 0 stop
   std::atomic<bool> clear_fault_{false};  // a stop command was received
+  std::atomic<uint32_t> main_alive_ms_{0};  // loop() heartbeat
+  std::atomic<bool> shutdown_{false};       // rebooting: stop, no new moves
 
   Dir dir_{Dir::NONE};
   float duty_{0.0f};
@@ -131,6 +147,9 @@ class DeskCover : public cover::Cover, public Component {
   float zero_mv_{2500.0f};
   float last_sensor_mv_{2500.0f};
   bool wdt_level_{false};
+  uint32_t last_kick_ms_{0};
+  bool kick_hold_{false};  // late tick: no kicks until relays are released
+  float run_ms_{0.0f};     // duty-cycle bucket, see RUN_BUDGET_MS
   bool fault_latched_{false};
   const char *fault_reason_{nullptr};
 };

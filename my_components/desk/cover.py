@@ -36,13 +36,18 @@ CONFIG_SCHEMA = (
             cv.Required(CONF_RELAY_UP): pins.gpio_output_pin_schema,
             cv.Required(CONF_RELAY_DOWN): pins.gpio_output_pin_schema,
             cv.Required(CONF_WATCHDOG_PIN): pins.gpio_output_pin_schema,
-            cv.Required(CONF_CURRENT_PIN): cv.int_range(min=0, max=39),
+            # ADC1 only (GPIO1-10 on the S3): ADC2 is unusable with WiFi on.
+            cv.Required(CONF_CURRENT_PIN): cv.int_range(min=1, max=10),
             # motion
-            cv.Optional(CONF_RAMP_UP_MS, default=500): cv.positive_int,
-            cv.Optional(CONF_RAMP_DOWN_MS, default=300): cv.positive_int,
-            cv.Optional(CONF_SETTLE_MS, default=50): cv.positive_int,
+            # Floors: a ramp under ~50 ms is no soft start, and settle_ms is
+            # the relay sequencing rule's current-decay time (README §4.5).
+            cv.Optional(CONF_RAMP_UP_MS, default=500): cv.int_range(min=50),
+            cv.Optional(CONF_RAMP_DOWN_MS, default=300): cv.int_range(min=50),
+            cv.Optional(CONF_SETTLE_MS, default=50): cv.int_range(min=30),
             # safety
-            cv.Optional(CONF_MAX_RUN_MS, default=25000): cv.positive_int,
+            # Full travel is ~20 s at the nominal 25 mm/s, slower under load.
+            # At most the 2 min duty-cycle budget, or no move could start.
+            cv.Optional(CONF_MAX_RUN_MS, default=35000): cv.int_range(min=1000, max=120000),
             # Just under the 1.8 A supply limit, which caps motor current at
             # full duty - see desk_cover.cpp RUNNING and README §7.2.
             cv.Optional(CONF_STALL_A, default=1.7): cv.positive_float,

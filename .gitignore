@@ -17,3 +17,6 @@ tools/pcb2gcode-src/
 # `make mill` in schematics/gen/), not tracked deliverables like desk.pdf.
 schematics/gerbers/
 schematics/gen/mill.generated.tcl
+
+# ESPHome credentials for desk.yaml (wifi_ssid, wifi_password)
+secrets.yaml

@@ -26,10 +26,12 @@ void DeskCover::setup() {
   this->current_operation = cover::COVER_OPERATION_IDLE;
   this->publish_state(false);
 
-  // Core 0: the control loop must not share a core with the WiFi stack,
-  // or a reconnect can stall a tick by hundreds of milliseconds.
+  this->main_alive_ms_.store(millis());
+  // Core 1: ESP-IDF runs the WiFi task on core 0 at a higher priority, so
+  // there a WiFi burst can delay a tick. Core 1 holds ESPHome's loop task,
+  // at priority 1, which this task pre-empts.
   xTaskCreatePinnedToCore(&DeskCover::task_trampoline_, "desk_ctl", 4096,
-                          this, configMAX_PRIORITIES - 3, nullptr, 0);
+                          this, configMAX_PRIORITIES - 3, nullptr, 1);
 }
 
 void DeskCover::task_trampoline_(void *arg) {
@@ -38,14 +40,34 @@ void DeskCover::task_trampoline_(void *arg) {
 
 void DeskCover::control_loop_() {
   TickType_t last = xTaskGetTickCount();
+  this->last_kick_ms_ = millis();
   for (;;) {
+    // A late tick may have let the watchdog trip, removing drive in
+    // hardware while this state machine still holds relays and duty. The
+    // next kick would bring both back at once. Stop first (FET off now),
+    // and kick again only once IDLE has released the relays.
+    const DeskState st = this->state_.load();
+    if (!this->kick_hold_ && millis() - this->last_kick_ms_ > LATE_TICK_MS &&
+        st != DeskState::IDLE && st != DeskState::FAULT) {
+      this->fault_("control loop late, watchdog may have tripped");
+      this->kick_hold_ = true;
+    }
+
     this->tick_();
 
+    if (this->kick_hold_) {
+      const DeskState now_st = this->state_.load();
+      if (now_st == DeskState::IDLE || now_st == DeskState::FAULT)
+        this->kick_hold_ = false;
+    }
     // Kick AFTER a complete iteration, never on a timer. A hardware PWM
     // or an RTOS-driven pulse would keep kicking through a wedged loop
     // and the external monostable would protect nothing.
-    this->wdt_level_ = !this->wdt_level_;
-    this->wdt_pin_->digital_write(this->wdt_level_);
+    if (!this->kick_hold_) {
+      this->wdt_level_ = !this->wdt_level_;
+      this->wdt_pin_->digital_write(this->wdt_level_);
+      this->last_kick_ms_ = millis();
+    }
 
     vTaskDelayUntil(&last, pdMS_TO_TICKS(TICK_MS));
   }
@@ -60,9 +82,39 @@ void DeskCover::tick_() {
   // supply limit is only ~0.1 A.
   this->amps_filt_ += (std::fabs(amps) - this->amps_filt_) / 5.0f;
 
+  const DeskState state = this->state_.load();
+  const bool driving = state == DeskState::RAMPING ||
+                       state == DeskState::RUNNING ||
+                       state == DeskState::STOPPING;
+
+  // Duty-cycle bucket: fills with drive time, drains at 1/REST_PER_RUN.
+  if (driving) {
+    this->run_ms_ += TICK_MS;
+  } else if (this->run_ms_ > 0.0f) {
+    this->run_ms_ -= static_cast<float>(TICK_MS) / REST_PER_RUN;
+    if (this->run_ms_ < 0.0f)
+      this->run_ms_ = 0.0f;
+  }
+
+  if (this->shutdown_.load() && state != DeskState::IDLE &&
+      state != DeskState::FAULT && state != DeskState::DECAYING) {
+    this->fault_("shutting down");
+    return;
+  }
+  // Rocker release reaches us through ESPHome's main loop. If that has
+  // stalled (OTA receive, a blocking API call), stop rather than run on.
+  if ((state == DeskState::RAMPING || state == DeskState::RUNNING) &&
+      // Signed: loop() may have stored a time newer than this tick's now.
+      static_cast<int32_t>(now - this->main_alive_ms_.load()) >
+          static_cast<int32_t>(MAIN_STALL_MS) &&
+      this->request_.load() != 0) {
+    ESP_LOGW(TAG, "main loop stalled, stopping");
+    this->request_.store(0);
+  }
+
   const int8_t req = this->request_.load();
 
-  switch (this->state_.load()) {
+  switch (state) {
     case DeskState::IDLE: {
       // The only place relays are written. Releasing here, every tick, is
       // what returns them to brake after DECAYING; it is idempotent.
@@ -82,6 +134,19 @@ void DeskCover::tick_() {
 
       if (this->fault_latched_) {
         this->enter_(DeskState::FAULT);
+        break;
+      }
+      if (req != 0 && this->shutdown_.load()) {
+        this->request_.store(0);
+        break;
+      }
+      // Start only with room in the duty-cycle budget for a whole move, so
+      // an accepted move is never cut short by it.
+      if (req != 0 && this->run_ms_ + this->max_run_ms_ > RUN_BUDGET_MS) {
+        ESP_LOGW(TAG, "duty-cycle limit: resting for %u s",
+                 static_cast<unsigned>((this->run_ms_ + this->max_run_ms_ -
+                                        RUN_BUDGET_MS) * REST_PER_RUN / 1000));
+        this->request_.store(0);
         break;
       }
       if (req != 0) {
@@ -316,6 +381,7 @@ void DeskCover::fault_(const char *why) {
 // ESPHome main loop: UI and Home Assistant only. No motion decisions here.
 // ---------------------------------------------------------------------
 void DeskCover::loop() {
+  this->main_alive_ms_.store(millis());
   const float pos =
       this->at_bottom_.load() ? cover::COVER_CLOSED : cover::COVER_OPEN;
   const DeskState st = this->state_.load();
@@ -330,6 +396,19 @@ void DeskCover::loop() {
     this->position = pos;
     this->current_operation = op;
     this->publish_state(false);
+  }
+}
+
+void DeskCover::on_shutdown() {
+  // Before a reboot (OTA, API, safe or forced): stop with the FET off and
+  // let DECAYING release the relays, rather than have the reset drop them
+  // with current still flowing.
+  this->shutdown_.store(true);
+  for (uint32_t waited = 0; waited < 4 * this->settle_ms_; waited += TICK_MS) {
+    const DeskState st = this->state_.load();
+    if (st == DeskState::IDLE || st == DeskState::FAULT)
+      return;
+    vTaskDelay(pdMS_TO_TICKS(TICK_MS));
   }
 }
 
@@ -366,8 +445,10 @@ void DeskCover::dump_config() {
                 static_cast<unsigned>(this->ramp_up_ms_),
                 static_cast<unsigned>(this->ramp_down_ms_),
                 static_cast<unsigned>(this->settle_ms_));
-  ESP_LOGCONFIG(TAG, "  max run %u ms",
-                static_cast<unsigned>(this->max_run_ms_));
+  ESP_LOGCONFIG(TAG, "  max run %u ms, duty-cycle budget %u s at 1:%u",
+                static_cast<unsigned>(this->max_run_ms_),
+                static_cast<unsigned>(RUN_BUDGET_MS / 1000),
+                static_cast<unsigned>(REST_PER_RUN));
   ESP_LOGCONFIG(TAG, "  stall at %.2f A held %u ms", this->stall_a_,
                 static_cast<unsigned>(this->stall_ms_));
   LOG_PIN("  Relay up: ", this->relay_up_);

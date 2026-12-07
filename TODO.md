@@ -126,20 +126,23 @@ that file. Titles only, for a quick glance:
 
 ## Firmware
 
-- [ ] Watchdog recovery: when kicks resume after a trip, U3 re-enables the
+- [x] Watchdog recovery: when kicks resume after a trip, U3 re-enables the
   relay and PWM in the same instant, so the contacts close under load.
-  Don't kick after a late tick (e.g. > 50 ms): go to FAULT first.
-- [ ] Duty-cycle limit (README §4.5): only each move is limited, not the
-  total.
-- [ ] Rocker release is handled in ESPHome's main loop, which OTA blocks;
-  no `on_shutdown()` either. A move started before an OTA runs until the
-  end stop or the travel timeout.
-- [ ] Config validation: `settle_ms` (and the ramps) accept 0; `current_pin`
-  accepts any GPIO, not just ADC1.
-- [ ] Rocker debounce: no filter in hardware or `desk.yaml`, so contact
-  bounce can clear a fault and restart in one press.
-- [ ] `desk.yaml` includes `wifi.yaml`, which is not in the repo.
-- [ ] Control task on core 0 shares the core with ESP-IDF's WiFi task
-  (README §7.2): decide whether that matters once the late-tick guard exists.
-- [ ] Travel timeout (25 s) may be tight for a loaded full raise below
-  20 mm/s.
+  A tick over 40 ms late now faults, and kicking waits for the relays to
+  be released (README §7.2).
+- [x] Duty-cycle limit (README §4.5): a 120 s bucket draining at 1:9; a
+  move starts only with room for a whole `max_run_ms`.
+- [x] Rocker release is handled in ESPHome's main loop, which OTA blocks.
+  The task now stops the desk itself if that loop stalls 500 ms mid-move,
+  and `on_shutdown()` stops it before any reboot.
+- [x] Config validation: ramps ≥ 50 ms, `settle_ms` ≥ 30 ms, `current_pin`
+  GPIO1–10 (ADC1), `max_run_ms` ≤ the duty-cycle budget.
+- [x] Rocker debounce: `delayed_on_off: 20ms` on both rockers in `desk.yaml`.
+- [x] `desk.yaml` included a `wifi.yaml` that is not in the repo; it now
+  uses `!secret` (`secrets.yaml`, gitignored).
+- [x] Control task on core 0 shared the core with ESP-IDF's WiFi task; it
+  now runs on core 1.
+- [x] Travel timeout raised to 35 s (full travel is ~20 s at the nominal
+  speed, slower under load).
+- [ ] Flash-test these changes (they compile cleanly on ESPHome 2026.10.2);
+  bench-test the late-tick fault by blocking the task for > 40 ms mid-move.

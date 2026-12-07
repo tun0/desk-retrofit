@@ -15,7 +15,9 @@ external_components:
       path: my_components
     components: [desk]
 
-wifi: !include wifi.yaml
+wifi:
+  ssid: !secret wifi_ssid          # in secrets.yaml, next to this file
+  password: !secret wifi_password
 logger:
 api:
 ota:
@@ -37,14 +39,14 @@ cover:
       number: GPIO5        # DIR_A
       inverted: false      # fixed by this board's own drive polarity, see README §7.3/§6.3
     relay_down:
-      number: GPIO41       # DIR_B (GPIO40 until board revision 2, README §5 item 14)
+      number: GPIO41       # DIR_B
       inverted: false
     watchdog_pin: GPIO4    # KICK
     current_pin: 2         # ISENSE, ADC1_CHANNEL_1 on the S3 - ADC2 is unusable with WiFi
     ramp_up_ms: 500
     ramp_down_ms: 300
     settle_ms: 50
-    max_run_ms: 25000
+    max_run_ms: 35000
     stall_current: 1.7     # A, just under the PSU limit - README §7.2
     stall_ms: 300
 
@@ -61,6 +63,9 @@ binary_sensor:
   - platform: gpio
     id: rocker_up
     pin: {number: GPIO9, mode: INPUT_PULLUP, inverted: true}   # SW_UP
+    # Debounced: a bounce on press reads as press-release-press, which can
+    # clear a fault and start a move in one push.
+    filters: [delayed_on_off: 20ms]
     on_press:
       then: [cover.open: desk1]
     on_release:
@@ -68,6 +73,7 @@ binary_sensor:
   - platform: gpio
     id: rocker_down
     pin: {number: GPIO10, mode: INPUT_PULLUP, inverted: true}  # SW_DN
+    filters: [delayed_on_off: 20ms]
     on_press:
       then: [cover.close: desk1]
     on_release:
