@@ -8,6 +8,10 @@ esp32:
   board: esp32-s3-devkitc-1  # verify against the exact N16R8 variant received
   framework:
     type: esp-idf
+    advanced:
+      # The clone devkit in hand has a BOYA flash chip; naming it saves
+      # IRAM (ESPHome warns at boot otherwise). Drop it for another chip.
+      flash_chip: boya
 
 external_components:
   - source:
