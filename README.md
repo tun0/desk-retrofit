@@ -1154,7 +1154,9 @@ tap never steps up before stopping, and a short move stops sooner.
 0 A output is VCC/2, and VCC is the 5 V buck rail (±5%), so the nominal
 2500 mV can be off by ±125 mV, which is ±0.68 A. That is larger than the
 0.10 A limit-switch threshold. `IDLE` therefore tracks the zero with a
-moving average (~0.3 s time constant), since current is known to be 0 there.
+moving average (~0.3 s time constant), starting 0.5 s after the relays
+release: U4 sits in the brake loop, so a coasting motor's brake current
+runs through it until then.
 If the zero drifts more than ±150 mV from 2500 mV (the rail tolerance plus
 margin), the firmware faults instead of following it. Past that point the
 sensor or its supply is broken, and a zero that far off could hide a stall. Sensitivity (185 mV/A) is ratiometric too and is
@@ -1182,10 +1184,17 @@ recommends, which is what should eventually replace this rule.
 
 **A late tick faults.** If more than 40 ms passed since the last kick (eight
 ticks; the watchdog times out at ~100 ms), the hardware may already have cut
-drive, and the next kick would restore the relay and PWM together. Outside
-`IDLE`/`FAULT` the task therefore faults first (FET off), and stops kicking
-until the relays are released. With no kicks the watchdog trips anyway, so
-drive is off on both sides until the state machine and the hardware agree.
+drive, and the next kick would restore the relay and PWM together. The check
+sits right before the kick, so a stall anywhere in the iteration shows.
+Unless the iteration started in `IDLE`/`FAULT` (relays already released),
+the task faults first (FET off) and holds kicks until an `IDLE` tick has
+released the relays. With no kicks the watchdog trips anyway, so drive is
+off on both sides until the state machine and the hardware agree.
+
+**End stops and reversals.** "Limit reached" needs the ~25 ms filtered
+current under 0.10 A, so one low sample or a commutator-ripple dip can't end
+a move partway. A new move waits `settle_ms` in `IDLE` after the release, so
+the armatures land and the brake current falls before a contact moves again.
 
 **Duty cycle.** Drive time fills a 120 s bucket (the manual's 2 minutes
 continuous) that drains at a ninth of real time while idle (10% on
@@ -1198,7 +1207,13 @@ the bucket.
 task through ESPHome's main loop (a binary sensor's `on_release`). If that
 loop stalls for 500 ms mid-move, as it does while receiving an OTA image,
 the task ramps the desk down itself. `on_shutdown()` stops the motor and
-waits for the relays to release before any reboot.
+waits until an `IDLE` tick has released the relays before any reboot.
+
+**Config is checked against the board.** Relay and kick pins can't be
+`inverted` (inverted relay pins would make `IDLE` energise both coils: no
+brake), ramps are at least 50 ms, `settle_ms` at least 30 ms, `stall_current`
+0.5–1.8 A, `current_pin` an ADC1 GPIO. The API is encrypted and OTA needs a
+password, both from `secrets.yaml`.
 
 **Clearing a fault.** A stop command (rocker release, or stop from Home
 Assistant) clears `FAULT` once it has been latched for at least 2 s. A stop

@@ -23,9 +23,14 @@ wifi:
   ssid: !secret wifi_ssid          # in secrets.yaml, next to this file
   password: !secret wifi_password
 logger:
+# Encrypted API and a password on OTA: otherwise anyone on the network can
+# move the desk or reflash it. Keys come from secrets.yaml.
 api:
+  encryption:
+    key: !secret home_assistant_key
 ota:
   - platform: esphome
+    password: !secret ota_password
 
 # 20 kHz: above audible, and short compared with the winding's L/R.
 output:
@@ -66,7 +71,7 @@ sensor:
 binary_sensor:
   - platform: gpio
     id: rocker_up
-    pin: {number: GPIO9, mode: INPUT_PULLUP, inverted: true}   # SW_UP
+    pin: {number: GPIO9, mode: INPUT_PULLUP, inverted: true}   # SW_A
     # Debounced: a bounce on press reads as press-release-press, which can
     # clear a fault and start a move in one push.
     filters: [delayed_on_off: 20ms]
@@ -76,7 +81,7 @@ binary_sensor:
       then: [cover.stop: desk1]
   - platform: gpio
     id: rocker_down
-    pin: {number: GPIO10, mode: INPUT_PULLUP, inverted: true}  # SW_DN
+    pin: {number: GPIO10, mode: INPUT_PULLUP, inverted: true}  # SW_B
     filters: [delayed_on_off: 20ms]
     on_press:
       then: [cover.close: desk1]

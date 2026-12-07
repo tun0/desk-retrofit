@@ -9,7 +9,7 @@ import esphome.config_validation as cv
 from esphome import pins
 from esphome.components import cover, output
 from esphome.components.esp32 import include_builtin_idf_component
-from esphome.const import CONF_ID
+from esphome.const import CONF_ID, CONF_INVERTED
 
 AUTO_LOAD = ["cover"]
 
@@ -28,14 +28,27 @@ CONF_MAX_RUN_MS = "max_run_ms"
 CONF_STALL_A = "stall_current"
 CONF_STALL_MS = "stall_ms"
 
+
+
+def _not_inverted(value):
+    # The board drives these active-high: inverted relay pins would make
+    # IDLE energise both coils (no brake at rest), and an inverted kick
+    # pin changes nothing but invites confusion.
+    if value.get(CONF_INVERTED):
+        raise cv.Invalid("must not be inverted: this board drives it active-high")
+    return value
+
+
+OUTPUT_PIN = cv.All(pins.gpio_output_pin_schema, _not_inverted)
+
 CONFIG_SCHEMA = (
     cover.cover_schema(DeskCover).extend(
         {
             # hardware
             cv.Required(CONF_PWM): cv.use_id(output.FloatOutput),
-            cv.Required(CONF_RELAY_UP): pins.gpio_output_pin_schema,
-            cv.Required(CONF_RELAY_DOWN): pins.gpio_output_pin_schema,
-            cv.Required(CONF_WATCHDOG_PIN): pins.gpio_output_pin_schema,
+            cv.Required(CONF_RELAY_UP): OUTPUT_PIN,
+            cv.Required(CONF_RELAY_DOWN): OUTPUT_PIN,
+            cv.Required(CONF_WATCHDOG_PIN): OUTPUT_PIN,
             # ADC1 only (GPIO1-10 on the S3): ADC2 is unusable with WiFi on.
             cv.Required(CONF_CURRENT_PIN): cv.int_range(min=1, max=10),
             # motion
@@ -50,8 +63,9 @@ CONFIG_SCHEMA = (
             cv.Optional(CONF_MAX_RUN_MS, default=35000): cv.int_range(min=1000, max=120000),
             # Just under the 1.8 A supply limit, which caps motor current at
             # full duty - see desk_cover.cpp RUNNING and README §7.2.
-            cv.Optional(CONF_STALL_A, default=1.7): cv.positive_float,
-            cv.Optional(CONF_STALL_MS, default=300): cv.positive_int,
+            # Bounded by the supply's limit; 0 would fault every tick.
+            cv.Optional(CONF_STALL_A, default=1.7): cv.float_range(min=0.5, max=1.8),
+            cv.Optional(CONF_STALL_MS, default=300): cv.int_range(min=50),
         }
     ).extend(cv.COMPONENT_SCHEMA)
 )

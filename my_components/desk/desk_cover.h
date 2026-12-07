@@ -98,6 +98,9 @@ class DeskCover : public cover::Cover, public Component {
   // ESPHome's main loop turns rocker release into a stop. If it stalls
   // (OTA, API) this long mid-move, the control task stops the desk itself.
   static constexpr uint32_t MAIN_STALL_MS = 500;
+  // How long after the relays release before IDLE trusts current to be 0
+  // (zero tracking): a coasting motor's brake current runs through U4.
+  static constexpr uint32_t ZERO_SETTLE_MS = 500;
 
   output::FloatOutput *pwm_{nullptr};
   GPIOPin *relay_up_{nullptr};
@@ -133,7 +136,7 @@ class DeskCover : public cover::Cover, public Component {
   std::atomic<uint32_t> main_alive_ms_{0};  // loop() heartbeat
   std::atomic<bool> shutdown_{false};       // rebooting: stop, no new moves
 
-  Dir dir_{Dir::NONE};
+  std::atomic<Dir> dir_{Dir::NONE};  // read by loop() for the HA state
   float duty_{0.0f};
   uint32_t state_entered_ms_{0};
   uint32_t move_started_ms_{0};

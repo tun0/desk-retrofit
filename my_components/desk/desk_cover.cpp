@@ -42,27 +42,27 @@ void DeskCover::control_loop_() {
   TickType_t last = xTaskGetTickCount();
   this->last_kick_ms_ = millis();
   for (;;) {
-    // A late tick may have let the watchdog trip, removing drive in
-    // hardware while this state machine still holds relays and duty. The
-    // next kick would bring both back at once. Stop first (FET off now),
-    // and kick again only once IDLE has released the relays.
-    const DeskState st = this->state_.load();
-    if (!this->kick_hold_ && millis() - this->last_kick_ms_ > LATE_TICK_MS &&
-        st != DeskState::IDLE && st != DeskState::FAULT) {
-      this->fault_("control loop late, watchdog may have tripped");
-      this->kick_hold_ = true;
-    }
-
+    const DeskState before = this->state_.load();
     this->tick_();
 
-    if (this->kick_hold_) {
-      const DeskState now_st = this->state_.load();
-      if (now_st == DeskState::IDLE || now_st == DeskState::FAULT)
-        this->kick_hold_ = false;
-    }
     // Kick AFTER a complete iteration, never on a timer. A hardware PWM
     // or an RTOS-driven pulse would keep kicking through a wedged loop
     // and the external monostable would protect nothing.
+    //
+    // A late kick may follow a watchdog trip: hardware has cut drive while
+    // this state machine still holds relays and duty, and the kick would
+    // restore both at once. So the check sits right before the kick, where
+    // a stall anywhere in the iteration shows: fault (FET off now) and hold
+    // kicks until an IDLE tick has released the relays. A tick that started
+    // in IDLE or FAULT has relays released, so a late kick there is safe.
+    if (this->kick_hold_ &&
+        (before == DeskState::IDLE || before == DeskState::FAULT))
+      this->kick_hold_ = false;
+    if (!this->kick_hold_ && millis() - this->last_kick_ms_ > LATE_TICK_MS &&
+        before != DeskState::IDLE && before != DeskState::FAULT) {
+      this->fault_("control loop late, watchdog may have tripped");
+      this->kick_hold_ = true;
+    }
     if (!this->kick_hold_) {
       this->wdt_level_ = !this->wdt_level_;
       this->wdt_pin_->digital_write(this->wdt_level_);
@@ -120,12 +120,14 @@ void DeskCover::tick_() {
       // what returns them to brake after DECAYING; it is idempotent.
       this->apply_relays_(Dir::NONE);
 
-      // Current is known to be 0 here: FET off and relays released for at
-      // least settle_ms_. Track the ratiometric zero (~0.3 s time constant).
-      // The 5 V rail's +/-5% moves it +/-125 mV; outside +/-150 mV the
+      // Track the ratiometric zero (~0.3 s time constant), once current is
+      // known to be 0: U4 sits in the brake loop, so a coasting motor's
+      // brake current flows through it for a while after the release.
+      // The 5 V rail's +/-5% moves the zero +/-125 mV; outside +/-150 mV the
       // sensor (or its supply) is broken, and a zero that far off could
       // mask a stall, so fault rather than follow it.
-      this->zero_mv_ += (this->last_sensor_mv_ - this->zero_mv_) / 64.0f;
+      if (in_state >= ZERO_SETTLE_MS)
+        this->zero_mv_ += (this->last_sensor_mv_ - this->zero_mv_) / 64.0f;
       if (!this->fault_latched_ && std::fabs(this->zero_mv_ - 2500.0f) > 150.0f) {
         this->zero_mv_ = 2500.0f;
         this->fault_("current sensor zero out of range");
@@ -149,6 +151,10 @@ void DeskCover::tick_() {
         this->request_.store(0);
         break;
       }
+      // The relays released this IDLE's first tick: let the armatures land
+      // and the brake current fall before a contact moves again.
+      if (req != 0 && in_state < this->settle_ms_)
+        break;
       if (req != 0) {
         this->dir_ = req > 0 ? Dir::UP : Dir::DOWN;
         this->set_duty_(0.0f);
@@ -170,7 +176,7 @@ void DeskCover::tick_() {
     }
 
     case DeskState::RAMPING: {
-      if (req == 0 || req != static_cast<int8_t>(this->dir_)) {
+      if (req == 0 || req != static_cast<int8_t>(this->dir_.load())) {
         this->enter_(DeskState::STOPPING);
         break;
       }
@@ -182,14 +188,16 @@ void DeskCover::tick_() {
     }
 
     case DeskState::RUNNING: {
-      if (req == 0 || req != static_cast<int8_t>(this->dir_)) {
+      if (req == 0 || req != static_cast<int8_t>(this->dir_.load())) {
         this->enter_(DeskState::STOPPING);
         break;
       }
       // Current collapsing to zero means a limit switch opened. That is a
       // normal, repeatable mechanical reference, not a fault. U4 sits in the
       // motor leg, so its sign follows direction: compare magnitudes.
-      if (std::fabs(amps) < 0.10f) {
+      // Filtered (~25 ms), so one low sample or a commutator-ripple dip
+      // cannot end a move partway and report the bottom.
+      if (this->amps_filt_ < 0.10f) {
         ESP_LOGI(TAG, "limit reached (current collapsed)");
         this->at_bottom_.store(this->dir_ == Dir::DOWN);
         this->request_.store(0);
@@ -404,9 +412,15 @@ void DeskCover::on_shutdown() {
   // let DECAYING release the relays, rather than have the reset drop them
   // with current still flowing.
   this->shutdown_.store(true);
+  // Done once IDLE has run a tick (that tick releases the relays), or in
+  // FAULT, which is only ever entered from such a tick.
+  uint32_t idle_ticks = 0;
   for (uint32_t waited = 0; waited < 4 * this->settle_ms_; waited += TICK_MS) {
     const DeskState st = this->state_.load();
-    if (st == DeskState::IDLE || st == DeskState::FAULT)
+    if (st == DeskState::FAULT)
+      return;
+    idle_ticks = st == DeskState::IDLE ? idle_ticks + 1 : 0;
+    if (idle_ticks >= 2)
       return;
     vTaskDelay(pdMS_TO_TICKS(TICK_MS));
   }
