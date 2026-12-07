@@ -255,16 +255,10 @@ for num in LEFT_SIDE:
 # long distance on this sheet).
 isense_pin = pins[PIN["ISENSE"]]
 RX = isense_pin[0] + 35
-# Standing (compact vertical) footprint, not this design's usual R_
-# default - PCB-side only (the schematic symbol doesn't care about
-# mounting style). Checked directly: on the real board these two sit in
-# the K1-to-K2 corridor, which is only wide enough for U5's DIP-8 socket
-# once R4/R5 stop taking up ~12mm of vertical run each for their leads.
-# SB560, standing for board area (revision 2, README §6.5).
-SB560_FP = "Diode_THT:D_DO-201AD_P5.08mm_Vertical_AnodeUp"
-FOOTPRINT_VERT_R = "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P2.54mm_Vertical"
-s.place(R_, "R1", "10k", RX, isense_pin[1] - 6.35, footprint=FOOTPRINT_VERT_R)
-s.place(R_, "R2", "20k", RX, isense_pin[1] + 6.35, footprint=FOOTPRINT_VERT_R)
+# SB560, lying flat like every other two-lead part (README §6.5).
+SB560_FP = "Diode_THT:D_DO-201AD_P12.70mm_Horizontal"
+s.place(R_, "R1", "10k", RX, isense_pin[1] - 6.35)
+s.place(R_, "R2", "20k", RX, isense_pin[1] + 6.35)
 r4_top, r4_bot = s.pin("R1", "1"), s.pin("R1", "2")
 r5_top, r5_bot = s.pin("R2", "1"), s.pin("R2", "2")
 s.wire(r4_bot, r5_top)
@@ -762,7 +756,7 @@ s.wire(q4_e, (mid_x, q4_e[1]), (mid_x, q1_gate[1]), q1_gate)
 # The follower leaves the gate about one Vbe up when off; R13 bleeds it
 # to source.
 r13_x = 372.11
-s.place(R_, "R13", "10k", r13_x, q1_gate[1] + 3.81, footprint=FOOTPRINT_VERT_R)
+s.place(R_, "R13", "10k", r13_x, q1_gate[1] + 3.81)
 s.junction((r13_x, q1_gate[1]))
 r13_bot = s.pin("R13", "2")
 s.wire(r13_bot, (r13_x, r13_bot[1] + 3.81))
@@ -770,7 +764,7 @@ gnd_tap(r13_x, r13_bot[1] + 3.81)
 
 # base resistor, straight in line with U6C's output and Q4's base.
 r7_x = (pu6[0] + q4_b[0]) / 2
-s.place(R_, "R11", "1k", r7_x, pu6[1], angle=90, footprint=FOOTPRINT_VERT_R, **hres_text(r7_x, pu6[1]))
+s.place(R_, "R11", "1k", r7_x, pu6[1], angle=90, **hres_text(r7_x, pu6[1]))
 s.wire(pu6, s.pin("R11", "1"))
 s.wire(s.pin("R11", "2"), q4_b)
 

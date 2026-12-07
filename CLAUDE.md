@@ -94,7 +94,7 @@ schematics/    KiCad 7 format, symbols embedded, no external libs
                                   (rejected variants dropped once this was
                                   finalised — see APPENDIX §7)
                desk.kicad_pcb    <- the PCB layout, human-facing
-                                  (70x85mm, 2-layer, fab-ordered - README §6.5)
+                                  (70x90mm, 2-layer, fab-ordered - README §6.5)
                desk.kicad_pro    <- project settings, tracked deliberately
                                   (holds real DRC rules; NOT gitignored)
                fp-lib-table      <- registers gen/local.pretty/ as a footprint lib
@@ -107,6 +107,7 @@ schematics/    KiCad 7 format, symbols embedded, no external libs
                  local.pretty/     <- project-local footprints not in stock KiCad libs
                  sync_pcb.py       <- "Update PCB from Schematic", scripted (see its header)
                  reroute_pcb.py    <- strip-and-reroute the PCB from scratch (see its header)
+                 place_refs.py     <- places silkscreen references clear of pads/silk
                  drc_check.py      <- DRC + schematic parity per board, run by `make check`
                  netlist_text.py   <- renders a .kicad_sch as plain text
                  find_*.py         <- schematic-quality checkers, run via `make check`
@@ -149,10 +150,11 @@ Don't remove that line.
 ## Open work
 
 - **The revision-2 PCB is laid out but not yet ordered.** Synced to the
-  schematic and re-placed onto 70×85mm (README §6.5 "Revision 2 layout").
+  schematic and re-placed onto 70×90mm (README §6.5 "Revision 2 layout").
   Before ordering: measure the devkit header height, and re-parameterise
   the enclosure (see `TODO.md`). After any schematic change, run
-  `gen/sync_pcb.py`, re-place what it stages, then `gen/reroute_pcb.py`;
+  `gen/sync_pcb.py`, re-place what it stages, then `gen/place_refs.py` and
+  `gen/reroute_pcb.py`;
   `make check` fails while board and schematic disagree.
 
 - `read_current_()` in `desk_cover.cpp` is implemented (IDF 4.x/5.x both
