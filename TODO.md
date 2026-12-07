@@ -80,11 +80,32 @@ that file. Titles only, for a quick glance:
 - [x] Fix the schematic: buck inductor + catch diode, VSW joined to the
   supply, 2N7000 pinout, U2 timing pins, HCT parts, unused inputs. Done in
   `sch.py`.
-- [ ] Bring `desk.kicad_pcb` in line with the schematic: add L1 and D7,
+- [x] Bring `desk.kicad_pcb` in line with the schematic: add L1 and D7,
   re-attach U1's 42 unconnected pads, apply the changed nets (U5.2, VSW,
-  U2.14, Q3/Q4, the grounded spare inputs), re-route.
-- [ ] Run `kicad-cli pcb drc --schematic-parity` before ordering, and add
-  it to `make check`.
+  U2.14, Q3/Q4, the grounded spare inputs), re-route. Done: synced with
+  `gen/sync_pcb.py`, re-placed onto 70×85mm with low parts under the
+  devkit, re-routed at fab rules (README §6.5 "Revision 2 layout").
+- [x] Run `kicad-cli pcb drc --schematic-parity` before ordering, and add
+  it to `make check`. Done: `gen/drc_check.py`, run by `make check`; fails
+  on anything but silkscreen. Proven to fail with a footprint deleted.
+- [ ] Measure the female-header-plus-devkit-pin height before ordering:
+  parts under the devkit assume ~11mm (README §6.5), not measured.
+- [ ] Re-parameterise `enclosure/shell.scad` for the 70×85mm board: pcb_h,
+  the USB slot and both pigtail holes were measured on the old layout.
+- [ ] Before soldering the relays: on an unpowered SRD-05VDC-SL-C, beep
+  COM to the contact pin that lands on the pad in line with A1 (the coil
+  pin on the Q3/Q4 drain side); it must be closed (NC). The Hongfa
+  footprint's 5-pin pattern is mirror-symmetric, so a Songle can fit with
+  NC and NO swapped, which would lose brake-at-rest (hard invariant).
+- [ ] U4 carries the full motor current through its DIP-8 socket and the
+  SOIC adapter (two contacts per side, stamped contacts ~1 A each): use a
+  machined-pin socket, or solder the adapter straight in.
+- [ ] Confirm the terminal blocks' wire entry faces the board edge: all six
+  put the footprint's chamfered side outward; check against a part in hand.
+- [ ] C1 (2u2) sits under the devkit on a disc footprint: confirm the part
+  in hand is a ceramic and seats under ~9.5mm.
+- [ ] Single-sided milled variant: needs its own placement (the fab
+  placement routed single-sided with 39 wire jumpers, README §6.5).
 - [ ] Bench-test the watchdog on its own before anything else is trusted:
   WDOG low with no kick, high while kicked, low again ~100 ms after the
   last kick.

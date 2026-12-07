@@ -3,7 +3,7 @@
 	(generator "pcbnew")
 	(generator_version "10.0")
 	(layer "F.Cu")
-	(descr "Through hole straight socket strip, 1x22, 2.54mm pitch, single row (from Kicad 4.0.7), script generated")
+	(descr "ESP32-S3-DevKitC on two 1x22 female headers, rows 25.4mm apart. Courtyard covers only the header strips and the antenna end: low parts may sit under the raised devkit (README 6.5). No copper pour under the antenna; tracks allowed, ~11mm below it.")
 	(tags "Through hole socket strip THT 1x22 2.54mm single row")
 	(property "Reference" "U2"
 		(at 0 -2.77 0)
@@ -333,45 +333,42 @@
 		(layer "F.SilkS")
 		(uuid "e93afbdd-9aa3-4acd-88e4-a81d42c11547")
 	)
-	(fp_line
-		(start -1.52 -8.4)
-		(end 26.92 -8.4)
+	(fp_poly
+		(pts (xy -1.52 -8.4) (xy 26.92 -8.4) (xy 26.92 56.5) (xy 23.88 56.5) (xy 23.88 -1.52) (xy 1.52 -1.52) (xy 1.52 56.5) (xy -1.52 56.5))
 		(stroke
 			(width 0.05)
 			(type solid)
 		)
+		(fill no)
 		(layer "F.CrtYd")
-		(uuid "e773dc16-b9ca-4b6c-85d2-79c911918809")
+		(uuid "5b1c2d7e-3f4a-4e8b-9c1d-2a6f8e0b7c31")
 	)
-	(fp_line
-		(start 26.92 -8.4)
-		(end 26.92 56.5)
-		(stroke
-			(width 0.05)
-			(type solid)
+	(zone
+		(net 0)
+		(net_name "")
+		(layers "F.Cu" "B.Cu")
+		(uuid "8d3e5a21-6b7c-4f90-a1d2-3e4f5a6b7c8d")
+		(name "antenna_keepout")
+		(hatch edge 0.5)
+		(connect_pads
+			(clearance 0)
 		)
-		(layer "F.CrtYd")
-		(uuid "d211d4ae-2371-4a67-96c6-9c81e98738eb")
-	)
-	(fp_line
-		(start 26.92 56.5)
-		(end -1.52 56.5)
-		(stroke
-			(width 0.05)
-			(type solid)
+		(min_thickness 0.25)
+		(filled_areas_thickness no)
+		(keepout
+			(tracks allowed)
+			(vias allowed)
+			(pads allowed)
+			(copperpour not_allowed)
+			(footprints allowed)
 		)
-		(layer "F.CrtYd")
-		(uuid "f42059a3-07ce-40c3-822c-153b3349bd18")
-	)
-	(fp_line
-		(start -1.52 56.5)
-		(end -1.52 -8.4)
-		(stroke
-			(width 0.05)
-			(type solid)
+		(fill
+			(thermal_gap 0.5)
+			(thermal_bridge_width 0.5)
 		)
-		(layer "F.CrtYd")
-		(uuid "efc1483e-43db-4cb9-b5b9-099690c47a89")
+		(polygon
+			(pts (xy -1.52 -8.4) (xy 26.92 -8.4) (xy 26.92 -1.52) (xy -1.52 -1.52))
+		)
 	)
 	(pad "1" thru_hole rect
 		(at 0 0)

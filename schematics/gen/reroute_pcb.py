@@ -15,7 +15,7 @@ only tracks, vias, and zones (the two GND pours and the mounting-hole
 keepouts). Re-run after every placement change you want to test.
 
 Usage (from schematics/gen/):
-    python3 reroute_pcb.py [--passes N]
+    python3 reroute_pcb.py [--passes N] [--pcb PATH]
 
 Requires:
     - Freerouting jar installed at the path below (KiCad plugin manager,
@@ -56,8 +56,8 @@ FREEROUTING_JAR = os.path.expanduser(
     "app_freerouting_kicad-plugin/jar/freerouting-2.3.0.jar"
 )
 
-# Must match the board's real netclass rules (board setup -> Design Rules).
-# ExportSpecctraDSN always writes generic 0.2mm/0.2mm/0.6mm-0.3mm-via
+# Defaults only: main() overwrites these from the board's .kicad_pro
+# Default netclass (_load_netclass). ExportSpecctraDSN always writes generic 0.2mm/0.2mm/0.6mm-0.3mm-via
 # defaults regardless of the actual netclass, so these get patched in.
 TRACK_WIDTH_MM = 0.5
 CLEARANCE_MM = 0.4
@@ -80,10 +80,17 @@ VIA_DRILL_MM = 0.6
 # needs the wider requirement as an actual per-net rule so it can find
 # valid paths around that, not have it forced on afterward.
 POWER_TRACK_WIDTH_MM = 1.0
-POWER_NETS = ("VSW", "/MRET", "/DRV_UP", "Net-(TB1-Pin_1)", "Net-(TB1-Pin_2)")
+# /SW: the buck's switch node carries the inductor current in fast edges;
+# TI's layout guidance wants it short and wide.
+POWER_NETS = ("VIN", "VSW", "/MRET", "MOT_1", "MOT_2", "Net-(K2-Pad11)", "/SW")
+# A 0.8/0.4mm signal via is marginal for 1.8A; power-net layer changes get
+# their own larger padstack (0.6mm plated barrel, roughly 3A).
+POWER_VIA_PAD_MM = 1.2
+POWER_VIA_DRILL_MM = 0.6
 
 ZONE_CLEARANCE_MM = 0.4
 ZONE_THERMAL_GAP_MM = 0.3
+STITCH_PITCH_MM = 5.0
 BOARD_MARGIN_MM = 2.0
 
 # MountingHole_* footprints (H1-H4) use a single NPTH pad (no copper
@@ -97,6 +104,17 @@ BOARD_MARGIN_MM = 2.0
 MOUNTING_HOLE_KEEPOUT_MM = 6.5
 
 
+def _load_netclass(pro_path):
+    """Take track/clearance/via sizes from the project's Default netclass,
+    so the fab and milled boards each route to their own rules."""
+    global TRACK_WIDTH_MM, CLEARANCE_MM, VIA_PAD_MM, VIA_DRILL_MM, ZONE_CLEARANCE_MM
+    import json
+    nc = json.load(open(pro_path))["net_settings"]["classes"][0]
+    TRACK_WIDTH_MM = nc["track_width"]
+    CLEARANCE_MM = ZONE_CLEARANCE_MM = nc["clearance"]
+    VIA_PAD_MM, VIA_DRILL_MM = nc["via_diameter"], nc["via_drill"]
+
+
 def run_py(code):
     """Run `code` as a standalone python3 subprocess and return stdout."""
     result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
@@ -107,34 +125,27 @@ def run_py(code):
 
 def check_overlaps(src_path):
     # Courtyard-only, not full bounding box: silkscreen overlaps are expected
-    # and accepted on this board (irrelevant for a self-milled design) - only
-    # a real F.Courtyard overlap indicates parts that would physically collide.
+    # and accepted on this board - only a real F.Courtyard overlap indicates
+    # parts that would physically collide. Polygon intersection, not
+    # bounding boxes: U1's courtyard is U-shaped (the header strips and the
+    # antenna end), since low parts sit under the raised devkit.
     out = run_py(f"""
-import pcbnew
+import os, pcbnew
 b = pcbnew.LoadBoard({src_path!r})
-
-def courtyard_bbox(fp):
-    bbox = None
-    for item in fp.GraphicalItems():
-        if item.GetLayerName() == 'F.Courtyard':
-            bb = item.GetBoundingBox()
-            l, t, r, bo = bb.GetLeft(), bb.GetTop(), bb.GetRight(), bb.GetBottom()
-            if bbox is None:
-                bbox = [l, t, r, bo]
-            else:
-                bbox = [min(bbox[0], l), min(bbox[1], t), max(bbox[2], r), max(bbox[3], bo)]
-    return bbox
-
-def intersects(a, c):
-    return not (a[2] <= c[0] or c[2] <= a[0] or a[3] <= c[1] or c[3] <= a[1])
-
 fps = list(b.GetFootprints())
-boxes = [(fp.GetReference(), courtyard_bbox(fp)) for fp in fps]
-boxes = [(ref, bb) for ref, bb in boxes if bb is not None]
-overlaps = [(boxes[i][0], boxes[j][0])
-            for i in range(len(boxes)) for j in range(i+1, len(boxes))
-            if intersects(boxes[i][1], boxes[j][1])]
-print(overlaps)
+polys = []
+for fp in fps:
+    fp.BuildCourtyardCaches()
+    polys.append((fp.GetReference(), fp.GetCourtyard(pcbnew.F_CrtYd)))
+overlaps = []
+for i in range(len(polys)):
+    for j in range(i + 1, len(polys)):
+        inter = pcbnew.SHAPE_POLY_SET(polys[i][1])
+        inter.BooleanIntersection(polys[j][1])
+        if inter.Area() > 1e4:  # nm^2: ignore touching edges
+            overlaps.append((polys[i][0], polys[j][0]))
+print(overlaps, flush=True)
+os._exit(0)
 """)
     overlaps = ast.literal_eval(out.strip().splitlines()[-1])
     if overlaps:
@@ -142,15 +153,55 @@ print(overlaps)
 
 
 def strip_routing(src_path, dst_path):
+    # Mounting-hole keepouts go in here, before the DSN export, so
+    # Freerouting routes around them (added after routing, tracks ran
+    # through them) and the GND pour fill later avoids them too.
+    # Tracks and zones are stripped as text: pcbnew's Remove() on tracks
+    # corrupts the heap in this build once anything else follows it.
+    open(dst_path, "w").write(_strip_text(open(src_path).read()))
     run_py(f"""
+import math, os
 import pcbnew
-b = pcbnew.LoadBoard({src_path!r})
-for t in list(b.Tracks()):
-    b.Remove(t)
-for z in list(b.Zones()):
-    b.Remove(z)
+b = pcbnew.LoadBoard({dst_path!r})
+mounting_holes = [fp.GetPosition() for fp in b.GetFootprints()
+                  if str(fp.GetFPID().GetLibItemName()).startswith("MountingHole")]
+r = pcbnew.FromMM({MOUNTING_HOLE_KEEPOUT_MM} / 2)
+for i, hpos in enumerate(mounting_holes):
+    zone = pcbnew.ZONE(b)
+    layers = pcbnew.LSET()
+    layers.AddLayer(pcbnew.F_Cu)
+    layers.AddLayer(pcbnew.B_Cu)
+    zone.SetLayerSet(layers)
+    zone.SetIsRuleArea(True)
+    zone.SetDoNotAllowZoneFills(True)
+    zone.SetDoNotAllowTracks(True)
+    zone.SetDoNotAllowVias(True)
+    zone.SetDoNotAllowPads(False)  # else it flags the mounting hole's own NPTH pad
+    zone.SetZoneName(f"mounting_hole_keepout_{{i}}")
+    outline = zone.Outline()
+    outline.NewOutline()
+    for seg in range(32):
+        ang = 2 * math.pi * seg / 32
+        outline.Append(int(hpos.x + r * math.cos(ang)), int(hpos.y + r * math.sin(ang)))
+    b.Add(zone)
+
 b.Save({dst_path!r})
+os._exit(0)
 """)
+
+
+def _strip_text(txt):
+    """Drop every top-level segment/via/arc/zone block from .kicad_pcb text."""
+    out, i = [], 0
+    pat = re.compile(r"\n\t\((segment|via|arc|zone)\b")
+    while True:
+        m = pat.search(txt, i)
+        if not m:
+            out.append(txt[i:])
+            return "".join(out)
+        out.append(txt[i:m.start()])
+        j = _find_matching_paren(txt, m.start() + 2)
+        i = j
 
 
 def board_outline_mm(src_path):
@@ -186,8 +237,10 @@ assert ok, "ExportSpecctraDSN failed"
     content = content.replace(f"(circle B.Cu {old_dia})", f"(circle B.Cu {via_pad_um})")
     content = content.replace("(width 200)", f"(width {int(TRACK_WIDTH_MM * 1000)})")
     content = content.replace("(clearance 200)", f"(clearance {int(CLEARANCE_MM * 1000)})")
-    content = _split_power_class(content, via_pad_um, via_drill_um)
+    content = _add_power_via(content, f"Via[0-1]_{via_pad_um}:{via_drill_um}_um")
+    content = _split_power_class(content)
     open(dsn_path, "w").write(content)
+
 
 
 def _dsn_token(net):
@@ -211,7 +264,28 @@ def _find_matching_paren(content, open_pos):
     sys.exit("unbalanced parens scanning DSN class block")
 
 
-def _split_power_class(content, via_pad_um, via_drill_um):
+def _power_via_name():
+    return f"Via[0-1]_{int(POWER_VIA_PAD_MM * 1000)}:{int(POWER_VIA_DRILL_MM * 1000)}_um"
+
+
+def _add_power_via(content, signal_via):
+    """Define the power-net via padstack and offer it to the router
+    alongside the signal via; KiCad's SES import takes the drill from the
+    padstack name."""
+    name, pad_um = _power_via_name(), int(POWER_VIA_PAD_MM * 1000)
+    content = content.replace(f'(via "{signal_via}")', f'(via "{signal_via}" "{name}")', 1)
+    i = content.find(f'(padstack "{signal_via}"')
+    if i == -1:
+        sys.exit("could not find signal via padstack in exported DSN")
+    return content[:i] + (
+        f'(padstack "{name}"\n'
+        f"      (shape (circle F.Cu {pad_um}))\n"
+        f"      (shape (circle B.Cu {pad_um}))\n"
+        f"      (attach off)\n"
+        f"    )\n    ") + content[i:]
+
+
+def _split_power_class(content):
     # Pull POWER_NETS out of kicad_default's member list into their own
     # class with a wider (rule (width ...)) - a class-level rule is what
     # Freerouting actually routes to; patching the global width after
@@ -241,7 +315,7 @@ def _split_power_class(content, via_pad_um, via_drill_um):
     power_class = (
         f"\n    (class power_nets {power_members}\n"
         f"      (circuit\n"
-        f'        (use_via "Via[0-1]_{via_pad_um}:{via_drill_um}_um")\n'
+        f'        (use_via "{_power_via_name()}")\n'
         f"      )\n"
         f"      (rule\n"
         f"        (width {power_width_um})\n"
@@ -255,7 +329,7 @@ def _split_power_class(content, via_pad_um, via_drill_um):
     return content[:start] + block + power_class + content[end:]
 
 
-def run_freerouting(dsn_path, ses_path, passes):
+def run_freerouting(dsn_path, ses_path, passes, allow_unrouted=False):
     if not os.path.exists(FREEROUTING_JAR):
         sys.exit(f"Freerouting jar not found at {FREEROUTING_JAR}")
     result = subprocess.run(
@@ -269,7 +343,10 @@ def run_freerouting(dsn_path, ses_path, passes):
     print(log[-1500:])
     m = re.findall(r"(\d+) unrouted and (\d+) violations", log)
     if not m or m[-1] != ("0", "0"):
-        sys.exit("Freerouting did not fully complete - see log above")
+        if not allow_unrouted:
+            sys.exit("Freerouting did not fully complete - see log above "
+                     "(--allow-unrouted saves the partial result, for DRC to name what is left)")
+        print("WARNING: saving a partial route")
 
 
 def import_ses_and_zone(clean_path, ses_path, out_path):
@@ -335,42 +412,18 @@ n_tracks = sum(1 for t in b.Tracks() if t.Type() == pcbnew.PCB_TRACE_T)
 n_vias = sum(1 for t in b.Tracks() if t.Type() == pcbnew.PCB_VIA_T)
 print(n_tracks, n_vias)
 """)
-    n_tracks, n_vias = out.strip().splitlines()[-1].split()
+    # last "N M" line: swig leak warnings can follow it on stdout
+    n_tracks, n_vias = [l for l in out.splitlines() if re.fullmatch(r"\d+ \d+", l.strip())][-1].split()
     print(f"Routed: {{n_tracks}} tracks, {{n_vias}} vias".format(n_tracks=n_tracks, n_vias=n_vias))
 
     minx, miny, maxx, maxy = board_outline_mm(out_path)
     m = BOARD_MARGIN_MM
     x0, y0, x1, y1 = minx + m, miny + m, maxx - m, maxy - m
 
-    run_py(f"""
+    out = run_py(f"""
 import pcbnew
 import math
 b = pcbnew.LoadBoard({out_path!r})
-
-# Keepouts first, so the GND pour fill below already avoids them on its
-# one and only fill pass - order matters, filler.Fill() runs once at the
-# end of this block.
-mounting_holes = [fp.GetPosition() for fp in b.GetFootprints()
-                  if str(fp.GetFPID().GetLibItemName()).startswith("MountingHole")]
-r = pcbnew.FromMM({MOUNTING_HOLE_KEEPOUT_MM} / 2)
-for i, hpos in enumerate(mounting_holes):
-    zone = pcbnew.ZONE(b)
-    layers = pcbnew.LSET()
-    layers.AddLayer(pcbnew.F_Cu)
-    layers.AddLayer(pcbnew.B_Cu)
-    zone.SetLayerSet(layers)
-    zone.SetIsRuleArea(True)
-    zone.SetDoNotAllowZoneFills(True)
-    zone.SetDoNotAllowTracks(True)
-    zone.SetDoNotAllowVias(True)
-    zone.SetDoNotAllowPads(False)  # else it flags the mounting hole's own NPTH pad
-    zone.SetZoneName(f"mounting_hole_keepout_{{i}}")
-    outline = zone.Outline()
-    outline.NewOutline()
-    for seg in range(32):
-        ang = 2 * math.pi * seg / 32
-        outline.Append(int(hpos.x + r * math.cos(ang)), int(hpos.y + r * math.sin(ang)))
-    b.Add(zone)
 
 for layer, name in [(pcbnew.F_Cu, "GND_POUR"), (pcbnew.B_Cu, "GND_POUR_B")]:
     zone = pcbnew.ZONE(b)
@@ -394,14 +447,65 @@ for layer, name in [(pcbnew.F_Cu, "GND_POUR"), (pcbnew.B_Cu, "GND_POUR_B")]:
 
 filler = pcbnew.ZONE_FILLER(b)
 filler.Fill(b.Zones())
+
+# Stitch the two GND pours on a grid wherever both layers are GND fill all
+# the way round the via (the fill already keeps clear of other nets, so
+# that is a clearance check). Without this the pours joined only through
+# through-hole pads, and U5's SMD ground pins sat on F.Cu only.
+gnd = b.GetNetcodeFromNetname("GND")
+pad_r = pcbnew.FromMM({VIA_PAD_MM}) / 2 + pcbnew.FromMM(0.15)
+step = pcbnew.FromMM({STITCH_PITCH_MM})
+zones = [z for z in b.Zones() if not z.GetIsRuleArea() and z.GetNetCode() == gnd]
+holes = [(pd.GetPosition(), max(pd.GetDrillSize().x, pd.GetDrillSize().y) / 2)
+         for fp in b.GetFootprints() for pd in fp.Pads() if pd.GetDrillSize().x > 0]
+holes += [(t.GetPosition(), t.GetDrill() / 2) for t in b.Tracks() if t.Type() == pcbnew.PCB_VIA_T]
+via_hole_r = pcbnew.FromMM({VIA_DRILL_MM}) / 2
+def clear_of_holes(x, y):
+    # hole-to-hole spacing (fill clearance only covers copper)
+    return all(((hp.x - x) ** 2 + (hp.y - y) ** 2) ** 0.5 > hr + via_hole_r + pcbnew.FromMM(0.5)
+               for hp, hr in holes)
+def all_gnd(x, y):
+    for dx, dy in ((0, 0), (pad_r, 0), (-pad_r, 0), (0, pad_r), (0, -pad_r),
+                   (pad_r * 0.7, pad_r * 0.7), (-pad_r * 0.7, pad_r * 0.7),
+                   (pad_r * 0.7, -pad_r * 0.7), (-pad_r * 0.7, -pad_r * 0.7)):
+        p = pcbnew.VECTOR2I(int(x + dx), int(y + dy))
+        for layer in (pcbnew.F_Cu, pcbnew.B_Cu):
+            if not any(z.IsOnLayer(layer) and z.HitTestFilledArea(layer, p) for z in zones):
+                return False
+    return True
+n = 0
+x = pcbnew.FromMM({x0}) + step / 2
+while x < pcbnew.FromMM({x1}):
+    y = pcbnew.FromMM({y0}) + step / 2
+    while y < pcbnew.FromMM({y1}):
+        if clear_of_holes(x, y) and all_gnd(x, y):
+            v = pcbnew.PCB_VIA(b)
+            v.SetPosition(pcbnew.VECTOR2I(int(x), int(y)))
+            v.SetWidth(pcbnew.FromMM({VIA_PAD_MM}))
+            v.SetDrill(pcbnew.FromMM({VIA_DRILL_MM}))
+            v.SetNetCode(gnd)
+            b.Add(v)
+            n += 1
+        y += step
+    x += step
+print(f"{{n}} GND stitching vias")
+filler.Fill(b.Zones())
 b.Save({out_path!r})
 """)
+    print(next((l for l in out.splitlines() if "stitching" in l), ""))
 
 
 def main():
+    global PCB_PATH, PRO_PATH
     ap = argparse.ArgumentParser()
     ap.add_argument("--passes", type=int, default=10, help="Freerouting max passes")
+    ap.add_argument("--allow-unrouted", action="store_true",
+                    help="save even if Freerouting leaves nets unrouted")
+    ap.add_argument("--pcb", default=PCB_PATH, help="board to re-route (default: ../desk.kicad_pcb)")
     args = ap.parse_args()
+    PCB_PATH = os.path.abspath(args.pcb)
+    PRO_PATH = os.path.splitext(PCB_PATH)[0] + ".kicad_pro"
+    _load_netclass(PRO_PATH)
 
     pro_backup = None
     if os.path.exists(PRO_PATH):
@@ -421,7 +525,7 @@ def main():
             ses_path = os.path.join(tmp, "route.ses")
             export_and_patch_dsn(clean_path, dsn_path)
 
-            run_freerouting(dsn_path, ses_path, args.passes)
+            run_freerouting(dsn_path, ses_path, args.passes, args.allow_unrouted)
 
             import_ses_and_zone(clean_path, ses_path, PCB_PATH)
             print(f"Saved {PCB_PATH}")

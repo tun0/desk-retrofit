@@ -795,7 +795,7 @@ Rough EUR incl. BTW, Netherlands. Prices are budgeting figures, not quotes.
 | Passives | resistors, caps | €4–8 |
 | 4x 2-position screw terminal | 2.54mm pitch, board-side termination (TB1, TB2, TB4, TB5) — see §6.4. Degson `DG308-2.54-02P-14-00A(H)`: 6 A (UL) / 8 A (IEC), so TB4/TB5 at 1.8 A are fine. Clamping range 0.5–1 mm²; thinner pigtail wire needs a ferrule or a folded-back end | €2–4 |
 | Mini-Fit Jr. housings + terminals | 2 mating pairs, each now on a short pigtail off the board rather than a board-mount connector — see §6.4 | €3–6 |
-| PCB blank, 70×100mm pre-cut copper-clad (2-layer) | milled, not fab-house ordered — see §6.5; SHOPPING_LIST.md flags this as still needing a specific supplier | €5–10 |
+| PCB, 70×85mm 2-layer, fab-ordered (revision 2) | a 70×100mm blank only for the milled variant, which is not laid out yet — see §6.5 | €5–10 |
 | **Total** | | **€25–100** |
 
 Phase 2 adds ~€15–25 for a VL53L1X carrier and bracket. Sourcing detail
@@ -902,10 +902,10 @@ never needing a crimp tool during board assembly or rework.
 
 ### 6.5 This design is deliberately all through-hole
 
-A hand-soldered, self-milled 2-layer PCB (`schematics/desk.kicad_pcb`,
-sized to a standard 70×100mm pre-cut blank), not a fab-house order and not
-raw perfboard either — but the reason for through-hole-only still holds
-regardless of which of those three it ends up being: no reflow equipment.
+A hand-soldered 2-layer PCB (`schematics/desk.kicad_pcb`). It started as
+a self-milled 70×100mm board; revision 1 was fab-ordered, and revision 2 is
+laid out for a fab at 70×85mm (see "Revision 2 layout" below). The reason
+for through-hole-only holds either way: no reflow equipment.
 Every substitution should preserve that, not just match electrically.
 Substitution criterion is the **package**, not just the part:
 
@@ -959,6 +959,47 @@ FILTER-to-GND cap, both confirmed against Allegro's own ACS712/ACS724
 application circuit (identical circuit on both parts' datasheets, not
 just the Pololu board). Both are now discrete parts on the main schematic
 instead (C2, C3) - see NETLIST.md.
+
+**Revision 2 layout.** Re-placed from scratch onto a 70×85mm fab board
+(was 70×100). What changed, and why:
+
+- *Low parts sit under the devkit.* The devkit band alone took 37 of the
+  100mm, with nothing under it. U2, U3 (socketed DIPs), horizontal
+  resistors and ceramic discs now sit between its header rows. The devkit
+  footprint's courtyard covers only the two header strips and the antenna
+  end, so DRC allows this. Height budget: ~11mm from board to devkit
+  underside (8.5mm female header plus a 2.5mm male-pin spacer), so parts
+  there must stay under ~9.5mm. **Inferred from typical header heights,
+  not measured on the headers in hand: measure before ordering.** A
+  socketed DIP is ~8mm. No copper pour under the antenna; tracks are
+  allowed there, ~11mm below it.
+- *Most other two-lead parts stand.* Resistors outside the devkit, D2/D3,
+  the SB560s and the TVS use vertical footprints. The resistors under the
+  devkit lie flat at 7.62mm, since a standing one is ~10mm tall.
+- *Fab rules, not mill rules.* 0.3mm tracks at 0.2mm clearance, 0.8/0.4
+  vias (`desk.kicad_pro`); power nets stay 1.0mm with 1.2/0.6 vias (a
+  0.4mm-drill via is marginal at the 1.8A limit; the first rev-2 route put
+  MOT_1 through one). At the old mill rules
+  (0.5/0.4) no track fits between two 2.54mm-pitch pins (0.84mm gap), so
+  every devkit header row and DIP is a wall, and the router left nets
+  unrouted. `reroute_pcb.py` now reads the rules from the project file.
+- *Buck and ground, after an independent review.* D7 and C4 sit next to
+  U5's pins (TI's layout guidance), /SW is routed 1.0mm, U5's ground pins
+  and the motor-return pads connect solid rather than through thermal
+  spokes, and the two GND pours are stitched with vias on a 5mm grid
+  (before, they met only at through-hole pads, and U5's SMD ground pins
+  were on F.Cu alone). C8 moved next to GPIO2's pin.
+- *Tooling.* `gen/sync_pcb.py` does "Update PCB from Schematic" from the
+  command line; `make check` now runs `drc_check.py`, which fails on
+  anything but silkscreen, schematic parity included (the check whose
+  absence let revision 1 ship with 42 dead pads, §5 item 14).
+
+A single-sided milled variant was tried and set aside. With pads made
+bottom-only and top-side runs turned into wire jumpers, the same placement
+routed completely but needed 39 jumpers, too many to hand-wire reliably
+(§5 item 10). Freerouting 2.3 ignores layer/via costs in the DSN, so it
+cannot be told to avoid them: a single-sided board needs its own
+placement, not this one. Open in `TODO.md`.
 
 ### 6.6 Sourcing (Netherlands)
 
@@ -1246,7 +1287,7 @@ the one already built.
 | `CLAUDE.md` | Project context for Claude Code |
 | `SHOPPING_LIST.md` | Purchase-ready BOM, grouped by supplier — see §6 for the narrative version |
 | `schematics/desk.kicad_sch` / `.pdf` / `.svg` | **The chosen schematic design** |
-| `schematics/desk.kicad_pcb` | **The chosen PCB layout** — 70×100mm, 2-layer, hand-milled (§6.5) |
+| `schematics/desk.kicad_pcb` | **The chosen PCB layout** — 70×85mm, 2-layer, fab-ordered (§6.5) |
 | `schematics/NETLIST.md` | Connectivity reference, generated + annotated |
 | `schematics/gen/` | Generator and its dependencies — see `CLAUDE.md` |
 | `enclosure/shell.scad` / `.stl` | 3D-printable enclosure (single open-bottom shell) — component clearance is an estimate, see the file's own header comment |

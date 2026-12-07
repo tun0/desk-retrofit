@@ -2,6 +2,7 @@ SCH := ../desk.kicad_sch
 PDF := ../desk.pdf
 SVG := ../desk.svg
 PCB := ../desk.kicad_pcb
+BOARDS := $(PCB)
 GERBER_DIR := ../gerbers
 GCODE_DIR := ../gerbers/gcode
 FLATCAM := $(abspath ../../tools/flatcam.sh)
@@ -18,8 +19,10 @@ all: $(SCH) $(PDF) $(SVG)
 # $(SCH) as a prerequisite - they trace the generator directly, not the
 # file it wrote.
 # find_text_overlaps.py reads the exported SVG, so that must be current.
+# drc_check.py: each board against its schematic (parity) plus copper DRC.
 check: $(SVG)
 	@for c in $(CHECKS); do echo "== $$c =="; python3 $$c; done
+	@echo "== drc_check.py =="; python3 drc_check.py $(BOARDS)
 
 $(SCH): sch.py schlib.py symbols.py
 	python3 sch.py $(SCH)

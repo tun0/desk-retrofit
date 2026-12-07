@@ -94,7 +94,7 @@ schematics/    KiCad 7 format, symbols embedded, no external libs
                                   (rejected variants dropped once this was
                                   finalised — see APPENDIX §7)
                desk.kicad_pcb    <- the PCB layout, human-facing
-                                  (70x100mm, 2-layer, hand-milled - README §6.5)
+                                  (70x85mm, 2-layer, fab-ordered - README §6.5)
                desk.kicad_pro    <- project settings, tracked deliberately
                                   (holds real DRC rules; NOT gitignored)
                fp-lib-table      <- registers gen/local.pretty/ as a footprint lib
@@ -105,7 +105,9 @@ schematics/    KiCad 7 format, symbols embedded, no external libs
                  symbols.py        <- shared symbol library (see below)
                  espressif.kicad_sym <- vendored ESP32 symbol (see its header)
                  local.pretty/     <- project-local footprints not in stock KiCad libs
+                 sync_pcb.py       <- "Update PCB from Schematic", scripted (see its header)
                  reroute_pcb.py    <- strip-and-reroute the PCB from scratch (see its header)
+                 drc_check.py      <- DRC + schematic parity per board, run by `make check`
                  netlist_text.py   <- renders a .kicad_sch as plain text
                  find_*.py         <- schematic-quality checkers, run via `make check`
                  custom_isolate.py <- isolation-milling toolpath generator, `make mill`
@@ -135,7 +137,7 @@ and re-run; do not edit the `.kicad_sch` directly or the change is lost.
 
 ```sh
 cd schematics/gen && make        # regenerate desk.kicad_sch/.pdf/.svg
-cd schematics/gen && make check  # run the shorts/diagonals/crossings/body-crossings checkers
+cd schematics/gen && make check  # schematic checkers, then board DRC + schematic parity
 ```
 
 `make` regenerates `../desk.kicad_sch`/`.pdf`/`.svg` if the generator changed.
@@ -146,10 +148,12 @@ Don't remove that line.
 
 ## Open work
 
-- **The PCB is out of sync with the schematic.** `sch.py` was corrected
-  after the first fab board turned out not to work (README §5 item 14);
-  `desk.kicad_pcb` still has the old netlist and no L1/D7. Do not order
-  from it. See `TODO.md`.
+- **The revision-2 PCB is laid out but not yet ordered.** Synced to the
+  schematic and re-placed onto 70×85mm (README §6.5 "Revision 2 layout").
+  Before ordering: measure the devkit header height, and re-parameterise
+  the enclosure (see `TODO.md`). After any schematic change, run
+  `gen/sync_pcb.py`, re-place what it stages, then `gen/reroute_pcb.py`;
+  `make check` fails while board and schematic disagree.
 
 - `read_current_()` in `desk_cover.cpp` is implemented (IDF 4.x/5.x both
   handled via a preprocessor guard) but not yet compiled or flash-tested.

@@ -37,7 +37,7 @@ Board revision 2 reuses every part of the assembled revision-1 board (README §5
 ## Current sensor
 
 - [x] ACS712ELCTR-05B, SOIC-8 — qty 1 (U4), order 3. Salvage from revision 1 (on its DIP adapter).
-- [x] DIP-8 IC socket, 0.3"/7.62mm — qty 1, order 5. Salvage from revision 1.
+- [x] DIP-8 IC socket, 0.3"/7.62mm — qty 1, order 5. Salvage from revision 1. U4 passes the full motor current through it: a stamped-contact socket is marginal (TODO.md), prefer machined-pin or solder the adapter in.
 
 ## Transistors
 

@@ -260,6 +260,8 @@ RX = isense_pin[0] + 35
 # mounting style). Checked directly: on the real board these two sit in
 # the K1-to-K2 corridor, which is only wide enough for U5's DIP-8 socket
 # once R4/R5 stop taking up ~12mm of vertical run each for their leads.
+# SB560, standing for board area (revision 2, README §6.5).
+SB560_FP = "Diode_THT:D_DO-201AD_P5.08mm_Vertical_AnodeUp"
 FOOTPRINT_VERT_R = "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P2.54mm_Vertical"
 s.place(R_, "R1", "10k", RX, isense_pin[1] - 6.35, footprint=FOOTPRINT_VERT_R)
 s.place(R_, "R2", "20k", RX, isense_pin[1] + 6.35, footprint=FOOTPRINT_VERT_R)
@@ -760,7 +762,7 @@ s.wire(q4_e, (mid_x, q4_e[1]), (mid_x, q1_gate[1]), q1_gate)
 # The follower leaves the gate about one Vbe up when off; R13 bleeds it
 # to source.
 r13_x = 372.11
-s.place(R_, "R13", "10k", r13_x, q1_gate[1] + 3.81)
+s.place(R_, "R13", "10k", r13_x, q1_gate[1] + 3.81, footprint=FOOTPRINT_VERT_R)
 s.junction((r13_x, q1_gate[1]))
 r13_bot = s.pin("R13", "2")
 s.wire(r13_bot, (r13_x, r13_bot[1] + 3.81))
@@ -768,7 +770,7 @@ gnd_tap(r13_x, r13_bot[1] + 3.81)
 
 # base resistor, straight in line with U6C's output and Q4's base.
 r7_x = (pu6[0] + q4_b[0]) / 2
-s.place(R_, "R11", "1k", r7_x, pu6[1], angle=90, **hres_text(r7_x, pu6[1]))
+s.place(R_, "R11", "1k", r7_x, pu6[1], angle=90, footprint=FOOTPRINT_VERT_R, **hres_text(r7_x, pu6[1]))
 s.wire(pu6, s.pin("R11", "1"))
 s.wire(s.pin("R11", "2"), q4_b)
 
@@ -802,7 +804,7 @@ MRETX = 450.0
 # instead of its own separate run over.
 D5_GAP = 10.16
 s.place(DH, "D1", "SB560", DRAIN_X, q1_drain[1] - D5_GAP - 3.81, angle=270,
-        footprint="Diode_THT:D_DO-201AD_P12.70mm_Horizontal",
+        footprint=SB560_FP,
         **vtext(DRAIN_X, q1_drain[1] - D5_GAP - 3.81))
 d5_bottom = s.pin("D1", "2")
 s.wire(q1_drain, (DRAIN_X, d5_bottom[1]), (MRETX, d5_bottom[1]))
@@ -1062,7 +1064,7 @@ s.place(TVS, "D4", "36V bidir", D1X, SY + 3.81, angle=270,
 # Upstream of D4/C4 so they only ever see the right polarity.
 D8X = j2_vsw[0] + 10.16 + 3.81  # 4u in, 3u out
 s.place(DH, "D8", "SB560", D8X, SY, mirror="y",
-        footprint="Diode_THT:D_DO-201AD_P12.70mm_Horizontal")
+        footprint=SB560_FP)
 s.wire(j2_vsw, s.pin("D8", "2"))
 s.wire(s.pin("D8", "1"), s.pin("D4", "1"))
 
@@ -1133,7 +1135,7 @@ s.wire(u1_fb, c2_hi)
 BUCK_SWX = u1_out[0] + 10.16
 sw = (BUCK_SWX, u1_out[1])
 s.place(DH, "D7", "SB560", BUCK_SWX, u1_out[1] + 3.81, angle=270,
-        footprint="Diode_THT:D_DO-201AD_P12.70mm_Horizontal",
+        footprint=SB560_FP,
         **vtext(BUCK_SWX, u1_out[1] + 3.81, dx=-3.81))  # L1's text is right
 d7_k, d7_a = s.pin("D7", "1"), s.pin("D7", "2")
 s.wire(d7_a, (d7_a[0], GND_Y))

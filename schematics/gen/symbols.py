@@ -64,7 +64,10 @@ RAILS = {}
 # none of them power resistors needing a bigger body.
 R_ = import_symbol(f"{KICAD_SYMBOLS}/Device.kicad_sym", "R",
                    ref_dy=1.27, val_dy=-1.27, ref_dx=2.54, val_dx=2.54)
-R_.footprint = "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal"
+# Laid flat at 7.62mm pitch: most resistors sit under the devkit, where
+# only ~9.5mm of height is free (README §6.5). The rest stand, per
+# instance in sch.py.
+R_.footprint = "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal"
 R_.justify = "left"  # text starts beside the body, not centred over it
 # Default is a small ceramic disc, matching C3 (2u2 timing cap) - C1/C2
 # are 220uF electrolytics and need a much bigger radial-can footprint,
@@ -78,7 +81,7 @@ C_.justify = "left"
 # instance in sch.py.
 DH = import_symbol(f"{KICAD_SYMBOLS}/Device.kicad_sym", "D",
                    ref_dy=2.54, val_dy=-2.54)
-DH.footprint = "Diode_THT:D_DO-35_SOD27_P7.62mm_Horizontal"
+DH.footprint = "Diode_THT:D_DO-35_SOD27_P2.54mm_Vertical_AnodeUp"  # standing, as R_
 # Device.kicad_sym does have a generic bidirectional TVS ("D_TVS",
 # described in the library itself as "Bidirectional transient-voltage-
 # suppression diode") - the hand-drawn version predates checking for
@@ -87,12 +90,10 @@ DH.footprint = "Diode_THT:D_DO-35_SOD27_P7.62mm_Horizontal"
 # in sch.py passes angle=270 - same "rotate a real symbol" mechanism as
 # R_/C_/DH, not a separate pre-rotated object.
 TVS = import_symbol(f"{KICAD_SYMBOLS}/Device.kicad_sym", "D_TVS", prefix="D")
-# DO-15, matching the P6KE33CA/1.5KE33CA axial TVS parts README 6.5 names.
-# Horizontal/axial-laid-flat, not the vertical/standing mount tried
-# earlier in the U5 placement crunch (see conversation) - reverted back
-# once the board had room again; laid flat is easier to mount than
-# standing on 2.54mm-pitch bent leads.
-TVS.footprint = "Diode_THT:D_DO-15_P10.16mm_Horizontal"
+# DO-15, matching the P6KE36CA/1.5KE36CA axial TVS parts README 6.5 names.
+# Standing, for board area (revision 2). 5.08mm pitch rather than 2.54:
+# the earlier standing attempt found 2.54mm bent leads awkward to mount.
+TVS.footprint = "Diode_THT:D_DO-15_P5.08mm_Vertical_AnodeUp"
 # ref_dy/val_dy overridden to match the BJT parts' spacing exactly (1.27
 # to -1.27) - the library's own stored gap (1.905 to 0) is tighter, even
 # though the body is about the same size.
@@ -115,10 +116,11 @@ NMOS_SGD = import_symbol(f"{KICAD_SYMBOLS}/Transistor_FET.kicad_sym",
                          "Q_NMOS_SGD", prefix="Q", ref_dy=1.27, val_dy=-1.27)
 NMOS_SGD.footprint = "Package_TO_SOT_THT:TO-92_Wide"
 # L1, the buck inductor (README 5: the first fab board had none). 330uH
-# power inductor - the footprint is a 14mm radial outline, sized for a
-# 14mm toroid laid flat or a drum core of similar diameter.
+# power inductor: Ferrocore DPT330A3, a vertical toroid of at most
+# 16.5 x 9 mm with flying leads (no pitch specified, formed to fit), so
+# any vertical-toroid footprint at least that large serves. README §6.
 L_ = import_symbol(f"{KICAD_SYMBOLS}/Device.kicad_sym", "L", prefix="L")
-L_.footprint = "Inductor_THT:L_Radial_D14.2mm_P10.00mm_Neosid_SD14"
+L_.footprint = "Inductor_THT:L_Toroid_Vertical_L16.8mm_W9.2mm_P7.10mm_Vishay_TJ3"
 # M1 is the existing motor, not populated on this board.
 MOT = import_symbol(f"{KICAD_SYMBOLS}/Motor.kicad_sym", "Motor_DC",
                     prefix="M")
