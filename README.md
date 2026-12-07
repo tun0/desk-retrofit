@@ -1072,7 +1072,8 @@ instead (C2, C3) - see NETLIST.md.
   DPT330A3's 16.5 × 9mm. U2/U3 show their sockets with the chip lifted
   4mm, onto the socket model's top. U4 shows what is fitted: two 1×4 pin
   strips (flipped, long pins into the socket), a plain green adapter
-  board from `schematics/3dmodels/`, and the SOIC-8 on it. The overrides live in the board file, so `sync_pcb.py`
+  board from `schematics/3dmodels/`, and the SOIC-8 on it, turned 90° to
+  the DIP rows as the adapter has it. The overrides live in the board file, so `sync_pcb.py`
   drops them for any footprint it swaps or `--refresh`es.
 
 A single-sided milled variant was tried and set aside. With pads made
