@@ -155,7 +155,7 @@ Never carry a "left and right" description across from one half to the other.
 > without checking.
 
 Even with the numbering confirmed, **mark the connector physically**: a
-dab of paint or nail varnish on the MOT_A cavity. Then the
+dab of paint or nail varnish on the circuit 2 cavity (positive raises). Then the
 mark is the definition and no orientation reasoning is ever needed again. The
 housings are polarised, so the box itself cannot be mated the wrong way round.
 
@@ -166,20 +166,16 @@ housings are polarised, so the box itself cannot be mated the wrong way round.
 | 3→2 and 4→1 (circuit 2 positive) | **UP** |
 | 3→1 and 4→2 (circuit 1 positive) | **DOWN** |
 
-**Naming convention (since board revision 2):** the motor nets are
+**Naming convention:** the motor nets are
 **MOT_1** and **MOT_2**, named by connector circuit, and the board is
 direction-neutral. The polarity table above is what `desk.yaml` is configured
 from: circuit 2 positive = UP, so the relay that pulls MOT_1 to return (K1)
 is `relay_up:`.
 
-Before revision 2 the nets were named by function: **MOT_A** was "the
-conductor that must be positive to raise" (= circuit 2) and **MOT_B** was
-circuit 1, on the reasoning that this made the schematic correct by
-construction. It didn't: the drawing still had to put MOT_A on a numbered
-pin, and it put it on pin 1. Since every direction-dependent part (relays,
-rockers, current sense) can be swapped in firmware config, naming by pin
-removes that class of mistake instead. Older text below that says MOT_A
-means circuit 2.
+Naming by circuit rather than by direction keeps the drawing from ever
+having to decide which pin "up" is: every direction-dependent part (relays,
+rockers, current sense) is swapped in firmware config instead. (`MOT_A`
+in §5 is circuit 2.)
 
 **On wire colours — not needed.** The colours in §1.4 did one job: deriving
 the rocker topology. Everything downstream works in circuit numbers, because
@@ -189,8 +185,7 @@ moulded protector sleeve, so the colours are not visible there anyway.
 
 For the record, the mapping is *predicted* but unconfirmed: red is the UP
 rocker's common and the rockers rest on NC → V+ (§2.4), so red goes negative
-while raising, making **red = circuit 1 (MOT_B)** and **grey = circuit 2
-(MOT_A)**. If it is ever wanted, it can be had without opening the handset:
+while raising, making **red = circuit 1** and **grey = circuit 2**. If it is ever wanted, it can be had without opening the handset:
 the colours are visible at the motor housing terminals, so continuity from a
 housing terminal to a connector pin gives the mapping with the cable still
 installed.
@@ -218,7 +213,7 @@ nothing but a multimeter:
 |---|---|---|
 | 1 | ~2.5 Ω across a pair | that pair is the motor winding |
 | 2 | ~29 V across the other pair (powered) | supply pair; DC volts gives + and − |
-| 3 | Park at the **bottom** stop, diode mode across the motor pair | the conductor reading ~0.6 V with the **red** probe on it is **MOT_A** (positive raises) |
+| 3 | Park at the **bottom** stop, diode mode across the motor pair | the conductor reading ~0.6 V with the **red** probe on it is **circuit 2** (positive raises) |
 
 Step 3 works because at the bottom stop the limit switch is open and its
 bypass diode passes only the escape direction, which is up.
@@ -288,7 +283,8 @@ that. Practical consequences:
 - **Do not casually fit a bigger PSU.** That current limit is load-bearing
   safety on a frame with no other protection, and the motor's thermal rating
   was chosen around it.
-- A sanity check supports this: lifting ~60 kg at 25 mm/s is ~15 W mechanical,
+- A sanity check supports this: lifting ~60 kg (the 40 kg maximum load plus
+  an estimated ~20 kg of top and frame, not weighed) at 25 mm/s is ~15 W mechanical,
   which through a spindle drive lands near 40–50 W electrical. The desk runs
   close to the supply limit under load, which is exactly what the manual's
   "speed depends on load" is describing.
@@ -419,22 +415,34 @@ be on ADC1** — ADC2 is unusable while WiFi is active.
   runs. These *must* sit on non-strapping GPIOs — on the classic ESP32 avoid
   GPIO0, 2, 12 and 15, since a pull resistor there fights the bootloader and
   GPIO12 pulled high selects the wrong flash voltage. The S3's strapping set
-  differs; the principle holds.
-- **Watchdog.** A 74HCT123 retriggerable monostable (~100 ms; §5 item 14 for
-  why not the 250 ms and the HC parts this said before) gates all three
-  drive lines through a 74HCT08. The ESP32 must keep kicking it. This sits
+  differs; the principle holds. Nor may the pin carry an internal pull or
+  be driven by the ROM before firmware runs: GPIO39 (MTCK) has a ~45k
+  pull-up from reset (ESP32-S3 datasheet Table 2-1, note 7), which against
+  a 10k pull-down sits near the HCT08's 0.8 V VIL max, and GPIO40 (MTDO) is
+  driven high in USB download boot. DIR_A/DIR_B/PWM are GPIO5/41/42.
+- **Watchdog.** A 74HCT123 retriggerable monostable (~100 ms, HCT for the
+  3V3 inputs) gates all three drive lines through a 74HCT08. The ESP32 must
+  keep kicking it: KICK drives the B input (rising-edge trigger), A is
+  grounded and Clr tied high. Idling at A=L, B=L, nothing but a kick fires
+  it; with B and Clr high and KICK on A instead, Clr rising at power-up and
+  KICK falling through R12 at an ESP32 reset are both triggers (74HCT123
+  truth table). This sits
   **downstream of the MCU** deliberately: LEDC PWM keeps running in hardware
   after a firmware hang, so stopping PWM in software is not a safety measure.
 - **Sequencing.** Relays change state only with Q5 off and current decayed
   (~50 ms). Switching contacts under a couple of amps of inductive DC is how
   relays weld, and a welded direction relay on a desk is a genuinely bad
   failure. On a watchdog trip this holds automatically: Q5 turns off in
-  microseconds while relays take milliseconds to release.
+  microseconds while relays take milliseconds to release. Recovery does
+  not: when kicks resume, U3 re-enables the relay and PWM in the same
+  instant, so the contacts close under load. The firmware must not kick
+  after a late tick (not implemented yet, `TODO.md`).
 - **Coast is safe.** Loss of drive leaves the desk where it is, because the
   spindle is self-locking. This is why the stock desk isn't dangerous despite
   having no electronics at all.
 - **Duty cycle.** Enforce the manual's 10% / 2-minute limit in firmware.
-  Thermal damage is the boring failure mode.
+  Thermal damage is the boring failure mode. Not implemented yet: the
+  firmware limits each move, not the total (`TODO.md`).
 - **Travel timeout.** Full range is 500 mm at 25 mm/s, so anything over ~25 s
   of continuous drive is a fault.
 
@@ -685,8 +693,11 @@ the chosen design in §4.
     board has to ride through a stall, and it doesn't: the brownout is
     a safe, self-limiting stop. Reasoning (inferred, not measured):
 
-    - Stall: VSW drops to about 1.8 A × 2.5 Ω + D8 ≈ 5 V, under U5's
-      dropout. The ESP32 resets, R8–R10 hold the drive lines low, Q5
+    - Stall: VIN drops to about 1.8 A × 2.5 Ω + D8 ≈ 5 V, so VSW is
+      ~4.5 V, under U5's dropout. The ESP32 resets (whether it reliably
+      does at that level, rather than running on with U2–U4 under their
+      4.5 V minimum, is for the deliberate-stall bench test), R8–R10
+      hold the drive lines low, Q5
       turns off and the relays drop out to brake. The rail recovers and
       the firmware boots into `IDLE`; nothing restarts the motor until a
       new command arrives, so there is no reboot loop. The outcome is
@@ -788,16 +799,16 @@ Rough EUR incl. BTW, Netherlands. Prices are budgeting figures, not quotes.
 | IRLZ44N MOSFET | logic-level, 55V — see §6.2 | €1–2 |
 | BC337 + BC327 | discrete gate driver push-pull — see §6.2 | €1–2 |
 | 74HCT123 + 74HCT08 | watchdog and gating. HCT, not HC: 3V3 inputs at a 5V supply — §5 item 14 | €1–3 |
-| 2x SB560 Schottky | motor freewheel (D1) and buck catch diode (D7) | <€1 |
+| 3x SB560 Schottky | motor freewheel (D1), buck catch diode (D7), reverse-polarity series diode (D8) | <€1 |
 | 330 µH power inductor | L1, buck. Through-hole toroid or drum core, rated ≥ 1 A. Not an axial colour-ring choke. TI's requirement is 1.15 × I_load at 52 kHz, and `+5V` draws about 0.4 A (devkit with WiFi, one relay coil, U4), so 1 A is over 2× margin. A 3.5 A figure circulated for a while, unrecorded. It would mean not saturating up to U5's switch current limit in a short or at hot-plug, which the datasheet does not ask for and its own listed parts don't meet. Chosen: Ferrocore `DPT330A3` (TME; datasheet `dpt_b.pdf`: vertical toroid, two flying leads, 3 A max, 0.19 Ω max, ±20 %, ⌀16.5 × 9 mm max; ~30 mW copper loss at 0.4 A). `DPT330A1` (1 A, 0.44 Ω, ⌀15.5 × 8.5 mm) also meets the requirement; the A3 costs 1 mm of diameter for 3× the margin, which also covers most of the short/hot-plug case the 3.5 A figure was about. The datasheet defines neither what limits the rated current nor a lead pitch. The leads are bare wire off the winding, so the footprint sets the pitch and the leads are formed to it. The Fastron `09HVP-331K-50` (1.28 A) was preferred but had no stock and a 500 MOQ | €1–3 |
 | 2x 1N4148 | relay coil flyback diodes (D2/D3), DO-35 | <€1 |
-| ACS712ELCTR-05B (bare) + SOIC-8→DIP-8 adapter | bidirectional, 5A — see §4.4/§6.5; switched from the ACS724xLCTR-05AB this design used earlier for real stock availability (pin-identical, see §6.6); the Pololu carrier is dropped either way, its 2 caps (C2/C3) now on the main board instead; or 10 mΩ shunt + INA240, similar cost | €2–5 |
-| LM2576HVS-5.0 buck | **must** be the true HV variant (60V input) — see §6.1/§6.5; SMD (TO-263-5), not the THT part this design used earlier, which proved unsourceable at hobbyist quantities | €6–9 |
-| TVS 33 V bidirectional | D4 — no fuse fitted, see §6.1 | <€1 |
+| ACS712ELCTR-05B (bare) + SOIC-8→DIP-8 adapter | bidirectional, 5A — see §4.4/§6.5; its two caps (C2/C3) are on the main board. The adapter carries up to ~4.5 A on a blocked start: machined-pin socket, or solder it in. Alternative: 10 mΩ shunt + INA240, similar cost | €2–5 |
+| LM2576HVS-5.0 buck | **must** be the true HV variant (60V input) — see §6.1/§6.5; SMD (TO-263-5): the THT HV part is not sourceable at hobbyist quantities | €6–9 |
+| TVS 36 V bidirectional, P6KE36CA (DO-15) | D4 — no fuse fitted, see §6.1. A 1.5KE (DO-201) does not fit the footprint | <€1 |
 | Passives | resistors, caps | €4–8 |
-| 4x 2-position screw terminal | 2.54mm pitch, board-side termination (TB1, TB2, TB4, TB5) — see §6.4. Degson `DG308-2.54-02P-14-00A(H)`: 6 A (UL) / 8 A (IEC), so TB4/TB5 at 1.8 A are fine. Clamping range 0.5–1 mm²; thinner pigtail wire needs a ferrule or a folded-back end | €2–4 |
+| 6x 2-position screw terminal | 2.54mm pitch, board-side termination (TB1–TB6) — see §6.4. Degson `DG308-2.54-02P-14-00A(H)`: 6 A (UL) / 8 A (IEC), so TB4/TB5 at 1.8 A are fine. Clamping range 0.5–1 mm²; thinner pigtail wire needs a ferrule or a folded-back end | €2–4 |
 | Mini-Fit Jr. housings + terminals | 2 mating pairs, each now on a short pigtail off the board rather than a board-mount connector — see §6.4 | €3–6 |
-| PCB, 70×92mm 2-layer, fab-ordered (revision 2) | a 70×100mm blank only for the milled variant, which is not laid out yet — see §6.5 | €5–10 |
+| PCB, 70×92mm 2-layer, from a fab (revision 2) | laid out, not yet ordered — see §6.5 | €5–10 |
 | **Total** | | **€25–100** |
 
 Phase 2 adds ~€15–25 for a VL53L1X carrier and bracket. Sourcing detail
@@ -812,12 +823,13 @@ buck input needs headroom above that. Common traps:
 - VNH5019: 5.5–24 V. Out of spec.
 - MP1584 / Mini-360 buck modules: top out ~28 V. Marginal at best.
 
-No fuse is fitted (there was one in early drafts, `F1`). The wall supply
+No fuse is fitted. The wall supply
 already current-limits at 1.8 A — that limit is this design's only collision
 protection, already relied on elsewhere (§4.4, `CLAUDE.md`'s own hard
 invariants) — so a fuse adds little on top of it while being one more
 embedded part to replace if it ever blows. The OEM desk never had one
-either. D4 (33 V bidirectional TVS) stays.
+either. D4 (P6KE36CA, 36 V bidirectional TVS, 30.8 V standoff above the
+30 V unloaded rail) is the transient protection.
 
 ### 6.2 Q5: voltage rating first, then the gate driver
 
@@ -894,8 +906,8 @@ trusting circuit numbering. One reversed pair swaps the rails.
 
 **The board itself doesn't carry a Mini-Fit connector at all.** Each side
 (motor housing, handset) terminates on the board in a 2-position screw
-terminal instead (TB1, TB2, TB4, TB5 — 2.54mm pitch, solders straight onto perfboard,
-no crimp tool needed for board assembly). A short pigtail, crimped
+terminal instead (TB1, TB2, TB4, TB5, 2.54mm pitch; no crimp tool needed
+for board assembly). TB3/TB6 are the same part, for the ToF sensor. A short pigtail, crimped
 separately on the bench, carries each pair from its screw terminal to the
 actual Mini-Fit half (still needed, still built exactly as described
 above) that mates with the cable. One extra connection point per circuit
@@ -904,10 +916,9 @@ never needing a crimp tool during board assembly or rework.
 
 ### 6.5 This design is deliberately all through-hole
 
-A hand-soldered 2-layer PCB (`schematics/desk.kicad_pcb`). It started as
-a self-milled 70×100mm board; revision 1 was fab-ordered, and revision 2 is
-laid out for a fab at 70×92mm (see "Revision 2 layout" below). The reason
-for through-hole-only holds either way: no reflow equipment.
+A hand-soldered 2-layer fab PCB (`schematics/desk.kicad_pcb`), 70×92mm,
+laid out but not yet ordered (see "Revision 2 layout" below).
+Through-hole only, because there is no reflow equipment.
 Every substitution should preserve that, not just match electrically.
 Substitution criterion is the **package**, not just the part:
 
@@ -919,24 +930,22 @@ Substitution criterion is the **package**, not just the part:
 | IRLZ44N | TO-220 |
 | 2N7000 | TO-92 |
 | SB560 | DO-201AD axial |
-| TVS 36 V | `P6KE36CA` or `1.5KE36CA`, axial |
+| TVS 36 V | `P6KE36CA`, DO-15 axial (a 1.5KE's DO-201 body does not fit the footprint) |
 | Coil flyback | `1N4148`, DO-35 |
 | SRD-05VDC-SL-C relay | bare relay, TO-5-ish THT (EN50005/Form C) |
-| ACS712 | bare SOIC-8 chip on a generic SOIC-8→DIP-8 adapter, socketed like U1 |
+| ACS712 | bare SOIC-8 chip on a generic SOIC-8→DIP-8 adapter, socketed |
 | ESP32-S3-DevKitC | devkit module, socketed with 0.1" pin headers |
 
-Every DIP part on this board is socketed, not just U1/U4 as originally
-planned - noticed missing from the shopping list only after seeing a
-render (see conversation), added for all of U2/U4/U3 once caught. Worth
-it specifically because this board is hand-milled, not a plated-through-
-hole fab board - pads are more fragile under a desoldering mistake here
-than on a normal PCB, and sockets cost pennies.
+Every DIP part (U2, U3, U4) is socketed: sockets cost pennies and make a
+wrong or dead chip a swap instead of a desoldering job. U4's socket also
+carries the motor current, up to ~4.5 A on a blocked start through two
+contacts per side: use a machined-pin socket, or solder the adapter in.
 
 **U5 (buck regulator) is the one deliberate exception.** The true
 through-hole HV buck (`LM2596HVT`/`LM2576HVT`, TO-220-5) turned out to not
 practically exist at hobbyist quantities anywhere checked — Reichelt, TME,
 Mouser, Farnell direct, and Farnell-via-sinuss.nl all came up empty or
-unconfirmed for the T-suffix part specifically (see conversation). The
+unconfirmed for the T-suffix part specifically. The
 real, in-stock option is `LM2576HVS-5.0/NOPB`, S-suffix, **TO-263-5 SMD**.
 This doesn't violate the "no reflow" reasoning, though: TO-263-5 is 5
 large gull-wing leads at roughly TO-220 pitch plus a thermal tab, one of
@@ -945,29 +954,18 @@ reflow needed, just a bit more dwell time on the tab. Checked directly
 against TI's own datasheet: TO-220-5 and TO-263-5 share an identical pin
 table, so this was a footprint-only change, no rewiring.
 
-ACS712 (`ACS712ELCTR-05B`, §4.4) is SOIC-8, not through-hole itself — what
-keeps the board through-hole is whatever it's mounted on, same reasoning
-as U1. This design used the ACS724xLCTR-05AB before switching to ACS712
-(same Hall-effect family, verified pin-identical against both datasheets
-directly, pin-for-pin — not assumed from the similar part number or a
-misleadingly-named KiCad library symbol, see conversation) purely because
-the ACS724 bare chip proved nearly unsourceable, while ACS712ELCTR-05B is
-in real stock at three-plus suppliers already in rotation for this
-project. Either way, mounting the bare chip on a generic SOIC-8-to-DIP-8
-adapter (0.3"/7.62mm row spacing, already in inventory) instead of a
-ready-made carrier (Pololu, in this design's earlier revisions) drops two
-things that carrier provided for free: a 0.1uF VCC bypass cap and a 1nF
-FILTER-to-GND cap, both confirmed against Allegro's own ACS712/ACS724
-application circuit (identical circuit on both parts' datasheets, not
-just the Pololu board). Both are now discrete parts on the main schematic
-instead (C2, C3) - see NETLIST.md.
+ACS712 (`ACS712ELCTR-05B`, §4.4) is SOIC-8, not through-hole itself: it
+sits on a generic SOIC-8-to-DIP-8 adapter (0.3"/7.62mm rows) in a socket,
+which keeps the board through-hole. (The pin-identical ACS724xLCTR-05AB is
+nearly unsourceable as a bare chip; the ACS712ELCTR-05B is stocked.) A bare
+chip needs the two parts a carrier board would provide, per Allegro's
+application circuit: a VCC bypass (C2, 100n) and a FILTER cap (C3, 47n,
+~2 kHz with the internal ~1.7k) - see NETLIST.md.
 
-**Revision 2 layout.** Re-placed from scratch onto a 70×92mm fab board
-(was 70×100). What changed, and why:
+**Revision 2 layout.** A 70×92mm fab board. Design points, and why:
 
-- *Low parts sit under the devkit.* The devkit band alone took 37 of the
-  100mm, with nothing under it. U2, U3 (socketed DIPs), horizontal
-  resistors and ceramic discs now sit between its header rows. The devkit
+- *Low parts sit under the devkit.* U2, U3 (socketed DIPs), horizontal
+  resistors and ceramic discs sit between its header rows. The devkit
   footprint's courtyard covers only the two header strips and the antenna
   end, so DRC allows this. Height budget: ~11mm from board to devkit
   underside (8.5mm female header plus a 2.5mm male-pin spacer), so parts
@@ -975,94 +973,60 @@ instead (C2, C3) - see NETLIST.md.
   not measured on the headers in hand: measure before ordering.** A
   socketed DIP is ~8mm. No copper pour under the antenna; tracks are
   allowed there, ~11mm below it.
-- *Two-lead parts lie flat.* The first rev-2 placement stood resistors
-  outside the devkit, D2/D3, the SB560s and the TVS on end, which got the
-  board to 70×85mm. That went too far: a standing diode hides its band, so
-  polarity is easy to get wrong at assembly. All now lie flat (7.62mm
-  pitch for resistors and 1N4148s, 12.70mm for SB560s, 10.16mm for the
-  TVS), for 5mm more board.
-- *Fab rules, not mill rules.* 0.3mm tracks at 0.2mm clearance, 0.8/0.4
-  vias (`desk.kicad_pro`); power nets stay 1.0mm with 1.2/0.6 vias (a
-  0.4mm-drill via is marginal at the 1.8A limit; the first rev-2 route put
-  MOT_1 through one). At the old mill rules
-  (0.5/0.4) no track fits between two 2.54mm-pitch pins (0.84mm gap), so
-  every devkit header row and DIP is a wall, and the router left nets
-  unrouted. `reroute_pcb.py` now reads the rules from the project file.
+- *Two-lead parts lie flat*, so every diode's band stays visible at
+  assembly: 7.62mm pitch for resistors and 1N4148s, 12.70mm for SB560s,
+  10.16mm for the TVS.
+- *Footprints match what is fitted.* U2–U4 are on `_Socket` footprints,
+  whose courtyards are the socket bodies, so DRC keeps neighbours clear of
+  the socket rather than the bare DIP. C5 is on the 10mm/5mm footprint of
+  the part bought (Samwha `RD1V477M10016BB`, 10×16mm).
+- *Fab rules.* Signals are 0.3mm at 0.2mm clearance with 0.8/0.4 vias
+  (`desk.kicad_pro`); at mill rules (0.5/0.4) no track fits between two
+  2.54mm-pitch pins, so every header row and DIP becomes a wall. The 29V
+  nets (VIN, VSW, MRET, MOT_1, MOT_2, U4's leg, /SW) are the "Power"
+  netclass: 1.0mm tracks, 1.2/0.6 vias (a 0.4mm drill is marginal at
+  1.8A) and 0.4mm clearance, because a solder bridge from 29V to +5V would
+  take out the ESP32, U2, U3 and U4. +5V is 0.8mm. The board rules sit at
+  or above JLCPCB's (copper-to-edge 0.3, hole clearance 0.25, hole-to-hole
+  0.5, via ring 0.15), so `make check` catches a regression.
+  `reroute_pcb.py` routes to the project's rules.
+- *Buck and ground.* D7's cathode and C4 sit next to U5's pins (TI's
+  layout guidance), and /SW is 1.0mm on F.Cu only: a via in the switch node
+  is inductance in the fast-edge loop. Freerouting tends to add one, so
+  check after every re-route. D7's anode, lying flat at 12.7mm, is ~14mm
+  from C4's ground; flipping D7 would only move the long leg onto /SW, and
+  C4, L1, D1 and U5's tab leave no spot nearer, so that loop (~74–90mm²)
+  stays, acceptable at the LM2576's 52kHz. FB taps +5V at L1 rather than
+  C5 (the fixed-5V part's divider is internal and low-impedance; ~7mV extra
+  ripple estimated). U5's tab and the motor-return pads connect solid; U5's
+  pin 3 lead goes through spokes, because the tab is the same node and
+  carries the heat, and a solid thin lead is the likeliest cold joint. The
+  two GND pours are stitched with vias on a 5mm grid, none inside a pad (an
+  untented via in U5's tab wicks solder from the joint). C8 sits next to
+  GPIO2's pin, as the ADC's sample-and-hold reservoir.
+- *Terminal labels and revision mark.* Six identical blocks, and 29V on
+  TB2/TB4/TB6 kills the board, so each block says what its pins carry,
+  left to right as seen from the top ("+29V GND", "M1 M2", "GND 3V3",
+  "SDA SCL", "HB HA"), centred on its own pins. The 2mm between the top
+  row and the devkit header is there for those labels. A label (or a
+  terminal block's reference) may displace a GND stitching via. "desk-retrofit
+  rev 2" tells this board from the first one.
 - *Four silkscreen warnings accepted.* The wire-entry arrows of TB1/2/3/6
-  reach ~0.2mm past the top edge. Moving the blocks in would need U1 moved
-  too (0.4mm between their courtyards). The arrow is cosmetic; silk past
+  reach ~0.2mm past the top edge. Moving the blocks in would push their
+  labels into the devkit header. The arrow is cosmetic; silk past
   the outline is normally just clipped (assumed, not confirmed with the
   fab). JLCPCB publishes no silk-to-edge rule (checked
   2026-12-07; only pad-to-silk 0.15mm and copper-to-edge 0.2mm).
-- *Buck and ground, after an independent review.* D7's cathode and C4 sit
-  next to U5's pins (TI's layout guidance; D7's anode, lying flat at
-  12.7mm, ends up ~14mm from C4's ground, see the next review below), /SW is routed 1.0mm, U5's tab
-  and the motor-return pads connect solid rather than through thermal
-  spokes (U5's pin 3 lead was solid too, but the tab is the same node
-  and carries the heat; solid, the thin lead was the likeliest cold
-  joint, so it went back to spokes), and the two GND pours are stitched with vias on a 5mm grid
-  (before, they met only at through-hole pads, and U5's SMD ground pins
-  were on F.Cu alone). C8 moved next to GPIO2's pin. Freerouting took
-  /SW from U5 to D7 through a via and back; it was put on F.Cu by hand
-  (a via in the switch node is inductance in the fast-edge loop, for
-  nothing). A re-route can bring the via back, so check after one.
-- *Second review: five adversarial passes (two models, circuit and PCB
-  each, plus firmware and docs), 2026-12-07.* Nothing board-killing was
-  found. What changed on the board:
-  - *KICK drives U2's B input, A is grounded.* With KICK on A and B/Clr
-    tied high, U2 idled at A=L, B=H, where Clr rising with +5V at
-    power-up is a trigger (74HCT123 truth table), and so is KICK falling
-    through R12 when the ESP32 resets mid-kick: WDOG high for ~100ms with
-    no kick. R8–R10 still held the drive off, but invariant 1 said the
-    kick must come from the control loop. Idling at A=L, B=L, neither
-    fires; the firmware's toggle works the same on B's rising edge.
-  - *DIR_A moved GPIO39 → GPIO5.* GPIO39 is MTCK, whose ~45k internal
-    pull-up is on from reset until firmware sets the pin up (ESP32-S3
-    datasheet Table 2-1, note 7). Against R8's 10k that held DIR_A at
-    ~0.6V, near the HCT08's 0.8V VIL max, so R8 alone (invariant 4) no
-    longer guaranteed it. R8 = 2k2 would also have fixed it, but a new
-    value to buy; GPIO5 has no reset pull.
-  - *C5 on a 10mm/5mm footprint.* The part bought (Samwha
-    `RD1V477M10016BB`) is 10×16mm at 5mm pitch; the 8mm/3.5mm footprint
-    would have bent its leads and put the can against L1.
-  - *U2/U3 on the `_Socket` footprints.* They are socketed; on the bare
-    DIP footprint a socket body left ~0.1mm to C6/R7, which DRC could not
-    see. U3 and the resistor columns moved 0.4–0.8mm right.
-  - *29V nets get 0.4mm clearance, +5V is 0.8mm.* A "Power" netclass in
-    `desk.kicad_pro` (so DRC checks it, and `reroute_pcb.py` routes to
-    it): at 0.2mm, a solder bridge between a 29V track and +5V would take
-    out the ESP32, U2, U3 and U4. +5V was 0.3mm end to end.
-  - *No stitching via inside a pad.* Two sat in U5's tab, where the mask
-    opening leaves them untented to wick solder from the joint.
-  - *Fab rules closer to JLCPCB's* (copper-to-edge 0.3, hole clearance
-    0.25, hole-to-hole 0.5, via ring 0.15), so `make check` would catch a
-    regression; the board already met them.
-  - *Labels and a revision mark.* Six identical terminal blocks, and 29V
-    on TB2/TB4/TB6 kills the board: each now says what its pins carry,
-    left to right as seen from the top ("+29V GND", "M1 M2", "GND 3V3",
-    "SDA SCL", "HB HA"), centred on its own pins. The top row had no
-    room for that between the blocks and the devkit header, so the board
-    grew 2mm to 70×92mm. A label may displace a GND stitching via (three
-    did). "desk-retrofit rev 2" tells it apart from the first board.
-
-  Not changed, and why: D7 was left where it is. Flipping it puts the
-  anode by U5 but the cathode 12.7mm away, so /SW gets long instead, and
-  C4, L1, D1 and U5's tab leave no spot nearer C4's ground; the two PCB
-  reviews measured the loop alike (~74–90mm²) and one judged it fine for
-  the LM2576's 52kHz. FB still taps +5V at L1, not C5 (the fixed-5V
-  part's divider is internal and low impedance; one review put the extra
-  ripple at ~7mV). No ceramic was added on VSW near D1 (EMI only).
 - *Tooling.* `gen/sync_pcb.py` does "Update PCB from Schematic" from the
-  command line; `make check` now runs `drc_check.py`, which fails on
+  command line; `make check` runs `drc_check.py`, which fails on
   anything but silkscreen, schematic parity included (the check whose
   absence let revision 1 ship with 42 dead pads, §5 item 14).
   `gen/place_refs.py` puts each reference beside its part: clear of pads
   and other silkscreen, nearer that part than any other, and not under a
-  body, where it can't be read once the part is fitted. The library
-  defaults left references off the board, under bodies and over each
-  other. It runs after `reroute_pcb.py` and avoids vias too: run first, it
-  left nine references on GND stitching vias, where the hole breaks the
-  printed text.
+  body, where it can't be read once the part is fitted, and off vias
+  (the hole breaks the printed text). It also places the terminal labels
+  and the revision mark, so it runs after `reroute_pcb.py`, once the
+  stitching vias exist.
 - *3D models, for the render only.* KiCad 10 names models it doesn't ship
   for the Hongfa relay, the Xinya terminal block and the Vishay toroid, so
   the board overrides them per footprint: the Sanyou SRD model for K1/K2
@@ -1071,14 +1035,14 @@ instead (C2, C3) - see NETLIST.md.
   outline), and `schematics/3dmodels/` for L1, a plain ring at the
   DPT330A3's 16.5 × 9mm. U2/U3 show their sockets with the chip lifted
   4mm, onto the socket model's top. U4 shows what is fitted: two 1×4 pin
-  strips (flipped, long pins into the socket), a plain green adapter
-  board from `schematics/3dmodels/`, and the SOIC-8 on it, turned 90° to
-  the DIP rows as the adapter has it. The overrides live in the board file, so `sync_pcb.py`
-  drops them for any footprint it swaps or `--refresh`es.
+  strips (long pins into the socket), a plain green adapter board from
+  `schematics/3dmodels/`, and the SOIC-8 on it, turned 90° to the DIP rows
+  as the adapter has it. The overrides live in the board file, so
+  `sync_pcb.py` drops them for any footprint it swaps or `--refresh`es.
 
-A single-sided milled variant was tried and set aside. With pads made
-bottom-only and top-side runs turned into wire jumpers, the same placement
-routed completely but needed 39 jumpers, too many to hand-wire reliably
+This placement does not suit a single-sided milled board: with pads made
+bottom-only and top-side runs turned into wire jumpers it routes, but needs
+39 jumpers, too many to hand-wire reliably
 (§5 item 10). Freerouting 2.3 ignores layer/via costs in the DSN, so it
 cannot be told to avoid them: a single-sided board needs its own
 placement, not this one. Open in `TODO.md`.
@@ -1097,33 +1061,29 @@ Ruled out, with reasons, so they are not re-evaluated:
   own business pricing, confirmed directly) - not worth it for anything
   also stocked at Reichelt/TME.
 
-Working pattern, per actual checked availability (see conversation for
-the full supplier-by-supplier matrix):
+Working pattern, per checked availability:
 
 - **Reichelt** — jellybeans and basic semis: resistors, caps, diodes
-  (1N4148, SB560, TVS), 2N7000, IRLZ44N, `74HC123N` (also at Mouser and
-  Farnell direct - TME is the actual outlier here, not Reichelt), screw
-  terminals.
-- **TME** — `SN74HC08N`; the `LM2576HVS-5.0/NOPB` SMD buck (§6.5 - the
-  through-hole HV buck isn't practically available anywhere at hobbyist
-  quantities); the SRD-05VDC-SL-C's real named equivalent, Omron
-  `G5LE-1-5VDC` (5V coil, SPDT/Form-C, 10A/250VAC-30VDC — exact spec
-  match, the bare Songle part itself is a module-market item most proper
-  distributors don't stock discretely); and `ACS712ELCTR-05B` — confirmed
-  in stock by hand after automated checks kept giving contradictory
-  stock figures for it. Between this and the buck/relay, TME covers
-  enough that **Mouser isn't needed at all** for the current design.
+  (1N4148, SB560, TVS), 2N7000, IRLZ44N, screw terminals. The logic must
+  be HCT, not HC (3V3 inputs at a 5V supply, §5 item 14): `74HCT123N` /
+  `CD74HCT123E` and `SN74HCT08N`; check each supplier's stock for the HCT
+  part specifically.
+- **TME** — the `LM2576HVS-5.0/NOPB` SMD buck (§6.5 - the through-hole
+  HV buck isn't practically available anywhere at hobbyist quantities)
+  and `ACS712ELCTR-05B`. Relays: the bare Songle `SRD-05VDC-SL-C` is a
+  module-market part most distributors don't stock; TME's Omron
+  `G5LE-1-5VDC` listing delivered 12V-coil parts (SHOPPING_LIST), so check
+  the coil voltage printed on the relay, not the bag. **Mouser isn't
+  needed** for the current design.
 - **Modules** (ESP32 devkit, etc.) — TinyTronics (Ede), Kiwi Electronics,
   Opencircuit (Zaandam) or Antratek.
-- **PCB blank** (70×100mm copper-clad) — not found at any of the above;
-  expect to need a hobby/eBay/AliExpress source, as originally
-  anticipated.
 
 Substitutes worth recording:
 
 - **IRLZ44N** → any 55–60 V logic-level N-channel in TO-220. Check **Qg and
   VDSS**, not Vgs(th) — see §6.2.
-- **74HC08** → 74HC00 with inverted logic, or 74HC11 triple 3-input AND.
+- **74HCT08** → 74HCT00 with inverted logic, or 74HCT11 triple 3-input AND
+  (HCT, for the same 3V3-input reason).
 - **ACS712** → 10 mΩ shunt + INA240 (in the motor leg, not the FET return -
   same reasoning as §4.4), but INA240 is SOIC-8 and needs a breakout too -
   same treatment as ACS712 itself (§6.5), not a way to avoid one.
@@ -1143,21 +1103,20 @@ Pure YAML cannot do this safely. Three reasons, all in the safety path:
 - Relay sequencing is a small state machine with real timing constraints.
 - `adc` sensors poll on the order of seconds. Useless for collision detection.
 
-What ESPHome earns: OTA, logging, web server, Home Assistant integration, and
-LVGL for the screen. Inheriting `cover::Cover` makes the desk a first-class HA
+What ESPHome earns: OTA, logging, web server and Home Assistant
+integration. Inheriting `cover::Cover` makes the desk a first-class HA
 entity with open/close/stop and no glue. Position comes with phase 2 (§7.3).
 
 ### 7.1 Structure
 
 ```
-config/
-  desk.yaml
-  my_components/
-    desk/
-      __init__.py      (empty)
-      cover.py         config schema + codegen
-      desk_cover.h
-      desk_cover.cpp
+desk.yaml
+my_components/
+  desk/
+    __init__.py      (empty)
+    cover.py         config schema + codegen
+    desk_cover.h
+    desk_cover.cpp
 ```
 
 `cover.py` declares the YAML keys and emits C++ setter calls into the
@@ -1166,8 +1125,10 @@ the `.cpp`.
 
 ### 7.2 Control loop
 
-A FreeRTOS task pinned to **core 0**, ticking at 200 Hz via `vTaskDelayUntil`.
-WiFi lives on core 1 and cannot stall it. Each tick reads current, runs the
+A FreeRTOS task pinned to **core 0**, ticking at 200 Hz via `vTaskDelayUntil`,
+off ESPHome's main loop (core 1). It is not isolated from WiFi: ESP-IDF's
+WiFi task also runs on core 0 by default, at a higher priority, so a WiFi
+burst can delay a tick. Each tick reads current, runs the
 state machine, updates PWM duty, and *then* kicks the watchdog — after a
 completed iteration, never on a timer.
 
@@ -1177,21 +1138,17 @@ direction change routes through `SETTLING`. Enforcing that structurally is
 what stops a future refactor quietly switching a relay under load.
 `apply_relays_()` refuses (and logs) a write from any other state.
 
-**Why `DECAYING` exists.** The first version released the relays in the same
-tick that `STOPPING` reached 0% duty, and `fault_()` set duty 0 and released
-the relays together. Both broke §4.5's sequencing rule: Q5 off *and* current
-decayed (`settle_ms`, 50 ms) before any contact moves. Every exit now passes
+**`DECAYING` enforces §4.5's sequencing rule**: Q5 off *and* current
+decayed (`settle_ms`, 50 ms) before any contact moves. Every exit passes
 through `DECAYING` (FET off, relays held for `settle_ms`) and then `IDLE`,
 which is what releases the relays. A fault turns the FET off at once, waits
 in `DECAYING`, releases in `IDLE`, and only then latches into `FAULT`. So
 `FAULT` always holds the relays released (brake), rather than writing them
 itself.
 
-**Ramp-down starts from the duty on entry.** `STOPPING` first ramped from
-100% whatever the actual duty was. A short tap that stopped at, say, 3% duty
-therefore stepped up to ~98% before falling. It now falls from the captured
-duty at the full-scale slope (100% per `ramp_down_ms`), so a short move also
-stops sooner.
+**Ramp-down starts from the duty on entry.** `STOPPING` falls from the
+captured duty at the full-scale slope (100% per `ramp_down_ms`), so a short
+tap never steps up before stopping, and a short move stops sooner.
 
 **Current zero is measured, not assumed.** The ACS712 is ratiometric: its
 0 A output is VCC/2, and VCC is the 5 V buck rail (±5%), so the nominal
@@ -1214,7 +1171,10 @@ in `RAMPING`, where motor current can legitimately exceed supply current. Two
 known weaknesses:
 - §2.4 *infers* that a loaded raise runs close to the supply limit. If it
   really sits at the limit, this rule false-trips on heavy loads.
-- The 0.1 A margin is only ~5% against ADC and sensor error.
+- The 0.1 A margin is only ~5% against ADC and sensor error, and the buck
+  draws its 50–100 mA from the same 1.8 A, so at full duty the motor tops
+  out around 1.70–1.75 A: depending on parts the rule may never fire, or
+  false-trip.
 
 Both get settled by the current traces in §8.2. Those traces are also the
 prerequisite for the dI/dt-against-baseline detector that APPENDIX §1.1
@@ -1226,8 +1186,7 @@ that arrives earlier is discarded. Letting go of the rocker promptly after a
 fault therefore leaves it latched, and clearing takes a fresh press. The rule
 is time-based only: holding the rocker more than 2 s past the fault and then
 releasing it *does* clear the fault. The pending move request is dropped when
-the fault fires, so the desk never resumes a move on its own after the clear. Before
-this, `FAULT` had no exit except a reboot.
+the fault fires, so the desk never resumes a move on its own after the clear.
 
 Starting parameters: 20 kHz PWM, 500 ms ramp up, 300 ms ramp down, 50 ms
 settle. Tune the ramps by feel.
@@ -1296,33 +1255,11 @@ current collapse — one trip down re-homes the desk.
 > incremental optical and magnetic alternatives, commutator ripple counting,
 > and why an IMU cannot do this — is in **`APPENDIX.md` §2**.
 
-**Board prep done now, ahead of the actual build (see conversation):**
-SDA/SCL break out to a real connector, `TB3`, a 5th screw terminal of the
-same type as TB1, TB2, TB4, TB5, fully routed and DRC-clean. +3V3/GND for the sensor
-were first planned as a second wire under each of `TB2`'s screws (a
-dedicated `TB6` was tried and dropped on the hand-milled board, where
-space was tight). Board revision 2 brings `TB6` back: a fab board has the
-room, and it removes the unchecked assumption that TB2's rising clamps
-take two wires each.
-
-**SDA/SCL are on GPIO38/GPIO41, not GPIO12/GPIO13.** The original choice
-(physical pins 18/19 on U1's footprint) turned out to sit in a part of the
-board that's already at real copper capacity - neither Freerouting nor
-careful manual routing could get a single track out from there, regardless
-of where TB3 sat. GPIO38/41 (physical pins 35/38) sit immediately next to
-DIR_A/DIR_B/PWM (pins 36/37/39), GPIOs that already route successfully
-from that same neighborhood - moving to them, and relocating TB3 close by
-(rotated 90° to fit the only free space in that corner), routed cleanly on
-the first attempt after that. Neither is strapping/PSRAM-reserved/native-
-USB, same constraints as the original choice. Firmware should target
-GPIO38 (SDA) and GPIO41 (SCL) for this reason - not the GPIO12/13 an
-earlier version of this section named.
-
-**Board revision 2: SCL moved again, to GPIO21.** The routing reason above
-was specific to the hand-milled board; a fab board laid out from scratch
-doesn't share it. GPIO21 sits on the same header side as GPIO38, so TB3 now
-wires straight to U1 instead of by label. GPIO37, the obvious neighbour,
-is out: GPIO35-37 belong to the octal PSRAM on this N16R8 module.
+**Board prep, ahead of the sensor itself:** SDA/SCL break out to `TB3`
+(GPIO38/GPIO21) and +3V3/GND to `TB6`, two more screw terminals of the same
+type as TB1/TB2/TB4/TB5. GPIO21 sits on the same header side as GPIO38, so
+TB3 wires straight to U1. GPIO37, the obvious neighbour, is out:
+GPIO35-37 belong to the octal PSRAM on this N16R8 module.
 Firmware should target **GPIO38 (SDA) and GPIO21 (SCL)**. GPIO38 also drives
 the DevKitC-1 v1.1's RGB LED, so I2C traffic will flicker it; harmless, and
 moving SDA to GPIO47 would avoid it if that ever matters. The unit on hand
@@ -1343,16 +1280,13 @@ the one already built.
 
 - Exact position of the limit switches inside the leg is inferred from
   behaviour; the leg was never opened.
-- The polarity convention at each limit (which probe orientation gave 0.6 V)
-  was not written down. Two-minute remeasure, needed before wiring the relays
-  so "up" is actually up.
 - Wire colour to circuit number is predicted but unconfirmed (§1.6), and is
   **not required** for the build — noted only for completeness.
 - Which of yellow / white is supply positive was never recorded. Also not
   required: circuits 3 and 4 are identified on the connector itself.
 - The housings carry no legible moulded circuit numbers, but §1.6's numbering
   is now confirmed against Molex's own SD-5557-003 drawing, not just this
-  file. Still worth marking the MOT_A cavity with paint so the physical part
+  file. Still worth marking the circuit 2 cavity with paint so the physical part
   carries the convention directly, rather than requiring a lookup.
 - ERC has been run (`kicad-cli sch erc`): 127 violations, all triaged as
   either documented gaps (unused MCU pins, U2/U3 spare units, SDA/SCL
@@ -1369,7 +1303,7 @@ the one already built.
 | `CLAUDE.md` | Project context for Claude Code |
 | `SHOPPING_LIST.md` | Purchase-ready BOM, grouped by supplier — see §6 for the narrative version |
 | `schematics/desk.kicad_sch` / `.pdf` / `.svg` | **The chosen schematic design** |
-| `schematics/desk.kicad_pcb` | **The chosen PCB layout** — 70×92mm, 2-layer, fab-ordered (§6.5) |
+| `schematics/desk.kicad_pcb` | **The chosen PCB layout** — 70×92mm, 2-layer, for a fab; laid out, not yet ordered (§6.5) |
 | `schematics/NETLIST.md` | Connectivity reference, generated + annotated |
 | `schematics/gen/` | Generator and its dependencies — see `CLAUDE.md` |
 | `enclosure/shell.scad` / `.stl` | 3D-printable enclosure (single open-bottom shell) — component clearance is an estimate, see the file's own header comment |

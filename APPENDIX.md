@@ -36,15 +36,15 @@ rather than a restoration.
 
 **Motor current and supply current differ by roughly the duty cycle.** During
 a low-duty ramp the winding can carry two or three amps while the supply
-contributes under one, the difference coming from the PSU's output
-capacitance. Size the drive path on motor current; size the supply budget on
+contributes under one: the PWM stage bucks, and the difference is
+freewheel current circulating through D1. Size the drive path on motor current; size the supply budget on
 average current.
 
 **The sensor must be in the motor leg, not the FET return.** With low-side
 chopping the FET only conducts during the on-time — freewheel current bypasses
 it entirely. A low-side shunt therefore reads a chopped fraction and needs
 synchronous sampling inside the PWM on-window plus a duty correction. Placing
-the ACS724 in the motor leg puts it inside the freewheel loop, so it reads
+the ACS712 in the motor leg puts it inside the freewheel loop, so it reads
 true motor current continuously. This is the main reason the Hall sensor won
 over a shunt-plus-INA240, despite costing more.
 
@@ -56,8 +56,10 @@ exceeds 1.8 A. A resistor divider on VSW into a spare ADC gives an obvious
 "we are in current limit" flag — cheap redundancy alongside the shunt, and
 useful for distinguishing a real obstruction from a sensor fault.
 
-**Back-EMF during coast.** With the FET off and the relays released, the
-voltage across the winding is proportional to speed. Useful for stall
+**Back-EMF during coast.** With the FET off and the direction relay still
+held, the voltage across the winding (MRET against VSW) is proportional to
+speed. Released relays short the winding (brake), so the reading has to be
+taken before they release. Useful for stall
 detection and, more practically, for measuring coast distance after cutoff —
 which is what sets preset accuracy.
 
@@ -80,22 +82,23 @@ Some of the perceived jolt on the stock desk was never electrical — spindle
 backlash and the columns taking up load contribute, and no amount of ramping
 removes that entirely.
 
-### 1.6 Proposal: spare 74HC123 channel as a second, hardware-enforced timeout
+### 1.6 Proposal: spare 74HCT123 channel as a second, hardware-enforced timeout
 
 **Not implemented — a design change, not a documentation fix. Needs
 discussion before it goes into the schematic.**
 
-U2 is dual (74HC123, §5.7) and only one channel is used, for the 250 ms
+U2 is dual (74HCT123, §5.7) and only one channel is used, for the ~100 ms
 watchdog. The spare channel could provide a second, independent timeout: a
 ~30 s monostable retriggered by "any drive line active," hard-limiting how
 long the desk can run continuously.
 
 Why it would be worth doing: the travel timeout is currently a firmware
-property (`max_run_ms`), so it dies with the firmware — a hung or buggy
-control loop that keeps a drive line asserted has nothing hardware backing
-it up past the existing (much shorter) watchdog. Moving the *duty-cycle*
+property (`max_run_ms`), so it dies with the firmware. A hung loop stops
+kicking and the watchdog removes drive, but a buggy loop that keeps running
+and kicking while a drive line stays asserted has nothing in hardware
+limiting how long it runs. Moving the *duty-cycle*
 limit into hardware makes maximum continuous run something the MCU cannot
-override, the same way the existing 74HC123 channel already makes the
+override, the same way the existing 74HCT123 channel already makes the
 kick-or-stop behavior something the MCU cannot override. It would also
 enforce the manual's duty-cycle limit (§1 of the manual, README §1.1)
 against a firmware bug rather than only trusting firmware to enforce it.
@@ -339,14 +342,14 @@ leaving only C1. Considered as a replacement for the dual 74HC123 U2 uses
 
 **Discontinued in the HC family.** Searches for an HC122 datasheet return the
 HC123 instead, and no current NXP or TI HC122 part page exists. The '122
-survives as 74LS122 only, and dragging a TTL part into an otherwise HC design
-buys nothing. Retaining 74HC123, recorded here so the question is not
+survives as 74LS122 only, and dragging a TTL part into an otherwise HCT
+design buys nothing. Retaining the 74HCT123, recorded here so the question is not
 reopened and re-researched later.
 
 **CD4538** (dual precision retriggerable monostable) is worth noting as the
 alternative if timing tolerance ever matters — the HC123's timing spread is
-famously loose. It does not matter for a 250 ms watchdog, which only needs to
-sit comfortably above the 50 ms kick interval and below "dangerous".
+famously loose. It does not matter for a ~100 ms watchdog, which only needs
+to sit comfortably above the 10 ms kick interval and below "dangerous".
 
 **74x121 and 74x221 will not work** for this — both are non-retriggerable
 one-shots, and the watchdog's whole point is retriggering on every kick.

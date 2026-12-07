@@ -67,18 +67,19 @@ them without explicit discussion.
   README §1.6 diagram. The housings have no legible moulded numbers, and Molex
   numbering may differ. Never assume it matches a datasheet or a bought cable.
 
-## Measured constants
+## Known constants
 
-Do not re-derive these; they were measured on the actual desk.
+Do not re-derive these. The source column says which were measured on the
+desk and which come from the PSU label or the JYSK manual (README §1–§2).
 
-| | |
-|---|---|
-| Supply | 29.0 V, 1.8 A, 52.2 W (current-limiting) |
-| Winding | 2.5 Ω, single motor, shaft to second leg |
-| Travel | 500 mm, ~25 mm/s |
-| Duty cycle | 10% at half load, or 2 min continuous |
-| End stops | diode-bypassed limit switches, in the leg, passive |
-| Connector | Molex Mini-Fit Jr., 4.20 mm, 4 circuit dual row |
+| | | Source |
+|---|---|---|
+| Supply | 29.0 V, 1.8 A, 52.2 W (current-limiting) | label; limiting per README §2 |
+| Winding | 2.5 Ω, single motor, shaft to second leg | measured |
+| Travel | 500 mm, ~25 mm/s | manual |
+| Duty cycle | 10% at half load, or 2 min continuous | manual |
+| End stops | diode-bypassed limit switches, in the leg, passive | measured |
+| Connector | Molex Mini-Fit Jr., 4.20 mm, 4 circuit dual row | measured |
 
 ## Layout
 
@@ -95,7 +96,7 @@ schematics/    KiCad 7 format, symbols embedded, no external libs
                                   (rejected variants dropped once this was
                                   finalised — see APPENDIX §7)
                desk.kicad_pcb    <- the PCB layout, human-facing
-                                  (70x92mm, 2-layer, fab-ordered - README §6.5)
+                                  (70x92mm, 2-layer, not yet ordered - README §6.5)
                desk.kicad_pro    <- project settings, tracked deliberately
                                   (holds real DRC rules; NOT gitignored)
                fp-lib-table      <- registers gen/local.pretty/ as a footprint lib
@@ -159,8 +160,8 @@ Don't remove that line.
   and `gen/place_refs.py` (last, so it sees the stitching vias);
   `make check` fails while board and schematic disagree.
 
-- `read_current_()` in `desk_cover.cpp` is implemented (IDF 4.x/5.x both
-  handled via a preprocessor guard) but not yet compiled or flash-tested.
+- The firmware compiles on ESPHome 2026.10 but has not been flash-tested,
+  and has open fixes (`TODO.md`).
 - Phase 2 (position feedback, presets) is not started. See README §8.
 
 ## Working style

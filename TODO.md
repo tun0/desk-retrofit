@@ -9,7 +9,7 @@ Working list of what's outstanding. Not a durable doc like `README.md` /
   (`GRID`/`_snap`/`_snap_pt`, applied in `wire`, `place`, `pin`, `junction`).
 - [x] **J2 (motor housing connector) placement/routing.** Settled — see
   `sch.py`.
-- [x] **Rocker divider cluster (R11/R13/R14/R15) + J3 (handset connector).**
+- [x] **Rocker divider cluster (R3–R6) + J4 (handset connector).**
   Settled — see `sch.py`.
 - [x] Re-run the full detector suite (diagonals / shorts / crossings /
   body-crossings). Now persisted as `schematics/gen/find_*.py`, run via
@@ -48,7 +48,7 @@ that file. Titles only, for a quick glance:
   applicable since the driver is discrete BC337/BC327 now.
 - [x] 6. Pin down the current sensor specification. Already decided in the
   schematic, just not narrated where HANDOFF looked: `symbols.py` imports
-  `ACS724xLCTR-05AB` for U5 (bidirectional, 5A range — exactly HANDOFF's
+  `ACS712ELCTR-05B` for U4 (bidirectional, 5A range — exactly HANDOFF's
   two requirements), and README §4.4 already assumes this part. HANDOFF's
   "Not yet decided" framing was stale relative to the repo.
 - [x] 7. Confirm two earlier fixes are present. Half held, half didn't:
@@ -65,14 +65,15 @@ that file. Titles only, for a quick glance:
   127 violations, all triaged as documented gaps or convention artefacts.
 - [x] Relay module active-high vs active-low polarity is unverified.
   Moot - K1/K2 are bare relays with their coils driven directly by
-  Q2/Q3/D2/D6 (see NETLIST.md Drive section, README §6.3), not a
+  Q3/Q4/D2/D3 (see NETLIST.md Drive section, README §6.3), not a
   driver-included module with its own logic-level input. Boot-safe
-  behavior is by construction: R1/R2/R6 hold the AND-gate outputs low
-  at boot, which holds Q2/Q3 (logic-level N-channel) off, which holds
+  behavior is by construction: R8–R10 hold the AND-gate inputs low
+  at boot, which holds Q3/Q4 (logic-level N-channel) off, which holds
   both coils de-energized - matching CLAUDE.md's "both relays off =
   brake" boot-state invariant with nothing left to verify against an
   external module's polarity.
-- [ ] `read_current_()` in `desk_cover.cpp` is a stub (IDF 4.x vs 5.x ADC call).
+- [x] `read_current_()` in `desk_cover.cpp` is a stub (IDF 4.x vs 5.x ADC call).
+  Implemented; compiles on ESPHome 2026.10, not flash-tested (README §7.3).
 - [ ] Phase 2 (position feedback, presets) not started.
 
 ## Board revision 2 (after the first fab board, README §5 item 14)
@@ -92,21 +93,53 @@ that file. Titles only, for a quick glance:
 - [ ] Measure the female-header-plus-devkit-pin height before ordering:
   parts under the devkit assume ~11mm (README §6.5), not measured.
 - [ ] Re-parameterise `enclosure/shell.scad` for the 70×92mm board: pcb_h,
-  the USB slot and both pigtail holes were measured on the old layout.
+  the USB slot and both pigtail holes don't match this layout.
 - [ ] Before soldering the relays: on an unpowered SRD-05VDC-SL-C, beep
   COM to the contact pin that lands on the pad in line with A1 (the coil
   pin on the Q3/Q4 drain side); it must be closed (NC). The Hongfa
   footprint's 5-pin pattern is mirror-symmetric, so a Songle can fit with
-  NC and NO swapped, which would lose brake-at-rest (hard invariant).
-- [ ] U4 carries the full motor current through its DIP-8 socket and the
-  SOIC adapter (two contacts per side, stamped contacts ~1 A each): use a
-  machined-pin socket, or solder the adapter straight in.
+  NC and NO swapped. That still brakes at rest (both relays then rest on
+  MRET, shorting the winding), but reverses direction until `desk.yaml`'s
+  `relay_up`/`relay_down` are swapped.
+- [ ] U4 carries the full motor current, up to ~4.5 A on a blocked start,
+  through its DIP-8 socket and the SOIC adapter (two contacts per side,
+  stamped contacts ~1 A each): use a machined-pin socket, or solder the
+  adapter straight in.
 - [ ] Confirm the terminal blocks' wire entry faces the board edge: all six
   put the footprint's chamfered side outward; check against a part in hand.
 - [ ] C1 (2u2) sits under the devkit on a disc footprint: confirm the part
-  in hand is a ceramic and seats under ~9.5mm.
+  in hand is an X7R ceramic (a Y5V/Z5U can lose most of its capacitance,
+  shortening the ~100 ms watchdog to 20–50 ms) and seats under ~9.5mm.
 - [ ] Single-sided milled variant: needs its own placement (the fab
   placement routed single-sided with 39 wire jumpers, README §6.5).
 - [ ] Bench-test the watchdog on its own before anything else is trusted:
   WDOG low with no kick, high while kicked, low again ~100 ms after the
   last kick.
+- [ ] Bench, with the motor disconnected: energise K1, then K2, and log the
+  ISENSE shift. The ACS712 is a single Hall element; a relay coil's stray
+  field could offset it by ~0.1 A, enough to miss an end stop in one
+  direction. If it shows, take the zero with the relay energised and Q5 off.
+- [ ] Bench, deliberate stall: scope VSW and +5V. Confirm the ESP32 resets
+  rather than running on with U2–U4 under their 4.5 V minimum, and log the
+  current at full duty against `stall_current` (1.7 A; the buck's own draw
+  comes out of the same 1.8 A).
+
+## Firmware
+
+- [ ] Watchdog recovery: when kicks resume after a trip, U3 re-enables the
+  relay and PWM in the same instant, so the contacts close under load.
+  Don't kick after a late tick (e.g. > 50 ms): go to FAULT first.
+- [ ] Duty-cycle limit (README §4.5): only each move is limited, not the
+  total.
+- [ ] Rocker release is handled in ESPHome's main loop, which OTA blocks;
+  no `on_shutdown()` either. A move started before an OTA runs until the
+  end stop or the travel timeout.
+- [ ] Config validation: `settle_ms` (and the ramps) accept 0; `current_pin`
+  accepts any GPIO, not just ADC1.
+- [ ] Rocker debounce: no filter in hardware or `desk.yaml`, so contact
+  bounce can clear a fault and restart in one press.
+- [ ] `desk.yaml` includes `wifi.yaml`, which is not in the repo.
+- [ ] Control task on core 0 shares the core with ESP-IDF's WiFi task
+  (README §7.2): decide whether that matters once the late-tick guard exists.
+- [ ] Travel timeout (25 s) may be tight for a loaded full raise below
+  20 mm/s.

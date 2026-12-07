@@ -19,8 +19,8 @@ Board revision 2 reuses every part of the assembled revision-1 board (README §5
 - [x] 220µF, ≥50V — qty 1 (C4) — superseded in board revision 2, see next line
 - [x] 220µF, ≥63V, low-ESR — qty 1 (C4, board revision 2: carries ~2 A rms ripple in ramps, and 50 V sat at D4's clamp voltage). Covered by the TME order: Nichicon `UPW1J221MPD` ×2, 220 µF 63 V low-impedance.
 - [x] 220µF, ≥10V — qty 1 (C5) — superseded in board revision 2, see next line
-- [x] 470µF, ≥10V, low-ESR — qty 1 (C5, board revision 2: 220µF was below the LM2576 stability minimum). Covered by the TME order's capacitor stock: Samwha `RD1V477M10016BB` ×3, 470 µF 35 V. General-purpose rather than low-ESR, which the LM2576 tolerates.
-- [x] 2.2µF — qty 1 (C1)
+- [x] 470µF, ≥10V — qty 1 (C5, above the LM2576's ~234 µF stability minimum). Covered by the TME order's capacitor stock: Samwha `RD1V477M10016BB` ×3, 470 µF 35 V, 10×16 mm, 5 mm pitch (the board footprint matches). General-purpose rather than low-ESR, which the LM2576 tolerates.
+- [x] 2.2µF — qty 1 (C1). Must be X7R (or film): it sets the ~100 ms watchdog, and a Y5V/Z5U can lose most of its capacitance. Check the part in hand (TODO).
 - [x] 100nF (0.1µF), ≥10V — qty 1 (C2)
 - [x] 100nF (0.1µF) ceramic, ≥10V — qty 2 (C6, C7: U2/U3 decoupling, board revision 2). From the AliExpress ceramic assortment already on hand, same as C2/C3 — nothing to order.
 - [x] 1nF — qty 1 (C3) — superseded in board revision 2, see next line
@@ -32,12 +32,13 @@ Board revision 2 reuses every part of the assembled revision-1 board (README §5
 - [x] 1N4148, DO-35 — qty 2 (D2, D3)
 - [x] SB560, DO-201AD axial — qty 1 (D1). Salvage from revision 1.
 - [ ] SB560, DO-201AD axial — qty 2 (D7 buck catch diode, D8 reverse-polarity, both new in board revision 2), plus 2 for the bench indicator below, order 5
-- [ ] TVS, 36V bidirectional (`P6KE36CA` or `1.5KE36CA`, axial) — qty 1 (D4), order 5. Was 33V; changed in board revision 2 for standoff margin over the 29 V rail.
+- [ ] TVS, 36V bidirectional, `P6KE36CA` (DO-15 axial; a 1.5KE's DO-201 body does not fit the footprint) — qty 1 (D4), order 5. 30.8 V standoff over the 30 V unloaded rail.
 
 ## Current sensor
 
 - [x] ACS712ELCTR-05B, SOIC-8 — qty 1 (U4), order 3. Salvage from revision 1 (on its DIP adapter).
-- [x] DIP-8 IC socket, 0.3"/7.62mm — qty 1, order 5. Salvage from revision 1. U4 passes the full motor current through it: a stamped-contact socket is marginal (TODO.md), prefer machined-pin or solder the adapter in.
+- [x] DIP-8 IC socket, 0.3"/7.62mm — qty 1, order 5. Salvage from revision 1. U4 passes the full motor current through it, up to ~4.5 A on a blocked start: a stamped-contact socket is not enough. Use a machined-pin socket or solder the adapter in (TODO.md).
+- [ ] Machined-pin DIP-8 socket, 0.3"/7.62mm — qty 1 (U4), unless the adapter is soldered in.
 
 ## Transistors
 
@@ -65,12 +66,13 @@ Board revision 2 reuses every part of the assembled revision-1 board (README §5
 
 ## Board-side terminals
 
-- [x] 2-position screw terminal, 2.54mm pitch — qty 6 (TB1-TB6; TB6 added in board revision 2, covered by the 8 ordered), order 8. Degson `DG308-2.54-02P-14-00A(H)`.
+- [x] 2-position screw terminal, 2.54mm pitch — qty 6 (TB1-TB6, covered by the 8 ordered), order 8. Degson `DG308-2.54-02P-14-00A(H)`.
 
 ## Modules
 
 - [x] ESP32-S3-DevKitC — qty 1 (U1). Row spacing 25.4mm (1") — verify against the unit received.
 - [x] 2× 2.54mm-pitch female header, 1×22 position (sockets U1) — covered by inventory.
+- [ ] 2× 2.54mm male-pin spacer strip, 1×22 (between the devkit and its sockets), if the measured header height leaves parts under the devkit short of clearance: README §6.5 budgets ~11 mm as 8.5 mm female header plus a 2.5 mm spacer. Measure first (TODO.md).
 
 ## Connectors (Molex Mini-Fit Jr., 4-circuit)
 
@@ -83,8 +85,9 @@ Also needed: crimp tool, wire for the two pigtails + coupler (20-22 AWG).
 
 ## PCB / CNC
 
-- [ ] 70×100mm copper-clad blank, double-sided, 1.5mm — pre-cut to the board's own size, no separate cutout pass needed (see mill.tcl); ASIN `B07RFRVTGB` was for a 150×100mm sheet, needs re-sourcing at this size
-- [ ] CNC V-bit, 1/8" shank, 15° — Genmitsu `70V15` (Amazon.nl `B07P99C2FH`)
+- [ ] PCB, revision 2: 70×92 mm, 2-layer, from a fab (JLCPCB or similar), gerbers from `schematics/desk.kicad_pcb`. Not yet ordered (see TODO.md for what to check first).
+- [ ] 70×100mm copper-clad blank, double-sided, 1.5mm, pre-cut to size (no separate cutout pass, see mill.tcl) — only for a single-sided milled variant, which needs its own placement (TODO.md); not for the revision-2 fab board. ASIN `B07RFRVTGB` is a 150×100mm sheet, so it needs re-sourcing at this size.
+- [ ] CNC V-bit, 1/8" shank, 15° — Genmitsu `70V15` (Amazon.nl `B07P99C2FH`) — milled variant only, as above
 - [x] End mill set, 10pcs, 0.8-3mm, 1/8" shank — Genmitsu Nano Blue Coat (Amazon.nl `B07P7LGQJ6`) — ordered; originally for the (now-removed) cutout pass, repurposed as the single bit for drilling all hole diameters via circular toolpaths (see mill.tcl) - the 6 vias that were smaller than this set's 0.8mm minimum were widened to 0.8mm in the design instead of sourcing a separate small bit
 - [x] DIP IC socket assortment, 66pcs, 6-28 pin — Amazon.nl `B0C442NFWC` (covers the DIP-8/14/16 sockets above). Not needed: sockets salvaged from revision 1.
 - [ ] M3 hardware for corner mounting holes (H1-H4, 3.2mm NPTH) — hold off until enclosure is finalized
@@ -98,5 +101,6 @@ Dummy motor load and direction indicator for bring-up. Not settled: depends on h
 
 ## Not purchased (already exists / out of scope)
 
-- PS1, M1, SW1/SW2, D5/D6 — inside the existing motor housing/leg
+- PSU1, M1, SW1/SW2, D5/D6 — inside the existing motor housing/leg
+- SW3/SW4 — the handset's rockers; J3/J4 — the existing cable connectors at the motor housing and handset
 - Phase 2 parts (VL53L1X carrier + bracket) — not started

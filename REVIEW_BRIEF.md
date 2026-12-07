@@ -12,11 +12,7 @@ Only these files (paths relative to the repository root):
 - `schematics/desk.pdf`: the same, rendered
 - `my_components/desk/desk_cover.cpp`, `desk_cover.h`, `desk.yaml`: the
   firmware that drives the board and its configuration (pins, PWM
-  frequency). Read these from the branch where the current firmware
-  lives, not the working tree:
-  `git show claude/cover-firmware-fixes:my_components/desk/desk_cover.cpp`
-  (same for `desk_cover.h` and `desk.yaml`). That `git show` is the only
-  git command you may run.
+  frequency).
 
 Do **not** read anything else in the repository: no README, APPENDIX,
 TODO, NETLIST.md, generator sources under `schematics/gen/`, or git
