@@ -107,7 +107,7 @@ schematics/    KiCad 7 format, symbols embedded, no external libs
                  local.pretty/     <- project-local footprints not in stock KiCad libs
                  sync_pcb.py       <- "Update PCB from Schematic", scripted (see its header)
                  reroute_pcb.py    <- strip-and-reroute the PCB from scratch (see its header)
-                 place_refs.py     <- places silkscreen references clear of pads/silk
+                 place_refs.py     <- places silkscreen references clear of pads/vias/silk
                  drc_check.py      <- DRC + schematic parity per board, run by `make check`
                  netlist_text.py   <- renders a .kicad_sch as plain text
                  find_*.py         <- schematic-quality checkers, run via `make check`
@@ -153,8 +153,8 @@ Don't remove that line.
   schematic and re-placed onto 70×90mm (README §6.5 "Revision 2 layout").
   Before ordering: measure the devkit header height, and re-parameterise
   the enclosure (see `TODO.md`). After any schematic change, run
-  `gen/sync_pcb.py`, re-place what it stages, then `gen/place_refs.py` and
-  `gen/reroute_pcb.py`;
+  `gen/sync_pcb.py`, re-place what it stages, then `gen/reroute_pcb.py`
+  and `gen/place_refs.py` (last, so it sees the stitching vias);
   `make check` fails while board and schematic disagree.
 
 - `read_current_()` in `desk_cover.cpp` is implemented (IDF 4.x/5.x both

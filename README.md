@@ -986,12 +986,21 @@ instead (C2, C3) - see NETLIST.md.
   (0.5/0.4) no track fits between two 2.54mm-pitch pins (0.84mm gap), so
   every devkit header row and DIP is a wall, and the router left nets
   unrouted. `reroute_pcb.py` now reads the rules from the project file.
+- *Four silkscreen warnings accepted.* The wire-entry arrows of TB1/2/3/6
+  reach ~0.2mm past the top edge. Moving the blocks in would need U1 moved
+  too (0.4mm between their courtyards). The arrow is cosmetic; silk past
+  the outline is normally just clipped (assumed, not confirmed with the
+  fab). JLCPCB publishes no silk-to-edge rule (checked
+  2026-12-07; only pad-to-silk 0.15mm and copper-to-edge 0.2mm).
 - *Buck and ground, after an independent review.* D7 and C4 sit next to
   U5's pins (TI's layout guidance), /SW is routed 1.0mm, U5's ground pins
   and the motor-return pads connect solid rather than through thermal
   spokes, and the two GND pours are stitched with vias on a 5mm grid
   (before, they met only at through-hole pads, and U5's SMD ground pins
-  were on F.Cu alone). C8 moved next to GPIO2's pin.
+  were on F.Cu alone). C8 moved next to GPIO2's pin. Freerouting took
+  /SW from U5 to D7 through a via and back; it was put on F.Cu by hand
+  (a via in the switch node is inductance in the fast-edge loop, for
+  nothing). A re-route can bring the via back, so check after one.
 - *Tooling.* `gen/sync_pcb.py` does "Update PCB from Schematic" from the
   command line; `make check` now runs `drc_check.py`, which fails on
   anything but silkscreen, schematic parity included (the check whose
@@ -1000,7 +1009,9 @@ instead (C2, C3) - see NETLIST.md.
   and other silkscreen, nearer that part than any other, and not under a
   body, where it can't be read once the part is fitted. The library
   defaults left references off the board, under bodies and over each
-  other.
+  other. It runs after `reroute_pcb.py` and avoids vias too: run first, it
+  left nine references on GND stitching vias, where the hole breaks the
+  printed text.
 
 A single-sided milled variant was tried and set aside. With pads made
 bottom-only and top-side runs turned into wire jumpers, the same placement

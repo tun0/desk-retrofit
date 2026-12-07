@@ -6,8 +6,7 @@ then anywhere near it) and takes the first that stays on the board, clear
 of pads, silkscreen lines and references already placed, off the part's
 own body (hidden once fitted) and nearer this part than any other. Mounting
 hole references are hidden: they say nothing useful and sat off the board.
-Run after re-placing parts (sync_pcb.py loads footprints with the
-library's default reference position).
+Run after reroute_pcb.py, so the stitching vias it adds are avoided too.
 
 Usage (from schematics/gen/): python3 place_refs.py ../desk.kicad_pcb
 """
@@ -78,6 +77,10 @@ def main():
                     blocked.append(silk_geom(g))
                 elif g.IsVisible():  # e.g. the diode footprints' "K" marker
                     blocked.append(bbox_geom(g.GetBoundingBox()).buffer(GAP))
+        # Silk over a via prints broken (clipped at the hole).
+        for t in b.GetTracks():
+            if isinstance(t, pcbnew.PCB_VIA):
+                blocked.append(Point(xy(t.GetPosition())).buffer(mm(t.GetWidth(pcbnew.F_Cu)) / 2 + PAD_GAP))
         obstacles = unary_union(blocked)
 
         # Big parts first: they have the fewest good spots.
