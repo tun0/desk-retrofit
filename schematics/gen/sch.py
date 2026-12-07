@@ -9,7 +9,7 @@ Reverting is physical: motor - box - handset  becomes  motor - handset.
 """
 import sys  # noqa: E402
 
-from symbols import (Schematic, GNDS, RAILS, _rail, R_, C_, DH,  # noqa: E402
+from symbols import (Schematic, GNDS, RAILS, _rail, R_, C_, CP_, DH,  # noqa: E402
                      TVS, NMOS, NMOS_SGD, L_, MOT, LIM, RLY, BUCK, MCU, GPIO_PIN,
                      MCU_5V, MCU_GND, MCU_3V3, MONO, AND2,
                      BJT_NPN, BJT_PNP, ACS, CONN, PSU, AC_FLAG, ROCKER, TERM2,
@@ -165,6 +165,8 @@ s.wire(mcu_5v, (mcu_5v[0], mcu_5v[1] - 10))
 tap(mcu_5v[0], mcu_5v[1] - 10, V5)
 s.wire(mcu_gnd, (mcu_gnd[0], mcu_gnd[1] + 10))
 gnd_tap(mcu_gnd[0], mcu_gnd[1] + 10)
+p44 = s.pin("U1", "44")
+s.note("44: open, keeps GND\npour off the antenna", p44[0] + 1.27, p44[1] + 3.81)
 s.wire(mcu_3v3, (mcu_3v3[0], mcu_3v3[1] - 14))
 tap(mcu_3v3[0], mcu_3v3[1] - 14, V3)
 
@@ -236,16 +238,39 @@ STUB_LEN = 20.0
 # (see the ToF section).
 RIGHT_SIDE = (PIN["KICK"], PIN["DIR_A"], PIN["SW_UP"], PIN["SW_DN"])
 LEFT_SIDE = (PIN["DIR_B"], PIN["PWM"])
+# KICK and the drive lines reach U2/U3 through a 1k each (see the SERIES
+# block below), so their stubs carry the GPIO-side net, "<name>_IO".
+SERIES = ("KICK", "DIR_A", "DIR_B", "PWM")
+
+
+def stub_name(num):
+    return OUT[num] + "_IO" if OUT[num] in SERIES else OUT[num]
+
+
 for num in RIGHT_SIDE:
     p = pins[num]
     x = p[0] + STUB_LEN
     s.wire(p, (x, p[1]))
-    s.glabel(OUT[num], x, p[1])
+    s.glabel(stub_name(num), x, p[1])
 for num in LEFT_SIDE:
     p = pins[num]
     x = p[0] - STUB_LEN
     s.wire(p, (x, p[1]))
-    s.glabel(OUT[num], x, p[1], angle=180)
+    s.glabel(stub_name(num), x, p[1], angle=180)
+
+# With the devkit on USB alone, this board's +5V is unpowered but the
+# GPIOs still drive: straight into U2/U3 that pushes current through their
+# input clamp diodes (74HCT123/08: +/-20 mA abs max) and half-powers +5V.
+# 1k limits it to ~3 mA; HCT inputs draw nothing, so the levels don't move
+# (DIR/PWM: 3.0V across the 10k pull-downs, above VIH 2.0V).
+s.note("series 1k: USB-only power can't back-feed U2/U3", 104.14, 220.98, 1.5)
+for i, (name, ref) in enumerate(zip(SERIES, ("R14", "R15", "R16", "R17"))):
+    y = 228.6 + i * 10.16
+    s.glabel(name + "_IO", 109.22, y, angle=180)
+    s.place(R_, ref, "1k", 120.65, y, angle=90, **hres_text(120.65, y))
+    s.wire((109.22, y), s.pin(ref, "1"))
+    s.wire(s.pin(ref, "2"), (132.08, y))
+    s.glabel(name, 132.08, y)
 
 # MODE is unused, same as most of this part's other 30-odd pins - no
 # stub or "spare" label, that only made sense when this pin was one of
@@ -565,6 +590,10 @@ U2B_X = U3X + 40.64  # its input bus clears U2A's Q column
 s.place(MONO, "U2", "74HCT123", U2B_X, u3_y, unit=2,
         **ic_text(U2B_X, u3_y, -7.62, 7.62))
 u2b_a, u2b_b = s.pin("U2", "9", unit=2), s.pin("U2", "10", unit=2)
+# Its Cext (pin 6) grounded too, as some vendors' datasheets require.
+u2b_cx = s.pin("U2", "6", unit=2)
+s.wire(u2b_cx, (u2b_cx[0] - 3.81, u2b_cx[1]))
+gnd_tap(u2b_cx[0] - 3.81, u2b_cx[1])
 u2b_clr = s.pin("U2", "11", unit=2)
 u2b_bus = u2b_a[0] - 5.08
 u2b_gy = u2b_clr[1] + 2.54
@@ -627,6 +656,14 @@ _, top_py = AND2.offset("1", unit=1)
 last_a_y = GATES[-1][3] - top_py
 s.wire(pq, (pq[0], pq[1] + 20), (WDX, pq[1] + 20), (WDX, last_a_y))
 s.label("WDOG", WDX, pq[1] + 26)
+# WDOG low if U2 is out of its socket or pin 13 is open: floating, U3's
+# three gate inputs could read high and pass the drive lines unwatched.
+wd_rx = pq[0] - 5.08
+s.place(R_, "R18", "100k", wd_rx, pq[1] + 20 + 3.81)
+s.junction((wd_rx, pq[1] + 20))
+r18_bot = s.pin("R18", "2")
+s.wire(r18_bot, (wd_rx, r18_bot[1] + 3.81))
+gnd_tap(wd_rx, r18_bot[1] + 3.81)
 
 # DIR_A/DIR_B/PWM all arrive here via a hand-soldered pigtail from U2's
 # own header pins (see the MCU-side glabels above) now - stash their
@@ -756,10 +793,16 @@ s.junction(q4_b)
 s.wire(q4_e, q5_e)
 s.junction(q4_e)
 mid_x = q4_e[0] + 6
-s.wire(q4_e, (mid_x, q4_e[1]), (mid_x, q1_gate[1]), q1_gate)
+r13_x = 372.11
+# R21 damps the emitter follower driving Q5's ~3 nF gate down a long
+# track: a follower into a capacitive load can ring.
+rg_x = 365.76
+s.place(R_, "R21", "10R", rg_x, q1_gate[1], angle=90,
+        **hres_text(rg_x, q1_gate[1]))
+s.wire(q4_e, (mid_x, q4_e[1]), (mid_x, q1_gate[1]), s.pin("R21", "1"))
+s.wire(s.pin("R21", "2"), q1_gate)
 # The follower leaves the gate about one Vbe up when off; R13 bleeds it
 # to source.
-r13_x = 372.11
 s.place(R_, "R13", "10k", r13_x, q1_gate[1] + 3.81)
 s.junction((r13_x, q1_gate[1]))
 r13_bot = s.pin("R13", "2")
@@ -777,11 +820,19 @@ s.note("DRIVE", 395, 80, 2.8)
 # Q2/Q3 are placed level with their own gate (U6 units 1/2) - gate pin
 # and NMOS gate pin are both offset 0 from centre, so this turns each
 # gate-to-transistor connection into one straight line.
-for ref, gate_unit in (("Q3", 1), ("Q4", 2)):
+# R19/R20 hold the 2N7000 gates low if U3 is out of its socket: a
+# floating gate could pull a relay in at random.
+for ref, gate_unit, pd in (("Q3", 1, "R19"), ("Q4", 2, "R20")):
     pgy = s.pin("U3", GATE_PINS[gate_unit][2], unit=gate_unit)
     # NMOS_SGD: gate is pin 2, drain 3, source 1 (see symbols.py).
     s.place(NMOS_SGD, ref, "2N7000", DRAIN_X - NMOS_DX, pgy[1])
     s.wire(pgy, s.pin(ref, "2"))
+    pd_x = pgy[0] + 10.16
+    s.place(R_, pd, "100k", pd_x, pgy[1] + 3.81)
+    s.junction((pd_x, pgy[1]))
+    pd_bot = s.pin(pd, "2")
+    s.wire(pd_bot, (pd_x, pd_bot[1] + 3.81))
+    gnd_tap(pd_x, pd_bot[1] + 3.81)
     ps = s.pin(ref, "1")
     s.wire(ps, (DRAIN_X, ps[1] + 3.81))
     gnd_tap(DRAIN_X, ps[1] + 3.81)
@@ -945,6 +996,9 @@ pk1 = (COMX["K1"], s.pin("K1", "11")[1])
 pk2 = (COMX["K2"], s.pin("K2", "11")[1])
 ip_minus = s.pin("U4", "3")
 s.wire(pk2, ip_minus)
+# Named, so desk.kicad_pro's Power netclass can match it by name rather
+# than by an auto-generated one that a schematic edit would change.
+s.label("K2_COM", pk2[0] + 2.54, pk2[1])
 ip_plus = s.pin("U4", "1")
 
 # J2 (the board-side Mini-Fit to the motor housing) is dropped from this
@@ -1067,7 +1121,7 @@ s.wire(j2_vsw, s.pin("D8", "2"))
 s.wire(s.pin("D8", "1"), s.pin("D4", "1"))
 
 C1X = D1X + GAP
-s.place(C_, "C4", "220u 63V low-ESR", C1X, SY + 3.81,
+s.place(CP_, "C4", "220u 63V low-ESR", C1X, SY + 3.81,
         footprint="Capacitor_THT:CP_Radial_D10.0mm_P5.00mm")
 
 U1X = C1X + GAP + 12.7  # VIN sits 12.7mm left of centre
@@ -1078,7 +1132,7 @@ fb_x = U1X + 12.7  # FB sits 12.7mm right of centre, same y as VIN
 C2X = fb_x + GAP + 10
 # Footprint matches the part bought (Samwha RD1V477M10016BB: 10x16mm,
 # 5mm lead pitch, 35V), not the 8mm can first drawn.
-s.place(C_, "C5", "470u 35V", C2X, SY + 3.81,
+s.place(CP_, "C5", "470u 35V", C2X, SY + 3.81,
         footprint="Capacitor_THT:CP_Radial_D10.0mm_P5.00mm")
 
 # Every ground drop in this section (GND_Y, set above with J2's own)

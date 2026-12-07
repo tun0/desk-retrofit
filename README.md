@@ -420,13 +420,23 @@ be on ADC1** — ADC2 is unusable while WiFi is active.
   pull-up from reset (ESP32-S3 datasheet Table 2-1, note 7), which against
   a 10k pull-down sits near the HCT08's 0.8 V VIL max, and GPIO40 (MTDO) is
   driven high in USB download boot. DIR_A/DIR_B/PWM are GPIO5/41/42.
+  Behind U2/U3 the same holds without them: R18 keeps WDOG low and
+  R19/R20 the 2N7000 gates, so a missing or badly seated socketed chip
+  leaves no CMOS input floating into a drive path.
+- **USB-only power.** With the devkit on USB and the board unpowered, the
+  GPIOs still drive KICK/DIR/PWM. R14–R17 (1k in series) limit what flows
+  through U2/U3's input clamp diodes into the dead `+5V` rail to ~3 mA,
+  inside their ±20 mA rating; HCT inputs draw nothing, so the levels don't
+  move.
 - **Watchdog.** A 74HCT123 retriggerable monostable (~100 ms, HCT for the
   3V3 inputs) gates all three drive lines through a 74HCT08. The ESP32 must
   keep kicking it: KICK drives the B input (rising-edge trigger), A is
-  grounded and Clr tied high. Idling at A=L, B=L, nothing but a kick fires
-  it; with B and Clr high and KICK on A instead, Clr rising at power-up and
-  KICK falling through R12 at an ESP32 reset are both triggers (74HCT123
-  truth table). This sits
+  grounded and Clr tied high. Idling at A=L, B=L, the truth table has no
+  trigger but a kick; with B and Clr high and KICK on A instead, Clr rising
+  at power-up and KICK falling through R12 at an ESP32 reset are both
+  triggers. NXP's 74HC/HCT123 datasheet does note the output may pulse once
+  at power-up regardless; R8–R10 hold the drive lines low through that, as
+  the ESP32 is still booting. This sits
   **downstream of the MCU** deliberately: LEDC PWM keeps running in hardware
   after a firmware hang, so stopping PWM in software is not a safety measure.
 - **Sequencing.** Relays change state only with Q5 off and current decayed
@@ -750,8 +760,9 @@ the chosen design in §4.
 
     All three jumpers are open on the unit on hand. **Leave IN-OUT and
     USB-OTG open**: bridged, the buck drives a USB port's VBUS. With D3
-    in place, USB alone powers only the devkit, not this board's `+5V`,
-    and the devkit runs about 0.3 V below `+5V` (fine for the 1117).
+    in place, USB alone powers only the devkit, not this board's `+5V`
+    (the GPIOs still drive into U2/U3; R14–R17 limit that, §4.5), and
+    the devkit runs about 0.3 V below `+5V` (fine for the 1117).
     D3 is measured present: diode mode, pin 21 (red) to the 1117's
     input pin reads 0.3 V, open reversed. So IN-OUT is open and the
     seller's schematic is right on this point.
@@ -845,7 +856,10 @@ The gate driver still isn't optional: at 3.3 V Vgs a logic-level MOSFET is
 only partially enhanced, and at 20 kHz that's how you cook a part that
 would otherwise dissipate under 0.1 W. This design drives Q5 from a
 discrete BC337/BC327 push-pull (not an IC — see `schematics/gen/symbols.py`),
-fed 5 V through the AND gate output. Avoid the ubiquitous IRF520 "MOSFET
+fed 5 V through the AND gate output, with R21 (10 Ω) in series at its
+output: an emitter follower driving Q5's ~3 nF gate down a long track can
+ring, and the resistor damps it (and is the place to tune it on the
+bench). R13 (10k) bleeds the gate. Avoid the ubiquitous IRF520 "MOSFET
 trigger" modules — that FET isn't logic-level at all.
 
 ### 6.3 K1/K2 are bare relays, not a driver-included module
@@ -971,22 +985,32 @@ application circuit: a VCC bypass (C2, 100n) and a FILTER cap (C3, 47n,
   underside (8.5mm female header plus a 2.5mm male-pin spacer), so parts
   there must stay under ~9.5mm. **Inferred from typical header heights,
   not measured on the headers in hand: measure before ordering.** A
-  socketed DIP is ~8mm. No copper pour under the antenna; tracks are
-  allowed there, ~11mm below it.
+  socketed DIP is ~8mm. No copper pour under the antenna, and none from
+  its tip to the board edge or over the first header row either
+  (`reroute_pcb.py` extends the footprint's keepout), so the antenna isn't
+  ringed by ground; tracks are allowed there, ~11mm below it. That row's
+  GND pin (44) is left open for this: pin 22 and the two at the far end
+  carry ground. The rocker resistors (R3–R6) sit outside
+  the devkit, leaving the space under it to U2/U3, their pull-downs and the
+  series resistors R14–R17 next to U3.
 - *Two-lead parts lie flat*, so every diode's band stays visible at
   assembly: 7.62mm pitch for resistors and 1N4148s, 12.70mm for SB560s,
   10.16mm for the TVS.
 - *Footprints match what is fitted.* U2–U4 are on `_Socket` footprints,
   whose courtyards are the socket bodies, so DRC keeps neighbours clear of
   the socket rather than the bare DIP. C5 is on the 10mm/5mm footprint of
-  the part bought (Samwha `RD1V477M10016BB`, 10×16mm).
+  the part bought (Samwha `RD1V477M10016BB`, 10×16mm). U4's footprint has
+  1.0mm drills (a local copy), so the adapter's square header pins fit
+  straight in and it can be soldered in rather than socketed.
 - *Fab rules.* Signals are 0.3mm at 0.2mm clearance with 0.8/0.4 vias
   (`desk.kicad_pro`); at mill rules (0.5/0.4) no track fits between two
   2.54mm-pitch pins, so every header row and DIP becomes a wall. The 29V
   nets (VIN, VSW, MRET, MOT_1, MOT_2, U4's leg, /SW) are the "Power"
   netclass: 1.0mm tracks, 1.2/0.6 vias (a 0.4mm drill is marginal at
-  1.8A) and 0.4mm clearance, because a solder bridge from 29V to +5V would
-  take out the ESP32, U2, U3 and U4. +5V is 0.8mm. The board rules sit at
+  1.8A) and 0.5mm clearance, because a solder bridge from 29V to +5V would
+  take out the ESP32, U2, U3 and U4; 0.5mm is the most the terminal
+  blocks' own 0.54mm pin gap allows (KiCad applies it pad to pad within a
+  footprint too). +5V is 0.8mm. The board rules sit at
   or above JLCPCB's (copper-to-edge 0.3, hole clearance 0.25, hole-to-hole
   0.5, via ring 0.15), so `make check` catches a regression.
   `reroute_pcb.py` routes to the project's rules.
@@ -998,9 +1022,13 @@ application circuit: a VCC bypass (C2, 100n) and a FILTER cap (C3, 47n,
   C4, L1, D1 and U5's tab leave no spot nearer, so that loop (~74–90mm²)
   stays, acceptable at the LM2576's 52kHz. FB taps +5V at L1 rather than
   C5 (the fixed-5V part's divider is internal and low-impedance; ~7mV extra
-  ripple estimated). U5's tab and the motor-return pads connect solid; U5's
-  pin 3 lead goes through spokes, because the tab is the same node and
-  carries the heat, and a solid thin lead is the likeliest cold joint. The
+  ripple estimated). U5's tab connects solid (it carries the heat and is
+  soldered with hot air). Hand-soldered ground leads go through spokes:
+  U5's pin 3 (the tab is the same node), Q5's source, TB5's ground and
+  C4's ground, since a lead soldered into two solid pours is the classic
+  cold joint, and four 0.5mm spokes per layer carry 1.8 A easily. Q2.1,
+  U2.6 and U2.14 connect solid only because on one layer their spokes
+  would reach nothing but a small island, or fewer than two would fit. The
   two GND pours are stitched with vias on a 5mm grid, none inside a pad (an
   untented via in U5's tab wicks solder from the joint). C8 sits next to
   GPIO2's pin, as the ADC's sample-and-hold reservoir.
@@ -1010,7 +1038,10 @@ application circuit: a VCC bypass (C2, 100n) and a FILTER cap (C3, 47n,
   "SDA SCL", "HB HA"), centred on its own pins. The 2mm between the top
   row and the devkit header is there for those labels. A label (or a
   terminal block's reference) may displace a GND stitching via. "desk-retrofit
-  rev 2" tells this board from the first one.
+  rev 2" on the back silkscreen tells this board from the first one (on
+  the front it always ended up beside some reference and read as one).
+  All text is 1.0mm high with a 0.16mm stroke, JLCPCB's minimums. D4's
+  "K" moves to the fab layer: it's a bidirectional TVS.
 - *Four silkscreen warnings accepted.* The wire-entry arrows of TB1/2/3/6
   reach ~0.2mm past the top edge. Moving the blocks in would push their
   labels into the devkit header. The arrow is cosmetic; silk past

@@ -39,13 +39,17 @@ substitute for `gen/sch.py`, which is the actual source of truth.
 | U2 | 74HCT123 | ~100 ms (R7/C1) monostable (retriggerable watchdog timer); HCT, not HC, so the 3V3 `KICK` is a valid high at a 5V supply. Library symbol is 74LS123 (same pinout) |
 | R7 | 100k | U2 timing resistor |
 | C1 | 2u2 | U2 timing capacitor |
-| U3 | 74HCT08 | triple AND gate (3 of 4 gates used, the 4th has its inputs grounded); HCT for the same reason as U2. Library symbol is 74LS08 (same pinout) |
+| U3 | 74HCT08 | quad AND gate (3 used, the 4th has its inputs grounded); HCT for the same reason as U2. Library symbol is 74LS08 (same pinout) |
 | C6 | 100n | U2 VCC decoupling, at pin 16 |
 | C7 | 100n | U3 VCC decoupling, at pin 14 |
 | R8 | 10k | DIR_A gate pulldown (boot-safe) |
 | R9 | 10k | DIR_B gate pulldown (boot-safe) |
 | R10 | 10k | PWM gate pulldown (boot-safe) |
 | R12 | 100k | KICK pulldown, holds U2's trigger quiet while the ESP32 is in reset |
+| R14–R17 | 1k | series resistors GPIO → KICK / DIR_A / DIR_B / PWM: limit current through U2/U3's input clamps when the devkit runs on USB with this board unpowered |
+| R18 | 100k | WDOG pulldown: U2 missing or pin 13 open leaves U3's watchdog inputs low, not floating |
+| R19, R20 | 100k | Q3/Q4 gate pulldowns: U3 missing leaves the relay drivers off |
+| R21 | 10R | Q5 series gate resistor, damps the emitter follower driving the gate |
 | Q1 | BC337 | gate driver for Q5, NPN half of a discrete push-pull |
 | Q2 | BC327 | gate driver for Q5, PNP half of the push-pull |
 | R11 | 1k | Q1/Q2 base resistor |
@@ -58,7 +62,7 @@ substitute for `gen/sch.py`, which is the actual source of truth.
 | D3 | flyback | K2 coil flyback diode |
 | Q3 | 2N7000 | K1 coil driver. Pinout is S-G-D (1/2/3), not G-D-S - see README 5 |
 | Q4 | 2N7000 | K2 coil driver |
-| U4 | ACS712ELCTR-05B | current sensor, in series with K2's leg, on a SOIC-8 to DIP-8 adapter in a socket - see README 6.5/6.6 |
+| U4 | ACS712ELCTR-05B | current sensor, in series with K2's leg, on a SOIC-8 to DIP-8 adapter, socketed or soldered into the 1.0mm holes - see README 6.5/6.6 |
 | R1 | 10k | ISENSE divider, top |
 | R2 | 20k | ISENSE divider, bottom |
 | C8 | 100n | ISENSE to GND at U1 pin 40: ADC sample-and-hold charge, and a second pole after C3 |
@@ -93,9 +97,10 @@ each:
   generated on this board; only fed out to the handset (via TB2/J1/J4) and
   the rocker pull-ups, and to TB6 for a future ToF sensor (README 8.1)
 - **GND**: C1.1, C2.2, C3.2, C4.2, C5.2, C6.2, C7.2, C8.2, D4.2, D7.2,
-  Q2.1, Q3.1, Q4.1, Q5.3, R2.2, R8.2, R9.2, R10.2, R12.2, R13.2, TB2.2,
-  TB5.2, TB6.2, U1.22, U1.23, U1.24, U1.44, U2.1, U2.8, U2.9, U2.10, U2.11,
-  U2.14, U3.7, U3.12, U3.13, U4.5, U5.3, U5.5 (plus PSU1.3, J1–J4 pin 4,
+  Q2.1, Q3.1, Q4.1, Q5.3, R2.2, R8.2, R9.2, R10.2, R12.2, R13.2, R18.2,
+  R19.2, R20.2, TB2.2, TB5.2, TB6.2, U1.22, U1.23, U1.24, U1.44, U2.1,
+  U2.6, U2.8, U2.9, U2.10, U2.11, U2.14, U3.7, U3.12, U3.13, U4.5, U5.3,
+  U5.5 (plus PSU1.3, J1–J4 pin 4,
   SW3.3, SW4.3 off-board)
 
 ## Connectors
@@ -153,13 +158,14 @@ reset pull-up, GPIO40/MTDO is driven high in USB download boot).
 | U1 pin | GPIO | Net | Goes to |
 |---|---|---|---|
 | 21 | (5V) | +5V | supply |
-| 22/23/24/44 | (GND) | GND | ground (all four GND pins) |
+| 22/23/24 | (GND) | GND | ground |
+| 44 | (GND) | - | open: keeps the pour off the antenna (README §6.5) |
 | 1/2 | (3V3) | +3V3 | source for TB2/handset feed (2 physical pins, 1 wired, merged by Kicad's power matching) |
-| 5 | GPIO5 | DIR_A | R8.1, U3.2 (gate A input) |
-| 38 | GPIO41 | DIR_B | R9.1, U3.5 (gate B input) |
-| 39 | GPIO42 | PWM | R10.1, U3.10 (gate C input) |
+| 5 | GPIO5 | DIR_A_IO | R15 → `DIR_A`: R8.1, U3.2 (gate A input) |
+| 38 | GPIO41 | DIR_B_IO | R16 → `DIR_B`: R9.1, U3.5 (gate B input) |
+| 39 | GPIO42 | PWM_IO | R17 → `PWM`: R10.1, U3.10 (gate C input) |
 | 12 | GPIO8 | MODE | unconnected (spare) |
-| 4 | GPIO4 | KICK | U2.2 (monostable B, rising-edge trigger input), R12.1 |
+| 4 | GPIO4 | KICK_IO | R14 → `KICK`: U2.2 (monostable B, rising-edge trigger input), R12.1 |
 | 40 | GPIO2 | ISENSE | R1.2, R2.1 (divider midpoint), C8.1 |
 | 18 | GPIO12 | - | unconnected (spare) |
 | 19 | GPIO13 | - | unconnected (spare) |
@@ -193,7 +199,8 @@ clamp diodes (29V can never reach these conductors).
   (one kick) every 10 ms, so that is ample margin
 - U2's second monostable is unused: pins 9/10/11 (A/B/Clr) → GND
 - U2 pin 13 (Q, watchdog output) → `WDOG` net → U3 pins 1, 4, 9 (the "A"
-  input of each of the three AND gates)
+  input of each of the three AND gates); R18 (100k) to GND
+- U2 pin 6 (unused half's Cext) → GND
 - U2 pin 4 (~Q) — unconnected
 - U2 pins 16/8 (VCC/GND) → +5V / GND
 
@@ -213,22 +220,22 @@ low (drive lines safe) before the MCU boots.
 - **Q1/Q2** (BC337/BC327, discrete push-pull gate driver, see
   README/APPENDIX for why discrete): bases tied together ←
   U3 gate-3 output (pin 8) through R11 (1k); emitters tied together →
-  **Q5.1** (gate), with R13 (10k) gate to GND. Q1 collector → +5V; Q2
+  R21 (10R) → **Q5.1** (gate), with R13 (10k) gate to GND. Q1 collector → +5V; Q2
   collector → GND.
-- **Q5** (IRLZ44N, main PWM FET): gate ← Q1/Q2 emitters; source → GND;
+- **Q5** (IRLZ44N, main PWM FET): gate ← R21 ← Q1/Q2 emitters; source → GND;
   drain (`MRET`) → K1.14, K2.14, D1.2.
 - **D1** (SB560, freewheel): A → `MRET`; K → `VSW`.
-- **Q3** (2N7000): gate ← U3 unit-1 output (pin 3); drain → K1's coil
-  (`A1`/D2 node); source → GND.
-- **Q4** (2N7000): gate ← U3 unit-2 output (pin 6); drain → K2's coil
-  (`A1`/D3 node); source → GND.
+- **Q3** (2N7000): gate ← U3 unit-1 output (pin 3), R19 (100k) to GND;
+  drain → K1's coil (`A1`/D2 node); source → GND.
+- **Q4** (2N7000): gate ← U3 unit-2 output (pin 6), R20 (100k) to GND;
+  drain → K2's coil (`A1`/D3 node); source → GND.
 - **K1** (relay, UP): coil A2 → +5V, coil A1 → Q3 drain + D2 anode (D2
   cathode → +5V, flyback). Contacts: 12 (NC) → `VSW`; 14 (NO) → `MRET`; 11 (COM) → TB4
   pin 1 (`MOT_1`, pigtails on to the motor housing connector J3).
 - **K2** (relay, DOWN): same pattern - coil via Q4/D3; 12 (NC) → `VSW`; 14
   (NO) → `MRET`; 11 (COM) → U4 pin 3 (IP-).
 - **U4** (ACS712ELCTR-05B, current sensor): VCC (pin 8)/GND (pin 5) →
-  +5V/GND. IP- (pins 3/4) ← K2.11. IP+ (pins 1/2) → TB4 pin 2 (`MOT_2`) — U4 sits in series in K2's leg only; K1's
+  +5V/GND. IP- (pins 3/4) ← K2.11 (net `K2_COM`). IP+ (pins 1/2) → TB4 pin 2 (`MOT_2`) — U4 sits in series in K2's leg only; K1's
   leg (`MOT_1`) bypasses it directly. Which of IP+/IP- faces which side
   is arbitrary (README 4.4 - either leg works, direction isn't used) and
   was picked for routing. VIOUT (pin 7) → R1.1. FILTER (pin 6) →

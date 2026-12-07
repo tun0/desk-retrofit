@@ -103,8 +103,10 @@ that file. Titles only, for a quick glance:
   `relay_up`/`relay_down` are swapped.
 - [ ] U4 carries the full motor current, up to ~4.5 A on a blocked start,
   through its DIP-8 socket and the SOIC adapter (two contacts per side,
-  stamped contacts ~1 A each): use a machined-pin socket, or solder the
-  adapter straight in.
+  stamped contacts ~1 A each): solder the adapter straight in (the board's
+  1.0mm holes take its square header pins), or socket it as on revision 1
+  and accept the stamped contacts. A machined-pin socket won't take square
+  pins.
 - [ ] Confirm the terminal blocks' wire entry faces the board edge: all six
   put the footprint's chamfered side outward; check against a part in hand.
 - [ ] C1 (2u2) sits under the devkit on a disc footprint: confirm the part
@@ -146,3 +148,11 @@ that file. Titles only, for a quick glance:
   speed, slower under load).
 - [ ] Flash-test these changes (they compile cleanly on ESPHome 2026.10.2);
   bench-test the late-tick fault by blocking the task for > 40 ms mid-move.
+- [ ] Watchdog readback: R7 open, C1 shorted or leakage at U2.15 holds WDOG
+  high after the first kick, and nothing would notice. A 10k/20k divider
+  from WDOG into a spare GPIO (6/7) plus a boot self-test (no kick → low,
+  kick → high, stop → low within ~150 ms) would. Deferred: it only matters
+  if that fault coincides with a firmware hang; the bench test above
+  catches the assembly-time cases.
+- [ ] Scope Q5's gate at 20 kHz: R21 (10Ω) damps the follower; change it if
+  it still rings.

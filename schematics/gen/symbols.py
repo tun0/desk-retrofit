@@ -76,6 +76,12 @@ C_ = import_symbol(f"{KICAD_SYMBOLS}/Device.kicad_sym", "C",
                    ref_dy=1.27, val_dy=-1.27, ref_dx=3.81, val_dx=3.81)
 C_.footprint = "Capacitor_THT:C_Disc_D5.0mm_W2.5mm_P5.00mm"
 C_.justify = "left"
+# Electrolytics: the polarised symbol, so the sheet shows which way round
+# they go (pin 1 = +, matching the CP_Radial footprints' pad 1).
+CP_ = import_symbol(f"{KICAD_SYMBOLS}/Device.kicad_sym", "C_Polarized",
+                    ref_dy=1.27, val_dy=-1.27, ref_dx=3.81, val_dx=3.81)
+CP_.footprint = "Capacitor_THT:CP_Radial_D10.0mm_P5.00mm"
+CP_.justify = "left"
 # Default is small-signal DO-35 (1N4148), matching D2/D3/D4/D6 - D5
 # (SB560) is a bigger Schottky and needs DO-201AD, overridden per
 # instance in sch.py.
@@ -267,7 +273,7 @@ GPIO_PIN = {
 }
 # 5V/GND/3V3 by their own real pin numbers (not GPIOs). 3V3 has 2
 # physical pins (1/2) and GND has 4 (22/23/24/44) - only one of each is
-# wired, same as the old hand-drawn box only ever had one.
+# wired.
 MCU_5V, MCU_GND, MCU_3V3 = "21", "22", "1"
 # 3V3 (pin 1) is typed passive in the library (its duplicate, pin 2, is
 # power_in) - neither satisfies ERC's "net needs a power_out somewhere"
@@ -280,6 +286,17 @@ MCU.pins_by_unit[1] = [
     p if p[0] != MCU_3V3 else (p[0], p[1], PWO, *p[3:])
     for p in MCU.pins_by_unit[1]
 ]
+# GND pin 44 sits at the antenna end of the devkit. It is left open so
+# the ground pour can stop short of the antenna (README §6.5); 22 carries
+# GND. The library stacks all four GND pins with only 44 visible, so 44
+# moves beside the stack and 22 is shown instead.
+MCU.pins_by_unit[1] = [
+    p if p[0] != "44" else (p[0], p[1], p[2], p[3] + 2.54, *p[4:])
+    for p in MCU.pins_by_unit[1]
+]
+_i = MCU._raw.find('(number "22"')
+_s = MCU._raw.rfind("(pin ", 0, _i)
+MCU._raw = MCU._raw[:_s] + MCU._raw[_s:_i].replace("(hide yes)", "", 1) + MCU._raw[_i:]
 # Real part: 74LS123 (74HC123 is a thin "extends" wrapper around this
 # same pinout in Kicad's own library - importing the base part directly
 # gets the actual pins/graphics; the instance's own Value text is still
@@ -366,7 +383,9 @@ ACS = import_symbol(f"{KICAD_SYMBOLS}/Sensor_Current.kicad_sym",
 # one: bridge pins 1-2 and 3-4 with a soldered wire jumper right at the
 # adapter (README 6.5) so the adapter's own unknown trace width is never
 # the only path carrying motor current.
-ACS.footprint = "Package_DIP:DIP-8_W7.62mm_Socket"
+# 1.0mm drills: the adapter's square header pins fit straight in, so it
+# can be soldered in rather than socketed (U4 carries the motor current).
+ACS.footprint = "local:DIP-8_W7.62mm_Socket_Drill1.0"
 # Real part: Conn_02x02_Top_Bottom - closer to physical reality than a
 # single row (J2/J3 are both Molex Mini-Fit Jr, 4 circuit dual row, per
 # README 1.5). "Top_Bottom" numbers row-major (pins 1,2 = row 1; pins

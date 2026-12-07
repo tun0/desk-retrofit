@@ -543,7 +543,7 @@
       },
       {
         "bus_width": 12,
-        "clearance": 0.4,
+        "clearance": 0.5,
         "diff_pair_gap": 0.25,
         "diff_pair_via_gap": 0.25,
         "diff_pair_width": 0.2,
@@ -589,7 +589,7 @@
       },
       {
         "netclass": "Power",
-        "pattern": "Net-(K2-Pad11)"
+        "pattern": "/K2_COM"
       },
       {
         "netclass": "Power",

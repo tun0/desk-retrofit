@@ -23,7 +23,10 @@ from shapely.ops import unary_union
 GAP = 0.15         # text to silk / text to text, mm
 PAD_GAP = 0.25     # text to pad edge (mask opening plus margin), mm
 EDGE_GAP = 0.5     # text to board edge, mm
-SIZES = (1.0, 0.8)  # preferred text height first; 0.8 only where 1.0 won't fit
+SIZES = (1.0,)       # JLCPCB's minimum text height
+STROKE = 0.16        # just over JLCPCB's 0.153mm minimum line width
+# Bidirectional TVS on a diode footprint: its cathode "K" would mislead.
+NO_POLARITY = ("D4",)
 REVISION = "desk-retrofit rev 2"
 LABELS = {"TB5": "supply", "TB4": "motor", "TB2": "handset power",
           "TB6": "ToF power", "TB3": "ToF bus", "TB1": "handset rockers"}
@@ -70,7 +73,7 @@ def main():
         # Remove(): after Remove() this pcbnew build's SWIG wrappers return
         # raw pointers (BOX2I and the like) for the rest of the run.
         for d in [d for d in b.GetDrawings() if d.GetClass() == "PCB_TEXT"
-                  and d.GetLayer() == pcbnew.F_SilkS]:
+                  and d.GetLayer() in (pcbnew.F_SilkS, pcbnew.B_SilkS)]:
             b.Delete(d)
         edge = bbox_geom(b.GetBoardEdgesBoundingBox()).buffer(-EDGE_GAP)
         fps = list(b.GetFootprints())
@@ -88,6 +91,12 @@ def main():
                     (pad.GetPosition().x, pad.GetNetname()))
             for g in fp.GraphicalItems():
                 if g.GetLayer() != pcbnew.F_SilkS:
+                    continue
+                if (fp.GetReference() in NO_POLARITY and g.GetClass() != "PCB_SHAPE"
+                        and g.GetText() == "K"):
+                    # To the fab layer: SetVisible(False) on footprint text
+                    # does not survive Save() in this pcbnew build.
+                    g.SetLayer(pcbnew.F_Fab)
                     continue
                 if g.GetClass() == "PCB_SHAPE":
                     blocked.append(silk_geom(g))
@@ -153,7 +162,7 @@ def main():
                 body = (bbox_geom(cy) if own_ref == "U1" else court[own_ref])
             for size in SIZES:
                 item.SetTextSize(pcbnew.VECTOR2I_MM(size, size))
-                item.SetTextThickness(pcbnew.FromMM(0.15 if size >= 1 else 0.12))
+                item.SetTextThickness(pcbnew.FromMM(STROKE))
                 cands = cands_for(size)
                 for under_ok in ((False, True) if fp else (False,)):
                     for x, y, ang in cands:
@@ -171,7 +180,7 @@ def main():
             cx, cyc = (l + r) / 2, (t + bt) / 2
 
             def cands_for(size):
-                h = size / 2 + 0.2
+                h = 0.85 * size + 0.25  # a text's box is ~1.7x its size tall
                 cands = []
                 for y in (t - h, bt + h):
                     cands += [(x, y, 0) for x in (cx, l + 2, r - 2, l, r)]
@@ -184,10 +193,11 @@ def main():
                 return cands + sorted(grid, key=lambda c: (c[0] - cx) ** 2 + (c[1] - cyc) ** 2)
             return cands_for
 
-        def text(s):
+        def text(s, layer=pcbnew.F_SilkS):
             t = pcbnew.PCB_TEXT(b)
             t.SetText(s)
-            t.SetLayer(pcbnew.F_SilkS)
+            t.SetLayer(layer)
+            t.SetMirrored(layer == pcbnew.B_SilkS)
             b.Add(t)
             return t
 
@@ -224,8 +234,23 @@ def main():
                 failed.append(f"{ref} label")
                 continue
             drop_under(bbox_geom(lbl.GetBoundingBox()), ref)
-        # Big parts first: they have the fewest good spots.
-        for fp in sorted(fps, key=area, reverse=True):
+        # Most constrained first: count each part's beside-the-body spots on
+        # an empty board, so a part with few options picks before its
+        # neighbours take them. Ties go to the bigger part.
+        def options(fp):
+            if not fp.Reference().IsVisible() or fp.GetReference() not in court:
+                return 0
+            own, body, ref = fp.GetReference(), court[fp.GetReference()], fp.Reference()
+            n = 0
+            for x, y, ang in around(fp)(SIZES[0])[:40]:
+                ref.SetTextAngleDegrees(ang)
+                ref.SetPosition(pcbnew.VECTOR2I_MM(x, y))
+                g = bbox_geom(ref.GetBoundingBox())
+                if edge.contains(g) and not g.intersects(fixed) and not g.intersects(body):
+                    n += 1
+            return n
+        order = sorted(fps, key=lambda fp: (options(fp), -area(fp)))
+        for fp in order:
             if not fp.Reference().IsVisible():
                 continue
             # Terminal block references may displace a stitching via too, so
@@ -235,13 +260,15 @@ def main():
                 failed.append(fp.GetReference())
             elif tb:
                 drop_under(bbox_geom(fp.Reference().GetBoundingBox()), fp.GetReference())
-        # Revision mark, so this board can't be mistaken for revision 1.
+        # Revision mark, so this board can't be mistaken for revision 1. On
+        # the back, which carries no other text: on the front, wherever it
+        # fits it ends up beside some part's reference and reads as one.
         bb = b.GetBoardEdgesBoundingBox()
         bx, by = mm(bb.GetCenter().x), mm(bb.GetBottom())
         grid = [(mm(bb.GetLeft()) + i * 0.5, mm(bb.GetTop()) + j * 0.5, 0)
                 for i in range(int(mm(bb.GetWidth()) / 0.5)) for j in range(int(mm(bb.GetHeight()) / 0.5))]
         grid.sort(key=lambda c: (c[0] - bx) ** 2 + (c[1] - by) ** 2)
-        if not put(text(REVISION), None, lambda size: grid):
+        if not put(text(REVISION, pcbnew.B_SilkS), None, lambda size: grid):
             failed.append("revision mark")
 
         if dropped:

@@ -82,11 +82,13 @@ VIA_DRILL_MM = 0.6
 POWER_TRACK_WIDTH_MM = 1.0
 # /SW: the buck's switch node carries the inductor current in fast edges;
 # TI's layout guidance wants it short and wide.
-POWER_NETS = ("VIN", "VSW", "/MRET", "MOT_1", "MOT_2", "Net-(K2-Pad11)", "/SW")
+POWER_NETS = ("VIN", "VSW", "/MRET", "MOT_1", "MOT_2", "/K2_COM", "/SW")
 # These nets sit at up to 30V; a solder bridge at the 0.2mm signal
 # clearance would put that on +5V and take out the ESP32, U2, U3 and U4.
-# Must match desk.kicad_pro's "Power" netclass, which is what DRC checks.
-POWER_CLEARANCE_MM = 0.4
+# desk.kicad_pro's "Power" netclass (what DRC checks) is 0.5mm, the most
+# the terminal blocks' own 0.54mm pin gap allows. The router keeps these
+# tracks further out, so the routed gaps to logic copper come out wider.
+POWER_CLEARANCE_MM = 0.5
 # The buck output feeds the devkit, relays and logic (~0.5A) and was the
 # signal default 0.3mm end to end; 0.8mm still enters the DIP pin rows.
 SUPPLY_NETS = ("+5V",)
@@ -195,6 +197,54 @@ for i, hpos in enumerate(mounting_holes):
         ang = 2 * math.pi * seg / 32
         outline.Append(int(hpos.x + r * math.cos(ang)), int(hpos.y + r * math.sin(ang)))
     b.Add(zone)
+
+# The devkit footprint's antenna keepout covers only the module's own
+# outline; past its tip the pour (and its stitching vias) would wrap the
+# antenna in ground. Carry the same no-pour rule out to the nearest board
+# edge, and inward over the first pin row.
+edge = b.GetBoardEdgesBoundingBox()
+for fp in b.GetFootprints():
+    for kz in fp.Zones():
+        if kz.GetZoneName() != "antenna_keepout":
+            continue
+        k = kz.GetBoundingBox()
+        x0, y0, x1, y1 = k.GetLeft(), k.GetTop(), k.GetRight(), k.GetBottom()
+        side = min((x0 - edge.GetLeft(), "l"), (edge.GetRight() - x1, "r"),
+                   (y0 - edge.GetTop(), "t"), (edge.GetBottom() - y1, "b"))[1]
+        if side == "l": x0 = edge.GetLeft()
+        if side == "r": x1 = edge.GetRight()
+        if side == "t": y0 = edge.GetTop()
+        if side == "b": y1 = edge.GetBottom()
+        # Inward, cover the pin row at the antenna end too, up to midway
+        # to the next row: its GND pin is left open for this.
+        if side in "lr":
+            cols = sorted(set(pd.GetPosition().x for pd in fp.Pads()),
+                          key=lambda c: c if side == "l" else -c)
+            mid = (cols[0] + cols[1]) // 2
+            if side == "l": x1 = max(x1, mid)
+            else: x0 = min(x0, mid)
+        else:
+            rows = sorted(set(pd.GetPosition().y for pd in fp.Pads()),
+                          key=lambda c: c if side == "t" else -c)
+            mid = (rows[0] + rows[1]) // 2
+            if side == "t": y1 = max(y1, mid)
+            else: y0 = min(y0, mid)
+        zone = pcbnew.ZONE(b)
+        layers = pcbnew.LSET()
+        layers.AddLayer(pcbnew.F_Cu)
+        layers.AddLayer(pcbnew.B_Cu)
+        zone.SetLayerSet(layers)
+        zone.SetIsRuleArea(True)
+        zone.SetDoNotAllowZoneFills(True)
+        zone.SetDoNotAllowTracks(False)
+        zone.SetDoNotAllowVias(True)
+        zone.SetDoNotAllowPads(False)
+        zone.SetZoneName("antenna_keepout_to_edge")
+        outline = zone.Outline()
+        outline.NewOutline()
+        for px, py in ((x0, y0), (x1, y0), (x1, y1), (x0, y1)):
+            outline.Append(int(px), int(py))
+        b.Add(zone)
 
 b.Save({dst_path!r})
 os._exit(0)

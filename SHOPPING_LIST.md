@@ -13,6 +13,9 @@ Board revision 2 reuses every part of the assembled revision-1 board (README §5
 - [x] 1k — qty 1 (R11)
 - [ ] 10k — qty 1 (R13: Q5 gate bleed, board revision 2). Likely already on hand from the R8–R10 batch.
 - [ ] 100k — qty 1 (R12: KICK pulldown, board revision 2). Likely already on hand from the R5–R7 batch.
+- [ ] 1k — qty 4 (R14–R17: series on KICK/DIR_A/DIR_B/PWM). Possibly on hand from the R11 batch.
+- [ ] 100k — qty 3 (R18: WDOG pulldown; R19/R20: Q3/Q4 gate pulldowns). Likely on hand.
+- [ ] 10Ω — qty 1 (R21: Q5 series gate resistor). New value.
 
 ## Capacitors (THT)
 
