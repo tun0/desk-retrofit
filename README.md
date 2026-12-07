@@ -993,9 +993,11 @@ instead (C2, C3) - see NETLIST.md.
   fab). JLCPCB publishes no silk-to-edge rule (checked
   2026-12-07; only pad-to-silk 0.15mm and copper-to-edge 0.2mm).
 - *Buck and ground, after an independent review.* D7 and C4 sit next to
-  U5's pins (TI's layout guidance), /SW is routed 1.0mm, U5's ground pins
+  U5's pins (TI's layout guidance), /SW is routed 1.0mm, U5's tab
   and the motor-return pads connect solid rather than through thermal
-  spokes, and the two GND pours are stitched with vias on a 5mm grid
+  spokes (U5's pin 3 lead was solid too, but the tab is the same node
+  and carries the heat; solid, the thin lead was the likeliest cold
+  joint, so it went back to spokes), and the two GND pours are stitched with vias on a 5mm grid
   (before, they met only at through-hole pads, and U5's SMD ground pins
   were on F.Cu alone). C8 moved next to GPIO2's pin. Freerouting took
   /SW from U5 to D7 through a via and back; it was put on F.Cu by hand
