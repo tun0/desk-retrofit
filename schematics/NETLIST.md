@@ -87,7 +87,7 @@ each:
   therefore not the same potential: nothing joined them. See README 5.
 - **SW**: U5.2, D7.1, L1.1 — the buck's switch node. Not a supply rail.
 - **+5V**: C5.1, L1.2, U5.4, D2.1, D3.1, K1.A2, K2.A2, Q1.1, R7.1, U1.21,
-  U2.16, U2.2, U2.3, U4.8, U3.14, C6.1, C7.1 — regulated 5V, after L1. U5's FB (pin 4)
+  U2.16, U2.3, U4.8, U3.14, C6.1, C7.1 — regulated 5V, after L1. U5's FB (pin 4)
   senses this side
 - **+3V3**: R5.1, R6.1, TB2.1, TB6.1, U1.1, U1.2 — from the ESP32 board's own
   regulator (real part has two physical 3V3 pins, merged onto one net by
@@ -159,11 +159,11 @@ unlike the classic ESP32, but ADC1 is still simpler).
 | 21 | (5V) | +5V | supply |
 | 22 | (GND) | GND | ground (1 of 4 GND pins, only this one wired) |
 | 1/2 | (3V3) | +3V3 | source for TB2/handset feed (2 physical pins, 1 wired, merged by Kicad's power matching) |
-| 36 | GPIO39 | DIR_A | R8.1, U3.2 (gate A input) |
+| 5 | GPIO5 | DIR_A | R8.1, U3.2 (gate A input) - was GPIO39 until board revision 2: MTCK's internal pull-up is on from reset and held DIR_A at ~0.6V against R8 |
 | 38 | GPIO41 | DIR_B | R9.1, U3.5 (gate B input) - was GPIO40 until board revision 2: the ROM drives MTDO high in USB-OTG download boot |
 | 39 | GPIO42 | PWM | R10.1, U3.10 (gate C input) |
 | 12 | GPIO8 | MODE | unconnected (spare) |
-| 4 | GPIO4 | KICK | U2.1 (monostable A trigger input), R12.1 |
+| 4 | GPIO4 | KICK | U2.2 (monostable B, rising-edge trigger input), R12.1 |
 | 40 | GPIO2 | ISENSE | R1.2, R2.1 (divider midpoint), C8.1 |
 | 18 | GPIO12 | - | unconnected (spare) - was SDA, moved off this pin, see below |
 | 19 | GPIO13 | - | unconnected (spare) - was SCL, moved off this pin, see below |
@@ -188,9 +188,10 @@ clamp diodes (29V can never reach these conductors).
 
 ## Watchdog + gating (U2 = 74HCT123, U3 = 74HCT08)
 
-- U2 pin 1 (A, trigger) ← `KICK` (U1.4, GPIO4); R12 (100k) to GND
-- U2 pin 2 (B) and pin 3 (Clr) both tied to +5V (never retriggers or clears
-  from those inputs)
+- U2 pin 2 (B, rising-edge trigger) ← `KICK` (U1.4, GPIO4); R12 (100k) to GND
+- U2 pin 1 (A) → GND, pin 3 (Clr) → +5V. Idle is A=L, B=L, so neither
+  Clr rising with +5V at power-up nor KICK falling through R12 at an
+  ESP32 reset can trigger it (both did with KICK on A; README §6.5)
 - U2 pin 15 (RCext) ← R7 (100k) from +5V, and C1 (2u2) to GND; pin 14
   (Cext) → GND. So C1 sits across pins 14/15, as the datasheet requires.
   Pulse width is K·R·C with K ≈ 0.45 for TI/Nexperia HCT123 at 5V, about

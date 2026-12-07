@@ -174,7 +174,13 @@ tap(mcu_3v3[0], mcu_3v3[1] - 14, V3)
 # this is an N16R8/octal-PSRAM part), avoid native USB (19/20), keep
 # ISENSE on an ADC1-capable pin.
 SIGNAL_GPIO = {"KICK": 4, "ISENSE": 2, "MODE": 8, "SW_UP": 9, "SW_DN": 10,
-               "SDA": 38, "SCL": 21, "DIR_A": 39, "DIR_B": 41, "PWM": 42}
+               "SDA": 38, "SCL": 21, "DIR_A": 5, "DIR_B": 41, "PWM": 42}
+# DIR_A moved GPIO39 -> GPIO5 (revision 2): GPIO39 is MTCK, whose ~45k
+# internal pull-up is on from reset until firmware sets the pin up
+# (ESP32-S3 datasheet Table 2-1, note 7). Against R8's 10k that held
+# DIR_A at ~0.6V, close to the HCT08's 0.8V VIL max, so R8 alone no
+# longer guaranteed the boot state. GPIO5 has no reset pull and only
+# glitches low at power-up, harmless on an active-high line.
 # DIR_B moved GPIO40 -> GPIO41 (revision 2): in USB-OTG download boot
 # the ROM drives MTDO (GPIO40) high, which R9 cannot hold low, so K2
 # could pull in during boot. MTDI (GPIO41) stays an input there.
@@ -208,7 +214,7 @@ pins = {k: s.pin("U1", k) for k in OUT}
 # keeps every label lined up in a single column per side instead of the
 # ragged mix that piled up as signals were added one at a time.
 #
-# KICK/ISENSE/SW_UP/SW_DN/SDA/SCL exit U2's RIGHT side, DIR_A/DIR_B/PWM
+# KICK/DIR_A/ISENSE/SW_UP/SW_DN/SDA/SCL exit U2's RIGHT side, DIR_B/PWM
 # its LEFT side (the real symbol's own pin layout, checked directly
 # against MCU.pins_by_unit - do not swap without rechecking). Routing a
 # "left" pin's stub off to the right - as an earlier version of this did
@@ -228,8 +234,8 @@ STUB_LEN = 20.0
 # wires straight to U2's own pin instead of a uniform stub+label.
 # SDA/SCL aren't in either list: TB3 is wired straight to their pins
 # (see the ToF section).
-RIGHT_SIDE = (PIN["KICK"], PIN["SW_UP"], PIN["SW_DN"])
-LEFT_SIDE = (PIN["DIR_A"], PIN["DIR_B"], PIN["PWM"])
+RIGHT_SIDE = (PIN["KICK"], PIN["DIR_A"], PIN["SW_UP"], PIN["SW_DN"])
+LEFT_SIDE = (PIN["DIR_B"], PIN["PWM"])
 for num in RIGHT_SIDE:
     p = pins[num]
     x = p[0] + STUB_LEN
@@ -495,24 +501,17 @@ U2C_X = U3X + 66.04  # power unit after the spare half, C6 beside it
 s.place(MONO, "U2", "74HCT123", U2C_X, u3_y, unit=3,
         **pwr_text(U2C_X, u3_y))
 
+# KICK drives B (rising-edge trigger) with A tied low. The other way
+# round (KICK on A, B and Clr high) idles at A=L, B=H, where Clr rising
+# with +5V at power-up is itself a trigger, and so is KICK falling
+# through R12 when the ESP32 resets mid-kick (74HCT123 truth table):
+# WDOG high with no kick. Idling at A=L, B=L, neither fires.
 pa = s.pin("U2", "1", unit=1)
-# KICK arrives here via JPDRV2, the destination half of JPDRV's pigtail
-# (see the MCU-side placement above) - wired together with DIR_A/DIR_B/
-# PWM below, once their own gate-input points exist too.
-
-# B and Clr share ONE +5V flag now (this design never retriggers or
-# clears, so both just need to sit high) - a single vertical bus feeds
-# both pins off the same flag instead of each getting its own local tap.
 pb = s.pin("U2", "2", unit=1)
 pclr = s.pin("U2", "3", unit=1)
 BX = 280.67
-b_bend = (BX, pb[1])
-s.wire(pb, b_bend)
-s.wire(b_bend, (BX, 108.95))
+s.wire(pclr, (BX, pclr[1]), (BX, 108.95))
 tap(BX, 108.95, V5)
-s.wire(b_bend, (BX, pclr[1]))
-s.wire((BX, pclr[1]), pclr)
-s.junction(b_bend)
 
 pvcc = s.pin("U2", "16", unit=3)
 s.wire(pvcc, (pvcc[0], 108.95))
@@ -551,8 +550,13 @@ decouple("C6", pvcc, pgnd, 15.24, pgnd[1] + 3.81)  # clear of U2C's text
 # wants.
 p14, p15 = s.pin("U2", "14", unit=1), s.pin("U2", "15", unit=1)
 ROW_Y = p15[1]  # R7/C1 row level with RCext, a straight run in
-s.wire(p14, (p14[0] - 3.81, p14[1]))
+# A (pin 1, just below Cext) shares Cext's ground - see the trigger note.
+a_x = p14[0] - 1.27
+s.wire(p14, (a_x, p14[1]))
+s.wire((a_x, p14[1]), (p14[0] - 3.81, p14[1]))
 gnd_tap(p14[0] - 3.81, p14[1])
+s.wire(pa, (a_x, pa[1]), (a_x, p14[1]))
+s.junction((a_x, p14[1]))
 
 # Unused second monostable: inputs tied low (Clr low holds it reset), not
 # left floating - a floating CMOS input can sit mid-rail and draw
@@ -655,7 +659,7 @@ for i, (unit, src, rref, y) in enumerate(GATES):
 # PWM/KICK reach U3/U6 by matching label straight off U2's own stubs
 # now, the same mechanism WDOG already uses, instead of routing to a
 # JP5 pigtail connector that no longer represents a real board edge.
-targets = [pa, gate_targets[PIN["DIR_A"]], gate_targets[PIN["DIR_B"]],
+targets = [pb, gate_targets[PIN["DIR_A"]], gate_targets[PIN["DIR_B"]],
            gate_targets[PIN["PWM"]]]
 labels = ["KICK", "DIR_A", "DIR_B", "PWM"]
 for target, label in zip(targets, labels):
@@ -664,10 +668,10 @@ for target, label in zip(targets, labels):
     s.glabel(label, x, target[1], angle=180)
 
 # KICK is high-impedance through ESP32 reset; R12 holds U2's trigger
-# input quiet so noise can't retrigger it and keep WDOG high.
-kick_rx = pa[0] - 15.24
-s.place(R_, "R12", "100k", kick_rx, pa[1] + 3.81)
-s.junction((kick_rx, pa[1]))
+# input low so noise can't retrigger it and keep WDOG high.
+kick_rx = pb[0] - 15.24
+s.place(R_, "R12", "100k", kick_rx, pb[1] + 3.81)
+s.junction((kick_rx, pb[1]))
 r12_bot = s.pin("R12", "2")
 s.wire(r12_bot, (kick_rx, r12_bot[1] + 3.81))
 gnd_tap(kick_rx, r12_bot[1] + 3.81)
@@ -1072,8 +1076,10 @@ s.place(BUCK, "U5", "LM2576HVS-5.0 29V-5V", U1X, SY + 2.54,
 fb_x = U1X + 12.7  # FB sits 12.7mm right of centre, same y as VIN
 
 C2X = fb_x + GAP + 10
-s.place(C_, "C5", "470u 10V", C2X, SY + 3.81,
-        footprint="Capacitor_THT:CP_Radial_D8.0mm_P3.50mm")
+# Footprint matches the part bought (Samwha RD1V477M10016BB: 10x16mm,
+# 5mm lead pitch, 35V), not the 8mm can first drawn.
+s.place(C_, "C5", "470u 35V", C2X, SY + 3.81,
+        footprint="Capacitor_THT:CP_Radial_D10.0mm_P5.00mm")
 
 # Every ground drop in this section (GND_Y, set above with J2's own)
 # lands on the same row - still its own symbol per drop, not a shared

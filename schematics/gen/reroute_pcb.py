@@ -83,6 +83,14 @@ POWER_TRACK_WIDTH_MM = 1.0
 # /SW: the buck's switch node carries the inductor current in fast edges;
 # TI's layout guidance wants it short and wide.
 POWER_NETS = ("VIN", "VSW", "/MRET", "MOT_1", "MOT_2", "Net-(K2-Pad11)", "/SW")
+# These nets sit at up to 30V; a solder bridge at the 0.2mm signal
+# clearance would put that on +5V and take out the ESP32, U2, U3 and U4.
+# Must match desk.kicad_pro's "Power" netclass, which is what DRC checks.
+POWER_CLEARANCE_MM = 0.4
+# The buck output feeds the devkit, relays and logic (~0.5A) and was the
+# signal default 0.3mm end to end; 0.8mm still enters the DIP pin rows.
+SUPPLY_NETS = ("+5V",)
+SUPPLY_TRACK_WIDTH_MM = 0.8
 # A 0.8/0.4mm signal via is marginal for 1.8A; power-net layer changes get
 # their own larger padstack (0.6mm plated barrel, roughly 3A).
 POWER_VIA_PAD_MM = 1.2
@@ -113,6 +121,9 @@ def _load_netclass(pro_path):
     TRACK_WIDTH_MM = nc["track_width"]
     CLEARANCE_MM = ZONE_CLEARANCE_MM = nc["clearance"]
     VIA_PAD_MM, VIA_DRILL_MM = nc["via_diameter"], nc["via_drill"]
+
+
+PRO_BACKUP = None
 
 
 def run_py(code):
@@ -238,7 +249,10 @@ assert ok, "ExportSpecctraDSN failed"
     content = content.replace("(width 200)", f"(width {int(TRACK_WIDTH_MM * 1000)})")
     content = content.replace("(clearance 200)", f"(clearance {int(CLEARANCE_MM * 1000)})")
     content = _add_power_via(content, f"Via[0-1]_{via_pad_um}:{via_drill_um}_um")
-    content = _split_power_class(content)
+    content = _split_class(content, "power_nets", POWER_NETS, POWER_TRACK_WIDTH_MM,
+                           POWER_CLEARANCE_MM, via=_power_via_name())
+    content = _split_class(content, "supply_nets", SUPPLY_NETS, SUPPLY_TRACK_WIDTH_MM,
+                           CLEARANCE_MM)
     open(dsn_path, "w").write(content)
 
 
@@ -285,9 +299,9 @@ def _add_power_via(content, signal_via):
         f"    )\n    ") + content[i:]
 
 
-def _split_power_class(content):
-    # Pull POWER_NETS out of kicad_default's member list into their own
-    # class with a wider (rule (width ...)) - a class-level rule is what
+def _split_class(content, name, nets, width_mm, clearance_mm, via=None):
+    # Pull `nets` out of kicad_default's member list into their own class
+    # with its own (rule (width ...)) - a class-level rule is what
     # Freerouting actually routes to; patching the global width after
     # export (like the plain TRACK_WIDTH_MM case above) can't give some
     # nets a different width than others.
@@ -300,33 +314,30 @@ def _split_power_class(content):
     members_m = re.search(r"\(class kicad_default((?:.|\n)*?)\(circuit", block)
     members = members_m.group(1)
     trimmed = members
-    for net in POWER_NETS:
+    for net in nets:
         token = _dsn_token(net)
         trimmed, n = re.subn(r"\s+" + re.escape(token) + r"(?=\s)", "", trimmed,
                               count=1)
         if not n:
-            sys.exit(f"power net {net!r} not found in kicad_default class - "
+            sys.exit(f"net {net!r} not found in kicad_default class - "
                       f"check it's actually present on this board")
     block = block.replace(f"(class kicad_default{members}(circuit",
                           f"(class kicad_default{trimmed}(circuit", 1)
 
-    power_members = " ".join(_dsn_token(n) for n in POWER_NETS)
-    power_width_um = int(POWER_TRACK_WIDTH_MM * 1000)
-    power_class = (
-        f"\n    (class power_nets {power_members}\n"
-        f"      (circuit\n"
-        f'        (use_via "{_power_via_name()}")\n'
-        f"      )\n"
+    circuit = f'      (circuit\n        (use_via "{via}")\n      )\n' if via else ""
+    new_class = (
+        f"\n    (class {name} {' '.join(_dsn_token(n) for n in nets)}\n"
+        f"{circuit}"
         f"      (rule\n"
-        f"        (width {power_width_um})\n"
-        f"        (clearance {int(CLEARANCE_MM * 1000)})\n"
+        f"        (width {int(width_mm * 1000)})\n"
+        f"        (clearance {int(clearance_mm * 1000)})\n"
         f"      )\n"
         f"    )"
     )
     # Insert the new class right after kicad_default's own closing paren -
     # still inside the enclosing (network ...) block, as a sibling class,
     # not after it (that would be a syntax error Freerouting can't parse).
-    return content[:start] + block + power_class + content[end:]
+    return content[:start] + block + new_class + content[end:]
 
 
 def run_freerouting(dsn_path, ses_path, passes, allow_unrouted=False):
@@ -399,6 +410,12 @@ def _touches_layer(b, pos, net, layer_name):
                 return True
     return False
 
+# Freerouting sometimes leaves a zero-length segment behind.
+stubs = [t for t in list(b.Tracks()) if t.Type() == pcbnew.PCB_TRACE_T
+         and t.GetStart() == t.GetEnd()]
+for t in stubs:
+    b.Remove(t)
+
 dangling = [v for v in list(b.Tracks()) if v.Type() == pcbnew.PCB_VIA_T
             and not (_touches_layer(b, v.GetPosition(), v.GetNetname(), "F.Cu")
                      and _touches_layer(b, v.GetPosition(), v.GetNetname(), "B.Cu"))]
@@ -415,6 +432,12 @@ print(n_tracks, n_vias)
     # last "N M" line: swig leak warnings can follow it on stdout
     n_tracks, n_vias = [l for l in out.splitlines() if re.fullmatch(r"\d+ \d+", l.strip())][-1].split()
     print(f"Routed: {{n_tracks}} tracks, {{n_vias}} vias".format(n_tracks=n_tracks, n_vias=n_vias))
+
+    # The Save() above wrote a default project over PRO_PATH. Put the real
+    # one back before the pour is filled, or it fills at the default
+    # clearance right up against the Power netclass's nets.
+    if PRO_BACKUP:
+        shutil.copy2(PRO_BACKUP, PRO_PATH)
 
     minx, miny, maxx, maxy = board_outline_mm(out_path)
     m = BOARD_MARGIN_MM
@@ -464,6 +487,12 @@ def clear_of_holes(x, y):
     # hole-to-hole spacing (fill clearance only covers copper)
     return all(((hp.x - x) ** 2 + (hp.y - y) ** 2) ** 0.5 > hr + via_hole_r + pcbnew.FromMM(0.5)
                for hp, hr in holes)
+# Not inside a pad either: an SMD pad's mask opening (U5's tab) leaves the
+# via untented, and it wicks the solder away when the part is fitted.
+pads = [pd for fp in b.GetFootprints() for pd in fp.Pads()]
+def clear_of_pads(x, y):
+    p = pcbnew.VECTOR2I(int(x), int(y))
+    return not any(pd.HitTest(p, int(pad_r)) for pd in pads)
 def all_gnd(x, y):
     for dx, dy in ((0, 0), (pad_r, 0), (-pad_r, 0), (0, pad_r), (0, -pad_r),
                    (pad_r * 0.7, pad_r * 0.7), (-pad_r * 0.7, pad_r * 0.7),
@@ -478,7 +507,7 @@ x = pcbnew.FromMM({x0}) + step / 2
 while x < pcbnew.FromMM({x1}):
     y = pcbnew.FromMM({y0}) + step / 2
     while y < pcbnew.FromMM({y1}):
-        if clear_of_holes(x, y) and all_gnd(x, y):
+        if clear_of_holes(x, y) and clear_of_pads(x, y) and all_gnd(x, y):
             v = pcbnew.PCB_VIA(b)
             v.SetPosition(pcbnew.VECTOR2I(int(x), int(y)))
             v.SetWidth(pcbnew.FromMM({VIA_PAD_MM}))
@@ -496,7 +525,7 @@ b.Save({out_path!r})
 
 
 def main():
-    global PCB_PATH, PRO_PATH
+    global PCB_PATH, PRO_PATH, PRO_BACKUP
     ap = argparse.ArgumentParser()
     ap.add_argument("--passes", type=int, default=10, help="Freerouting max passes")
     ap.add_argument("--allow-unrouted", action="store_true",
@@ -511,6 +540,7 @@ def main():
     if os.path.exists(PRO_PATH):
         pro_backup = PRO_PATH + ".reroute-backup"
         shutil.copy2(PRO_PATH, pro_backup)
+    PRO_BACKUP = pro_backup
 
     try:
         with tempfile.TemporaryDirectory() as tmp:

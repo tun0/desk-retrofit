@@ -85,13 +85,13 @@ that file. Titles only, for a quick glance:
   U2.14, Q3/Q4, the grounded spare inputs), re-route. Done: synced with
   `gen/sync_pcb.py`, re-placed onto 70×85mm with low parts under the
   devkit, re-routed at fab rules (README §6.5 "Revision 2 layout"). Since
-  grown to 70×90mm, with every two-lead part lying flat.
+  grown to 70×92mm, with every two-lead part lying flat.
 - [x] Run `kicad-cli pcb drc --schematic-parity` before ordering, and add
   it to `make check`. Done: `gen/drc_check.py`, run by `make check`; fails
   on anything but silkscreen. Proven to fail with a footprint deleted.
 - [ ] Measure the female-header-plus-devkit-pin height before ordering:
   parts under the devkit assume ~11mm (README §6.5), not measured.
-- [ ] Re-parameterise `enclosure/shell.scad` for the 70×90mm board: pcb_h,
+- [ ] Re-parameterise `enclosure/shell.scad` for the 70×92mm board: pcb_h,
   the USB slot and both pigtail holes were measured on the old layout.
 - [ ] Before soldering the relays: on an unpowered SRD-05VDC-SL-C, beep
   COM to the contact pin that lands on the pad in line with A1 (the coil

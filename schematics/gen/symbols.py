@@ -297,7 +297,9 @@ MCU.pins_by_unit[1] = [
 # rendering puts a power-only unit's labels beside it, not above.
 MONO = import_symbol(f"{KICAD_SYMBOLS}/74xx.kicad_sym", "74LS123",
                      prefix="U", ref_dy=12.7, val_dy=10.16)
-MONO.footprint = "Package_DIP:DIP-16_W7.62mm"
+# Socketed (SHOPPING_LIST): the _Socket footprint's courtyard is the
+# socket body, so neighbours keep clear of it, not of the bare DIP.
+MONO.footprint = "Package_DIP:DIP-16_W7.62mm_Socket"
 # Real part: 74LS08 (74HC08, used everywhere else in this design, isn't
 # in this Kicad library snapshot at all - 74LS08 is a pin-compatible
 # placeholder pending a real part decision, see TODO.md). Quad 2-input
@@ -306,7 +308,7 @@ MONO.footprint = "Package_DIP:DIP-16_W7.62mm"
 # Ref/value both above the body, ref further out - see MONO's note.
 AND2 = import_symbol(f"{KICAD_SYMBOLS}/74xx.kicad_sym", "74LS08",
                      prefix="U", ref_dy=8.89, val_dy=6.35)
-AND2.footprint = "Package_DIP:DIP-14_W7.62mm"
+AND2.footprint = "Package_DIP:DIP-14_W7.62mm_Socket"  # socketed, see MONO
 # Gate driver is discrete instead of an IC: a complementary BJT push-pull
 # (BC337 NPN + BC327 PNP, both on hand already) driven by the AND gate's
 # 5V output through a base resistor. Output swings ~0.6V (off, well under

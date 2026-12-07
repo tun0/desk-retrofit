@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Place every footprint's silkscreen reference where it is readable.
 
+Also labels each terminal block with its pins, and adds a revision mark.
+
 Tries positions around each part (above, below, then beside it rotated,
 then anywhere near it) and takes the first that stays on the board, clear
 of pads, silkscreen lines and references already placed, off the part's
@@ -22,6 +24,11 @@ GAP = 0.15         # text to silk / text to text, mm
 PAD_GAP = 0.25     # text to pad edge (mask opening plus margin), mm
 EDGE_GAP = 0.5     # text to board edge, mm
 SIZES = (1.0, 0.8)  # preferred text height first; 0.8 only where 1.0 won't fit
+REVISION = "desk-retrofit rev 2"
+LABELS = {"TB5": "supply", "TB4": "motor", "TB2": "handset power",
+          "TB6": "ToF power", "TB3": "ToF bus", "TB1": "handset rockers"}
+LABEL_NETS = {"VIN": "+29V", "+3V3": "3V3", "MOT_1": "M1", "MOT_2": "M2",
+              "/SDA": "SDA", "/SCL": "SCL", "HND_A": "HA", "HND_B": "HB"}
 
 
 def mm(v):
@@ -59,10 +66,17 @@ def main():
     shutil.copy2(pro, pro + ".refs-backup")  # Save() can clobber it, see reroute_pcb.py
     try:
         b = pcbnew.LoadBoard(pcb)
+        # Board-level texts are regenerated on every run. Delete(), not
+        # Remove(): after Remove() this pcbnew build's SWIG wrappers return
+        # raw pointers (BOX2I and the like) for the rest of the run.
+        for d in [d for d in b.GetDrawings() if d.GetClass() == "PCB_TEXT"
+                  and d.GetLayer() == pcbnew.F_SilkS]:
+            b.Delete(d)
         edge = bbox_geom(b.GetBoardEdgesBoundingBox()).buffer(-EDGE_GAP)
         fps = list(b.GetFootprints())
 
         blocked = []
+        pad_nets = {}  # ref -> [(x, net)]; fp.Pads() isn't reliably iterable twice
         for fp in fps:
             if str(fp.GetFPID().GetLibItemName()).startswith("MountingHole"):
                 fp.Reference().SetVisible(False)
@@ -70,6 +84,8 @@ def main():
                 blocked.append(Point(xy(fp.GetPosition())).buffer(3.3))
             for pad in fp.Pads():
                 blocked.append(bbox_geom(pad.GetBoundingBox()).buffer(PAD_GAP))
+                pad_nets.setdefault(fp.GetReference(), []).append(
+                    (pad.GetPosition().x, pad.GetNetname()))
             for g in fp.GraphicalItems():
                 if g.GetLayer() != pcbnew.F_SilkS:
                     continue
@@ -77,10 +93,22 @@ def main():
                     blocked.append(silk_geom(g))
                 elif g.IsVisible():  # e.g. the diode footprints' "K" marker
                     blocked.append(bbox_geom(g.GetBoundingBox()).buffer(GAP))
-        # Silk over a via prints broken (clipped at the hole).
+        fixed = unary_union(blocked)
+        # Silk over a via prints broken (clipped at the hole). Pure GND
+        # stitching vias (no track ends on them) can make way for a
+        # terminal label, though: one of ~80 is worth less than a label
+        # saying which block carries 29V.
+        ends = {(t.GetStart().x, t.GetStart().y) for t in b.GetTracks() if t.GetClass() == "PCB_TRACK"}
+        ends |= {(t.GetEnd().x, t.GetEnd().y) for t in b.GetTracks() if t.GetClass() == "PCB_TRACK"}
+        stitches = []
         for t in b.GetTracks():
-            if isinstance(t, pcbnew.PCB_VIA):
-                blocked.append(Point(xy(t.GetPosition())).buffer(mm(t.GetWidth(pcbnew.F_Cu)) / 2 + PAD_GAP))
+            if t.GetClass() == "PCB_VIA":
+                g = Point(xy(t.GetPosition())).buffer(mm(t.GetWidth(pcbnew.F_Cu)) / 2 + PAD_GAP)
+                blocked.append(g)
+                if t.GetNetname() == "GND" and (t.GetPosition().x, t.GetPosition().y) not in ends:
+                    stitches.append((t, g))
+                else:
+                    fixed = fixed.union(g)
         obstacles = unary_union(blocked)
 
         # Big parts first: they have the fewest good spots.
@@ -97,21 +125,52 @@ def main():
                 court[fp.GetReference()] = Polygon(
                     [xy(o.CPoint(i)) for i in range(o.PointCount())]).buffer(0)
         placed = []
-        failed = []
-        for fp in sorted(fps, key=area, reverse=True):
-            ref = fp.Reference()
-            if not ref.IsVisible():
-                continue
+
+        def fits(item, own_ref, body, under_ok, obs):
+            g = bbox_geom(item.GetBoundingBox())
+            if not edge.contains(g) or g.intersects(obs):
+                return False
+            if any(g.intersects(p) for p in placed):
+                return False
+            if own_ref is None:
+                return True
+            if not under_ok and g.intersects(body):
+                return False
+            # Must read as this part's, not a neighbour's.
+            own = g.distance(court[own_ref])
+            return not any(g.distance(c) < own for k, c in court.items() if k != own_ref)
+
+        def put(item, fp, cands_for, obs=None):
+            """Try `cands_for(size)` positions at each text size; keep the
+            first that fits. Outside the part first: text under the body is
+            gone once the part is fitted, so under it only as a last resort."""
+            own_ref = fp.GetReference() if fp else None
+            body = None
+            if fp:
+                cy = fp.GetCourtyard(pcbnew.F_CrtYd).BBox()
+                # The devkit's courtyard is a U around the parts under it,
+                # but its board covers the whole box.
+                body = (bbox_geom(cy) if own_ref == "U1" else court[own_ref])
+            for size in SIZES:
+                item.SetTextSize(pcbnew.VECTOR2I_MM(size, size))
+                item.SetTextThickness(pcbnew.FromMM(0.15 if size >= 1 else 0.12))
+                cands = cands_for(size)
+                for under_ok in ((False, True) if fp else (False,)):
+                    for x, y, ang in cands:
+                        item.SetTextAngleDegrees(ang)
+                        item.SetPosition(pcbnew.VECTOR2I_MM(x, y))
+                        if fits(item, own_ref, body, under_ok,
+                                obstacles if obs is None else obs):
+                            placed.append(bbox_geom(item.GetBoundingBox()).buffer(GAP))
+                            return True
+            return False
+
+        def around(fp):
             cy = fp.GetCourtyard(pcbnew.F_CrtYd).BBox()
             l, t, r, bt = mm(cy.GetLeft()), mm(cy.GetTop()), mm(cy.GetRight()), mm(cy.GetBottom())
             cx, cyc = (l + r) / 2, (t + bt) / 2
-            done = False
-            # The devkit's courtyard is a U around the parts under it, but
-            # its board covers the whole box.
-            body = box(l, t, r, bt) if fp.GetReference() == "U1" else court[fp.GetReference()]
-            for size in SIZES:
-                ref.SetTextSize(pcbnew.VECTOR2I_MM(size, size))
-                ref.SetTextThickness(pcbnew.FromMM(0.15 if size >= 1 else 0.12))
+
+            def cands_for(size):
                 h = size / 2 + 0.2
                 cands = []
                 for y in (t - h, bt + h):
@@ -122,36 +181,74 @@ def main():
                 grid = [(l - 3 + i * 0.5, t - 3 + j * 0.5, ang)
                         for i in range(int((r - l + 6) / 0.5) + 1)
                         for j in range(int((bt - t + 6) / 0.5) + 1) for ang in (0, 90)]
-                cands += sorted(grid, key=lambda c: (c[0] - cx) ** 2 + (c[1] - cyc) ** 2)
-                # Outside the part first: a reference under the body is gone
-                # once the part is fitted. Under it only if nothing else fits.
-                for under_ok in (False, True):
-                    for x, y, ang in cands:
-                        ref.SetTextAngleDegrees(ang)
-                        ref.SetPosition(pcbnew.VECTOR2I_MM(x, y))
-                        g = bbox_geom(ref.GetBoundingBox())
-                        if not edge.contains(g) or g.intersects(obstacles):
-                            continue
-                        if any(g.intersects(p) for p in placed):
-                            continue
-                        if not under_ok and g.intersects(body):
-                            continue
-                        # Must read as this part's, not a neighbour's.
-                        own = g.distance(court[fp.GetReference()])
-                        if any(g.distance(c) < own for k, c in court.items()
-                               if k != fp.GetReference()):
-                            continue
-                        placed.append(g.buffer(GAP))
-                        done = True
-                        break
-                    if done:
-                        break
-                if done:
-                    break
-            if not done:
+                return cands + sorted(grid, key=lambda c: (c[0] - cx) ** 2 + (c[1] - cyc) ** 2)
+            return cands_for
+
+        def text(s):
+            t = pcbnew.PCB_TEXT(b)
+            t.SetText(s)
+            t.SetLayer(pcbnew.F_SilkS)
+            b.Add(t)
+            return t
+
+        failed = []
+        dropped = []
+
+        def drop_under(area_, why):
+            for v, g in list(stitches):
+                if g.intersects(area_):
+                    b.Delete(v)
+                    stitches.remove((v, g))
+                    dropped.append(why)
+        byref = {fp.GetReference(): fp for fp in fps}
+        # What each terminal block carries, before any reference claims the
+        # space: six identical blocks, and 29V on the wrong one kills the
+        # board. Pins in left-to-right order seen from the top.
+        for ref, label in LABELS.items():
+            fp = byref[ref]
+            pins = sorted(pad_nets[ref])
+            words = [LABEL_NETS.get(n, n) for _, n in pins]
+            # Centred on its own pins, so each word sits over the pin it
+            # names; never the free-roaming grid, which can drift over the
+            # neighbouring block and read as its label.
+            px = mm((pins[0][0] + pins[-1][0]) / 2)
+            cy = fp.GetCourtyard(pcbnew.F_CrtYd).BBox()
+            t, bt = mm(cy.GetTop()), mm(cy.GetBottom())
+
+            def label_cands(size, px=px, t=t, bt=bt):
+                h = 0.85 * size + 0.3  # a text's box is ~1.7x its size tall
+                return [(px + dx, y, 0) for y in (t - h, bt + h)
+                        for dx in (0, -0.5, 0.5, -1.0, 1.0)]
+            lbl = text(" ".join(words))
+            if not put(lbl, fp, label_cands, obs=fixed):
+                failed.append(f"{ref} label")
+                continue
+            drop_under(bbox_geom(lbl.GetBoundingBox()), ref)
+        # Big parts first: they have the fewest good spots.
+        for fp in sorted(fps, key=area, reverse=True):
+            if not fp.Reference().IsVisible():
+                continue
+            # Terminal block references may displace a stitching via too, so
+            # each lines up beside its block like the rest of the row.
+            tb = fp.GetReference() in LABELS
+            if not put(fp.Reference(), fp, around(fp), obs=fixed if tb else None):
                 failed.append(fp.GetReference())
+            elif tb:
+                drop_under(bbox_geom(fp.Reference().GetBoundingBox()), fp.GetReference())
+        # Revision mark, so this board can't be mistaken for revision 1.
+        bb = b.GetBoardEdgesBoundingBox()
+        bx, by = mm(bb.GetCenter().x), mm(bb.GetBottom())
+        grid = [(mm(bb.GetLeft()) + i * 0.5, mm(bb.GetTop()) + j * 0.5, 0)
+                for i in range(int(mm(bb.GetWidth()) / 0.5)) for j in range(int(mm(bb.GetHeight()) / 0.5))]
+        grid.sort(key=lambda c: (c[0] - bx) ** 2 + (c[1] - by) ** 2)
+        if not put(text(REVISION), None, lambda size: grid):
+            failed.append("revision mark")
+
+        if dropped:
+            pcbnew.ZONE_FILLER(b).Fill(b.Zones())
+            print(f"dropped {len(dropped)} stitching via(s) for {sorted(set(dropped))}")
         b.Save(pcb)
-        print(f"placed {len(placed)} references" + (f"; no spot for {failed}" if failed else ""))
+        print(f"placed {len(placed)} texts" + (f"; no spot for {failed}" if failed else ""))
     finally:
         shutil.move(pro + ".refs-backup", pro)
     sys.stdout.flush()

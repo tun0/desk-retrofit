@@ -48,7 +48,8 @@ them without explicit discussion.
    and that limit is the desk's only collision protection. The motor's thermal
    rating was chosen around it.
 4. **Boot state is defined by hardware.** R8/R9/R10 hold the drive lines safe
-   before firmware runs. They must stay on non-strapping GPIOs.
+   before firmware runs. They must stay on non-strapping GPIOs without an
+   internal pull-up at reset (GPIO39/MTCK has one; README §6.5).
 5. **ISENSE must be on ADC1.** ADC2 is unusable while WiFi is active.
 
 ## Conventions
@@ -94,7 +95,7 @@ schematics/    KiCad 7 format, symbols embedded, no external libs
                                   (rejected variants dropped once this was
                                   finalised — see APPENDIX §7)
                desk.kicad_pcb    <- the PCB layout, human-facing
-                                  (70x90mm, 2-layer, fab-ordered - README §6.5)
+                                  (70x92mm, 2-layer, fab-ordered - README §6.5)
                desk.kicad_pro    <- project settings, tracked deliberately
                                   (holds real DRC rules; NOT gitignored)
                fp-lib-table      <- registers gen/local.pretty/ as a footprint lib
@@ -108,7 +109,7 @@ schematics/    KiCad 7 format, symbols embedded, no external libs
                  local.pretty/     <- project-local footprints not in stock KiCad libs
                  sync_pcb.py       <- "Update PCB from Schematic", scripted (see its header)
                  reroute_pcb.py    <- strip-and-reroute the PCB from scratch (see its header)
-                 place_refs.py     <- places silkscreen references clear of pads/vias/silk
+                 place_refs.py     <- places silkscreen refs, terminal labels and the rev mark
                  drc_check.py      <- DRC + schematic parity per board, run by `make check`
                  netlist_text.py   <- renders a .kicad_sch as plain text
                  find_*.py         <- schematic-quality checkers, run via `make check`
@@ -151,7 +152,7 @@ Don't remove that line.
 ## Open work
 
 - **The revision-2 PCB is laid out but not yet ordered.** Synced to the
-  schematic and re-placed onto 70×90mm (README §6.5 "Revision 2 layout").
+  schematic and re-placed onto 70×92mm (README §6.5 "Revision 2 layout").
   Before ordering: measure the devkit header height, and re-parameterise
   the enclosure (see `TODO.md`). After any schematic change, run
   `gen/sync_pcb.py`, re-place what it stages, then `gen/reroute_pcb.py`

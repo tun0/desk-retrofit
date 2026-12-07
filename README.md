@@ -658,6 +658,8 @@ the chosen design in §4.
       The checklist gives no duration, so whether this happens on every
       reset or only when that boot mode is entered is not known; the
       move makes it moot. GPIO39/42 (DIR_A, PWM) are inputs in that table.
+      (GPIO39 later turned out to have an internal pull-up from reset,
+      which this table does not show; DIR_A moved to GPIO5, §6.5.)
     - **C3 1n → 47n, plus C8 100n at GPIO2.** 1n on U4's FILTER left
       ~80 kHz of bandwidth, so sensor noise and 20 kHz PWM ripple reached
       an ADC the firmware reads one sample at a time for end stops. 47n
@@ -795,7 +797,7 @@ Rough EUR incl. BTW, Netherlands. Prices are budgeting figures, not quotes.
 | Passives | resistors, caps | €4–8 |
 | 4x 2-position screw terminal | 2.54mm pitch, board-side termination (TB1, TB2, TB4, TB5) — see §6.4. Degson `DG308-2.54-02P-14-00A(H)`: 6 A (UL) / 8 A (IEC), so TB4/TB5 at 1.8 A are fine. Clamping range 0.5–1 mm²; thinner pigtail wire needs a ferrule or a folded-back end | €2–4 |
 | Mini-Fit Jr. housings + terminals | 2 mating pairs, each now on a short pigtail off the board rather than a board-mount connector — see §6.4 | €3–6 |
-| PCB, 70×90mm 2-layer, fab-ordered (revision 2) | a 70×100mm blank only for the milled variant, which is not laid out yet — see §6.5 | €5–10 |
+| PCB, 70×92mm 2-layer, fab-ordered (revision 2) | a 70×100mm blank only for the milled variant, which is not laid out yet — see §6.5 | €5–10 |
 | **Total** | | **€25–100** |
 
 Phase 2 adds ~€15–25 for a VL53L1X carrier and bracket. Sourcing detail
@@ -904,7 +906,7 @@ never needing a crimp tool during board assembly or rework.
 
 A hand-soldered 2-layer PCB (`schematics/desk.kicad_pcb`). It started as
 a self-milled 70×100mm board; revision 1 was fab-ordered, and revision 2 is
-laid out for a fab at 70×90mm (see "Revision 2 layout" below). The reason
+laid out for a fab at 70×92mm (see "Revision 2 layout" below). The reason
 for through-hole-only holds either way: no reflow equipment.
 Every substitution should preserve that, not just match electrically.
 Substitution criterion is the **package**, not just the part:
@@ -960,7 +962,7 @@ application circuit (identical circuit on both parts' datasheets, not
 just the Pololu board). Both are now discrete parts on the main schematic
 instead (C2, C3) - see NETLIST.md.
 
-**Revision 2 layout.** Re-placed from scratch onto a 70×90mm fab board
+**Revision 2 layout.** Re-placed from scratch onto a 70×92mm fab board
 (was 70×100). What changed, and why:
 
 - *Low parts sit under the devkit.* The devkit band alone took 37 of the
@@ -992,8 +994,9 @@ instead (C2, C3) - see NETLIST.md.
   the outline is normally just clipped (assumed, not confirmed with the
   fab). JLCPCB publishes no silk-to-edge rule (checked
   2026-12-07; only pad-to-silk 0.15mm and copper-to-edge 0.2mm).
-- *Buck and ground, after an independent review.* D7 and C4 sit next to
-  U5's pins (TI's layout guidance), /SW is routed 1.0mm, U5's tab
+- *Buck and ground, after an independent review.* D7's cathode and C4 sit
+  next to U5's pins (TI's layout guidance; D7's anode, lying flat at
+  12.7mm, ends up ~14mm from C4's ground, see the next review below), /SW is routed 1.0mm, U5's tab
   and the motor-return pads connect solid rather than through thermal
   spokes (U5's pin 3 lead was solid too, but the tab is the same node
   and carries the heat; solid, the thin lead was the likeliest cold
@@ -1003,6 +1006,52 @@ instead (C2, C3) - see NETLIST.md.
   /SW from U5 to D7 through a via and back; it was put on F.Cu by hand
   (a via in the switch node is inductance in the fast-edge loop, for
   nothing). A re-route can bring the via back, so check after one.
+- *Second review: five adversarial passes (two models, circuit and PCB
+  each, plus firmware and docs), 2026-12-07.* Nothing board-killing was
+  found. What changed on the board:
+  - *KICK drives U2's B input, A is grounded.* With KICK on A and B/Clr
+    tied high, U2 idled at A=L, B=H, where Clr rising with +5V at
+    power-up is a trigger (74HCT123 truth table), and so is KICK falling
+    through R12 when the ESP32 resets mid-kick: WDOG high for ~100ms with
+    no kick. R8–R10 still held the drive off, but invariant 1 said the
+    kick must come from the control loop. Idling at A=L, B=L, neither
+    fires; the firmware's toggle works the same on B's rising edge.
+  - *DIR_A moved GPIO39 → GPIO5.* GPIO39 is MTCK, whose ~45k internal
+    pull-up is on from reset until firmware sets the pin up (ESP32-S3
+    datasheet Table 2-1, note 7). Against R8's 10k that held DIR_A at
+    ~0.6V, near the HCT08's 0.8V VIL max, so R8 alone (invariant 4) no
+    longer guaranteed it. R8 = 2k2 would also have fixed it, but a new
+    value to buy; GPIO5 has no reset pull.
+  - *C5 on a 10mm/5mm footprint.* The part bought (Samwha
+    `RD1V477M10016BB`) is 10×16mm at 5mm pitch; the 8mm/3.5mm footprint
+    would have bent its leads and put the can against L1.
+  - *U2/U3 on the `_Socket` footprints.* They are socketed; on the bare
+    DIP footprint a socket body left ~0.1mm to C6/R7, which DRC could not
+    see. U3 and the resistor columns moved 0.4–0.8mm right.
+  - *29V nets get 0.4mm clearance, +5V is 0.8mm.* A "Power" netclass in
+    `desk.kicad_pro` (so DRC checks it, and `reroute_pcb.py` routes to
+    it): at 0.2mm, a solder bridge between a 29V track and +5V would take
+    out the ESP32, U2, U3 and U4. +5V was 0.3mm end to end.
+  - *No stitching via inside a pad.* Two sat in U5's tab, where the mask
+    opening leaves them untented to wick solder from the joint.
+  - *Fab rules closer to JLCPCB's* (copper-to-edge 0.3, hole clearance
+    0.25, hole-to-hole 0.5, via ring 0.15), so `make check` would catch a
+    regression; the board already met them.
+  - *Labels and a revision mark.* Six identical terminal blocks, and 29V
+    on TB2/TB4/TB6 kills the board: each now says what its pins carry,
+    left to right as seen from the top ("+29V GND", "M1 M2", "GND 3V3",
+    "SDA SCL", "HB HA"), centred on its own pins. The top row had no
+    room for that between the blocks and the devkit header, so the board
+    grew 2mm to 70×92mm. A label may displace a GND stitching via (three
+    did). "desk-retrofit rev 2" tells it apart from the first board.
+
+  Not changed, and why: D7 was left where it is. Flipping it puts the
+  anode by U5 but the cathode 12.7mm away, so /SW gets long instead, and
+  C4, L1, D1 and U5's tab leave no spot nearer C4's ground; the two PCB
+  reviews measured the loop alike (~74–90mm²) and one judged it fine for
+  the LM2576's 52kHz. FB still taps +5V at L1, not C5 (the fixed-5V
+  part's divider is internal and low impedance; one review put the extra
+  ripple at ~7mV). No ceramic was added on VSW near D1 (EMI only).
 - *Tooling.* `gen/sync_pcb.py` does "Update PCB from Schematic" from the
   command line; `make check` now runs `drc_check.py`, which fails on
   anything but silkscreen, schematic parity included (the check whose
@@ -1021,7 +1070,9 @@ instead (C2, C3) - see NETLIST.md.
   Hongfa pads), the Phoenix MPT 2.54mm block for TB1–TB6 (same pins and
   outline), and `schematics/3dmodels/` for L1, a plain ring at the
   DPT330A3's 16.5 × 9mm. U2/U3 show their sockets with the chip lifted
-  4mm, onto the socket model's top. The overrides live in the board file, so `sync_pcb.py`
+  4mm, onto the socket model's top. U4 shows what is fitted: two 1×4 pin
+  strips (flipped, long pins into the socket), a plain green adapter
+  board from `schematics/3dmodels/`, and the SOIC-8 on it. The overrides live in the board file, so `sync_pcb.py`
   drops them for any footprint it swaps or `--refresh`es.
 
 A single-sided milled variant was tried and set aside. With pads made
@@ -1317,7 +1368,7 @@ the one already built.
 | `CLAUDE.md` | Project context for Claude Code |
 | `SHOPPING_LIST.md` | Purchase-ready BOM, grouped by supplier — see §6 for the narrative version |
 | `schematics/desk.kicad_sch` / `.pdf` / `.svg` | **The chosen schematic design** |
-| `schematics/desk.kicad_pcb` | **The chosen PCB layout** — 70×90mm, 2-layer, fab-ordered (§6.5) |
+| `schematics/desk.kicad_pcb` | **The chosen PCB layout** — 70×92mm, 2-layer, fab-ordered (§6.5) |
 | `schematics/NETLIST.md` | Connectivity reference, generated + annotated |
 | `schematics/gen/` | Generator and its dependencies — see `CLAUDE.md` |
 | `enclosure/shell.scad` / `.stl` | 3D-printable enclosure (single open-bottom shell) — component clearance is an estimate, see the file's own header comment |

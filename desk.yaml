@@ -34,7 +34,7 @@ cover:
     id: desk1
     pwm: motor_pwm
     relay_up:
-      number: GPIO39       # DIR_A
+      number: GPIO5        # DIR_A
       inverted: false      # fixed by this board's own drive polarity, see README §7.3/§6.3
     relay_down:
       number: GPIO41       # DIR_B (GPIO40 until board revision 2, README §5 item 14)
