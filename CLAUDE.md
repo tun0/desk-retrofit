@@ -98,6 +98,7 @@ schematics/    KiCad 7 format, symbols embedded, no external libs
                desk.kicad_pro    <- project settings, tracked deliberately
                                   (holds real DRC rules; NOT gitignored)
                fp-lib-table      <- registers gen/local.pretty/ as a footprint lib
+               3dmodels/         <- render-only models KiCad doesn't ship (README §6.5)
                NETLIST.md      <- connectivity reference, human-facing
                gen/            <- generator + its dependencies (machine-facing)
                  sch.py            <- the schematic generator

@@ -1014,6 +1014,15 @@ instead (C2, C3) - see NETLIST.md.
   other. It runs after `reroute_pcb.py` and avoids vias too: run first, it
   left nine references on GND stitching vias, where the hole breaks the
   printed text.
+- *3D models, for the render only.* KiCad 10 names models it doesn't ship
+  for the Hongfa relay, the Xinya terminal block and the Vishay toroid, so
+  the board overrides them per footprint: the Sanyou SRD model for K1/K2
+  (the fitted Songle SRD-05VDC-SL-C is the same SRD body; offset −2/−6mm onto the
+  Hongfa pads), the Phoenix MPT 2.54mm block for TB1–TB6 (same pins and
+  outline), and `schematics/3dmodels/` for L1, a plain ring at the
+  DPT330A3's 16.5 × 9mm. U2/U3 show their sockets with the chip lifted
+  4mm, onto the socket model's top. The overrides live in the board file, so `sync_pcb.py`
+  drops them for any footprint it swaps or `--refresh`es.
 
 A single-sided milled variant was tried and set aside. With pads made
 bottom-only and top-side runs turned into wire jumpers, the same placement
