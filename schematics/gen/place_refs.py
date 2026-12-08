@@ -22,6 +22,7 @@ from shapely.ops import unary_union
 
 GAP = 0.15         # text to silk / text to text, mm
 PAD_GAP = 0.25     # text to pad edge (mask opening plus margin), mm
+OWNER_MARGIN = 0.5  # a reference sits this much nearer its own part than any other, mm
 EDGE_GAP = 0.5     # text to board edge, mm
 SIZES = (1.0,)       # JLCPCB's minimum text height
 STROKE = 0.16        # just over JLCPCB's 0.153mm minimum line width
@@ -157,9 +158,14 @@ def main():
                 return False
             if own_ref == "U1" and g.distance(u1_silk) > 0.6:
                 return False
-            # Must read as this part's, not a neighbour's.
+            # Must read as this part's, not a neighbour's: clearly nearer
+            # its own body. A tie (a reference midway between two identical
+            # resistors) reads either way, and a swapped 1k/10k there
+            # silently disables a drive line.
             own = g.distance(court[own_ref])
-            return not any(g.distance(c) < own for k, c in court.items() if k != own_ref)
+            margin = OWNER_MARGIN if item.GetClass() == "PCB_FIELD" else 0.0
+            return not any(g.distance(c) < own + margin
+                           for k, c in court.items() if k != own_ref)
 
         def put(item, fp, cands_for, obs=None, unders=None):
             """Try `cands_for(size)` positions at each text size; keep the

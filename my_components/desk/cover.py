@@ -8,9 +8,21 @@ import esphome.codegen as cg
 import esphome.config_validation as cv
 from esphome import pins
 import esphome.final_validate as fv
-from esphome.components import cover, output
+from esphome.core import CORE
+from esphome.components import cover, ota, output
 from esphome.components.esp32 import include_builtin_idf_component
-from esphome.const import CONF_ID, CONF_INVERTED, CONF_MAX_POWER, CONF_MIN_POWER
+from esphome.const import (
+    CONF_ID,
+    CONF_INVERTED,
+    CONF_MAX_POWER,
+    CONF_MIN_POWER,
+    CONF_MODE,
+    CONF_NUMBER,
+    CONF_PIN,
+    CONF_POWER_SUPPLY,
+    CONF_PULLDOWN,
+    CONF_PULLUP,
+)
 
 AUTO_LOAD = ["cover"]
 
@@ -42,6 +54,19 @@ def _not_inverted(value):
 
 OUTPUT_PIN = cv.All(pins.gpio_output_pin_schema, _not_inverted)
 
+
+def _current_pin(value):
+    # A pin schema rather than a bare number, so ESPHome's pin-reuse check
+    # sees it. ADC1 only (GPIO1-10 on the S3): ADC2 is unusable with WiFi on.
+    conf = pins.internal_gpio_input_pin_schema(value)
+    if not 1 <= conf[CONF_NUMBER] <= 10:
+        raise cv.Invalid("must be an ADC1 pin, GPIO1-10 on the S3")
+    if conf.get(CONF_INVERTED) or conf[CONF_MODE].get(CONF_PULLUP) or conf[
+        CONF_MODE
+    ].get(CONF_PULLDOWN):
+        raise cv.Invalid("must not be inverted or pulled: it reads U4's output")
+    return conf
+
 CONFIG_SCHEMA = (
     cover.cover_schema(DeskCover).extend(
         {
@@ -50,14 +75,14 @@ CONFIG_SCHEMA = (
             cv.Required(CONF_RELAY_UP): OUTPUT_PIN,
             cv.Required(CONF_RELAY_DOWN): OUTPUT_PIN,
             cv.Required(CONF_WATCHDOG_PIN): OUTPUT_PIN,
-            # ADC1 only (GPIO1-10 on the S3): ADC2 is unusable with WiFi on.
-            cv.Required(CONF_CURRENT_PIN): cv.int_range(min=1, max=10),
+            cv.Required(CONF_CURRENT_PIN): _current_pin,
             # motion
-            # Floors: a ramp under ~50 ms is no soft start, and settle_ms is
-            # the relay sequencing rule's current-decay time (README §4.5).
+            # Floors: a faster ramp up takes duty steps too coarse for the
+            # current cap to hold (README §7.2); settle_ms is the relay
+            # sequencing rule's current-decay time (README §4.5).
             # Ceilings: a ramp is a soft start, not a slow mode; C4's ripple
             # rating assumes partial duty lasts under a second or so.
-            cv.Optional(CONF_RAMP_UP_MS, default=500): cv.int_range(min=50, max=2000),
+            cv.Optional(CONF_RAMP_UP_MS, default=500): cv.int_range(min=200, max=2000),
             cv.Optional(CONF_RAMP_DOWN_MS, default=300): cv.int_range(min=50, max=2000),
             cv.Optional(CONF_SETTLE_MS, default=50): cv.int_range(min=50),
             # safety
@@ -76,13 +101,17 @@ CONFIG_SCHEMA = (
 
 def _final_validate(config):
     # set_duty_(0) must mean the FET is off, and 1 fully on (the stall rule
-    # assumes full duty): inverted, min_power or max_power on the PWM
-    # output would break both.
+    # assumes full duty): inverting the output or its pin, min_power or
+    # max_power would break both, and a power_supply could drop the rail
+    # the gate driver needs while the task still thinks it drives.
     full = fv.full_config.get()
     out = full.get_config_for_path(full.get_path_for_id(config[CONF_PWM])[:-1])
-    for key in (CONF_INVERTED, CONF_MIN_POWER, CONF_MAX_POWER):
+    for key in (CONF_INVERTED, CONF_MIN_POWER, CONF_MAX_POWER, CONF_POWER_SUPPLY):
         if out.get(key):
             raise cv.Invalid(f"the '{CONF_PWM}' output must not set '{key}'")
+    pin = out.get(CONF_PIN)
+    if isinstance(pin, dict) and pin.get(CONF_INVERTED):
+        raise cv.Invalid(f"the '{CONF_PWM}' output's pin must not be inverted")
     return config
 
 
@@ -109,7 +138,10 @@ async def to_code(config):
         pin = await cg.gpio_pin_expression(config[key])
         cg.add(setter(pin))
 
-    cg.add(var.set_current_channel(config[CONF_CURRENT_PIN]))
+    cg.add(var.set_current_channel(config[CONF_CURRENT_PIN][CONF_NUMBER]))
+    # Lets the desk stop before an OTA's flash erase stalls the control task.
+    if "ota" in CORE.loaded_integrations:
+        ota.request_ota_state_listeners()
     cg.add(var.set_ramp_ms(config[CONF_RAMP_UP_MS],
                            config[CONF_RAMP_DOWN_MS]))
     cg.add(var.set_settle_ms(config[CONF_SETTLE_MS]))

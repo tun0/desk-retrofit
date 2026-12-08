@@ -72,7 +72,7 @@ VIA_DRILL_MM = 0.6
 # (current-limited, but "2 min continuous at half load" is a real,
 # documented duty mode, not just brief pulses). 1.0mm covers 1.8A with
 # ~5 C rise. At partial duty the motor loop could carry more than the
-# supply current, but the firmware ramp caps it (README 7.2); 1.3mm and
+# supply current, but the firmware caps it (README 7.2); 1.3mm and
 # 1.5mm left nets unroutable once vias kept 1mm from other pads.
 # These have to be their own Specctra DSN class (pulled out
 # of kicad_default's member list below), not just a bigger number
@@ -106,9 +106,14 @@ ZONE_THERMAL_GAP_MM = 0.3
 STITCH_PITCH_MM = 5.0
 # Vias keep this far from any other net's pad (desk.kicad_dru). Freerouting
 # has no via-to-pin rule, so the DSN draws each via padstack inflated by
-# the difference from its class clearance; the padstack name, which is
-# what KiCad's SES import sizes the via from, stays the real size.
+# the difference from its class clearance. KiCad's SES import keeps that
+# inflated diameter (only the drill comes from the padstack name), so
+# import_ses_and_zone() sets every via back to its real size.
 VIA_TO_FOREIGN_PAD_MM = 1.0
+# 29V copper keeps this far from a logic pad, and logic copper from a 29V
+# pad (desk.kicad_dru). Freerouting has only class-pair clearances, which
+# also hold wire to wire, so it routes to more than DRC asks.
+POWER_TO_LOGIC_MM = 1.0
 BOARD_MARGIN_MM = 2.0
 
 # MountingHole_* footprints (H1-H4) use a single NPTH pad (no copper
@@ -313,7 +318,26 @@ assert ok, "ExportSpecctraDSN failed"
                            POWER_CLEARANCE_MM, via=_power_via_name())
     content = _split_class(content, "supply_nets", SUPPLY_NETS, SUPPLY_TRACK_WIDTH_MM,
                            CLEARANCE_MM)
+    # GND is exempt from POWER_TO_LOGIC_MM, so it needs a class of its own.
+    content = _split_class(content, "gnd_net", ("GND",), TRACK_WIDTH_MM, CLEARANCE_MM)
+    content = _add_class_clearance(content, "power_nets", ("kicad_default", "supply_nets"),
+                                   POWER_TO_LOGIC_MM)
     open(dsn_path, "w").write(content)
+
+
+def _add_class_clearance(content, cls, others, clearance_mm):
+    """Freerouting's class-pair clearance: wires and pins of `cls` keep
+    `clearance_mm` from those of each class in `others`. Goes last inside
+    the (network ...) block, after the classes it names."""
+    start = content.find("(network")
+    if start == -1:
+        sys.exit("could not find network block in exported DSN")
+    end = _find_matching_paren(content, start)
+    rules = "".join(
+        f"\n    (class_class (classes {cls} {o})\n"
+        f"      (rule (clearance {int(clearance_mm * 1000)}))\n    )"
+        for o in others)
+    return content[:end - 1] + rules + "\n  " + content[end - 1:]
 
 
 
@@ -417,8 +441,12 @@ def run_freerouting(dsn_path, ses_path, passes, allow_unrouted=False):
     )
     log = result.stdout + result.stderr
     print(log[-1500:])
+    # Unrouted only: Freerouting's class-pair clearance (POWER_TO_LOGIC_MM)
+    # also counts pin to pin inside one footprint (Q5's gate beside its
+    # drain), which no route can fix and DRC's rule exempts. DRC judges
+    # clearance instead.
     m = re.findall(r"(\d+) unrouted and (\d+) violations", log)
-    if not m or m[-1] != ("0", "0"):
+    if not m or m[-1][0] != "0":
         if not allow_unrouted:
             sys.exit("Freerouting did not fully complete - see log above "
                      "(--allow-unrouted saves the partial result, for DRC to name what is left)")
@@ -432,6 +460,14 @@ import pcbnew
 b = pcbnew.LoadBoard({clean_path!r})
 ok = pcbnew.ImportSpecctraSES(b, {ses_path!r})
 assert ok, "ImportSpecctraSES failed"
+# The DSN padstacks are inflated (VIA_TO_FOREIGN_PAD_MM) and the import
+# keeps that diameter: set each via back to its class's real size.
+power_nets = {POWER_NETS!r}
+for t in b.Tracks():
+    if t.Type() == pcbnew.PCB_VIA_T:
+        pw = t.GetNetname() in power_nets
+        t.SetWidth(pcbnew.FromMM({POWER_VIA_PAD_MM} if pw else {VIA_PAD_MM}))
+        t.SetDrill(pcbnew.FromMM({POWER_VIA_DRILL_MM} if pw else {VIA_DRILL_MM}))
 print("via sizes", sorted({{(pcbnew.ToMM(t.GetWidth(pcbnew.F_Cu)), pcbnew.ToMM(t.GetDrill()))
                             for t in b.Tracks() if t.Type() == pcbnew.PCB_VIA_T}}))
 

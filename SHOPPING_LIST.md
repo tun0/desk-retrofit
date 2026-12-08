@@ -8,7 +8,7 @@ Board revision 2 reuses every part of the assembled revision-1 board (README §5
 
 - [x] 10k — qty 4 (R8, R9, R1, R10)
 - [x] 20k — qty 1 (R2)
-- [x] 100k — qty 3 (R7, R5, R6) — R5/R6 are 4k7 in board revision 2, see below
+- [x] 100k — qty 3 (R7, R5, R6) — R5/R6 are 5k6 in board revision 2, see below
 - [x] 4k7 — qty 2 (R3, R4) — R3/R4 are 1k in board revision 2, see below
 - [x] 1k — qty 1 (R11)
 - [ ] 10k — qty 1 (R13: Q5 gate bleed, board revision 2). Likely already on hand from the R8–R10 batch.
@@ -16,13 +16,14 @@ Board revision 2 reuses every part of the assembled revision-1 board (README §5
 - [ ] 1k — qty 4 (R14–R17: series on KICK/DIR_A/DIR_B/PWM). Possibly on hand from the R11 batch.
 - [ ] 100k — qty 3 (R18: WDOG pulldown; R19/R20: Q3/Q4 gate pulldowns). Likely on hand.
 - [ ] 10Ω — qty 1 (R21: Q5 series gate resistor). New value.
-- [ ] 1k — qty 2 (R3, R4: rocker series resistors, board revision 2; with R5/R6 they pass ~0.6 mA through a pressed rocker instead of ~0.1 mA). Possibly on hand from the R11 batch.
-- [ ] 4k7 — qty 2 (R5, R6: rocker pull-ups, board revision 2). On hand: the 4k7s from R3/R4.
+- [ ] 1k — qty 2 (R3, R4: rocker series resistors, board revision 2, protecting the GPIOs). Possibly on hand from the R11 batch.
+- [x] 4k7 — qty 2 (R5, R6: rocker pull-ups, board revision 2). Superseded: R5/R6 are 5k6, see next line.
+- [ ] 5k6 — qty 2 (R5, R6: rocker pull-ups on the handset side, board revision 2; ~0.6 mA through a pressed rocker, which reads low up to ~1.8 kΩ of contact resistance). New value.
 
 ## Capacitors (THT)
 
 - [x] 220µF, ≥50V — qty 1 (C4) — superseded in board revision 2, see next line
-- [x] 220µF, ≥63V, low-ESR — qty 1 (C4, board revision 2: carries the motor PWM's ripple, held under its 0.88 A rms rating by the ramp's current cap (README §7.2), and 50 V sat at D4's clamp voltage). Covered by the TME order: Nichicon `UPW1J221MPD` ×2, 220 µF 63 V low-impedance.
+- [x] 220µF, ≥63V, low-ESR — qty 1 (C4, board revision 2: carries the motor PWM's ripple, held near its 0.88 A rms rating for under a second by the firmware's current cap (README §7.2), and 50 V sat at D4's clamp voltage). Covered by the TME order: Nichicon `UPW1J221MPD` ×2, 220 µF 63 V low-impedance.
 - [x] 220µF, ≥10V — qty 1 (C5) — superseded in board revision 2, see next line
 - [x] 470µF, ≥10V — qty 1 (C5, above the LM2576's ~234 µF stability minimum). Covered by the TME order's capacitor stock: Samwha `RD1V477M10016BB` ×3, 470 µF 35 V, 10×16 mm, 5 mm pitch (the board footprint matches). General-purpose rather than low-ESR, which the LM2576 tolerates.
 - [x] 2.2µF — qty 1 (C1). Must be X7R (or film): it sets the ~100 ms watchdog, and a Y5V/Z5U can lose most of its capacitance. Check the part in hand (TODO).
@@ -91,7 +92,7 @@ Also needed: crimp tool, wire for the two pigtails + coupler (20-22 AWG).
 
 ## PCB / CNC
 
-- [ ] PCB, revision 2: 70×92 mm, 2-layer, from a fab (JLCPCB or similar), gerbers from `schematics/desk.kicad_pcb`. Not yet ordered (see TODO.md for what to check first).
+- [ ] PCB, revision 2: 70×104 mm, 2-layer, from a fab (JLCPCB or similar), gerbers from `schematics/desk.kicad_pcb`. Not yet ordered (see TODO.md for what to check first).
 - [ ] 70×100mm copper-clad blank, double-sided, 1.5mm, pre-cut to size (no separate cutout pass, see mill.tcl) — only for a single-sided milled variant, which needs its own placement (TODO.md); not for the revision-2 fab board. ASIN `B07RFRVTGB` is a 150×100mm sheet, so it needs re-sourcing at this size.
 - [ ] CNC V-bit, 1/8" shank, 15° — Genmitsu `70V15` (Amazon.nl `B07P99C2FH`) — milled variant only, as above
 - [x] End mill set, 10pcs, 0.8-3mm, 1/8" shank — Genmitsu Nano Blue Coat (Amazon.nl `B07P7LGQJ6`) — ordered; originally for the (now-removed) cutout pass, repurposed as the single bit for drilling all hole diameters via circular toolpaths (see mill.tcl) - the 6 vias that were smaller than this set's 0.8mm minimum were widened to 0.8mm in the design instead of sourcing a separate small bit

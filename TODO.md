@@ -86,13 +86,28 @@ that file. Titles only, for a quick glance:
   U2.14, Q3/Q4, the grounded spare inputs), re-route. Done: synced with
   `gen/sync_pcb.py`, re-placed onto 70×85mm with low parts under the
   devkit, re-routed at fab rules (README §6.5 "Revision 2 layout"). Since
-  grown to 70×92mm, with every two-lead part lying flat.
+  grown to 70×92mm, with every two-lead part lying flat, then to 70×104mm
+  for the 1mm 29V-to-logic clearance.
 - [x] Run `kicad-cli pcb drc --schematic-parity` before ordering, and add
   it to `make check`. Done: `gen/drc_check.py`, run by `make check`; fails
   on anything but silkscreen. Proven to fail with a footprint deleted.
+- [x] Third review round, board: router vias came in at the inflated
+  2.4mm (now reset to real size after SES import); 29V copper sat 0.5mm
+  from hand-soldered logic pads (now a 1mm DRC rule both ways, board grown
+  to 70×104mm to route it); C2 turned so U4's bypass loop is short;
+  references must sit 0.5mm nearer their own part than any other; R5/R6
+  moved to the handset side as 5k6 (README §4.3).
+- [ ] Check Q5's 1.1mm holes against the IRLZ44N's lead size before
+  ordering: TO-220 leads are up to ~0.9×0.5mm, so a 1.1mm hole is tight
+  for a plated drill tolerance.
+- [ ] Consider a small cap or TVS on HND_A/HND_B at TB1: the handset cable
+  is ~2m of unshielded wire into a GPIO, with only R3/R4 (1k) in series.
+- [ ] Accepted, recheck if EMI or WiFi range is poor: the PWM loop (Q5
+  drain to D1 by way of K2's contacts) encloses ~110mm²; GND pour comes
+  within ~5mm of the antenna on either side; MOT_1/MOT_2 run under U4.
 - [ ] Measure the female-header-plus-devkit-pin height before ordering:
   parts under the devkit assume ~11mm (README §6.5), not measured.
-- [ ] Re-parameterise `enclosure/shell.scad` for the 70×92mm board: pcb_h,
+- [ ] Re-parameterise `enclosure/shell.scad` for the 70×104mm board: pcb_h,
   the USB slot and both pigtail holes don't match this layout.
 - [ ] Before soldering the relays: on an unpowered SRD-05VDC-SL-C, beep
   COM to the contact pin that lands on the pad in line with A1 (the coil
@@ -102,7 +117,9 @@ that file. Titles only, for a quick glance:
   MRET, shorting the winding), but reverses direction until `desk.yaml`'s
   `relay_up`/`relay_down` are swapped.
 - [ ] U4 carries the full motor current, ~1.8 A (up to ~4.5 A on a blocked
-  start if the ramp's current cap failed), through its DIP-8 socket and the
+  start if the firmware's current cap failed), and the brake current when
+  the relays release onto a motor still turning (back-EMF over the 2.5 Ω
+  winding, up to ~9 A for a few ms), through its DIP-8 socket and the
   SOIC adapter (two contacts per side,
   stamped contacts ~1 A each): solder the adapter straight in (the board's
   1.0mm holes take its square header pins), or socket it as on revision 1
@@ -154,6 +171,18 @@ that file. Titles only, for a quick glance:
   now runs on core 1.
 - [x] Travel timeout raised to 35 s (full travel is ~20 s at the nominal
   speed, slower under load).
+- [x] The ramp's current cap only paused the duty, and a blocked motor at a
+  held partial duty still climbs toward ~4.5 A; `STOPPING` had no cap at
+  all. Both now cut the duty 10% per tick at `stall_current`, and a ramp
+  faults once it stops gaining for `stall_ms` + `ramp_up_ms` (README §7.2).
+- [x] The current zero started at 2500 mV and converged in seconds; it is
+  now seeded from 64 samples at boot.
+- [x] An OTA's flash erase stalled the control task mid-move, so the
+  hardware watchdog stopped the desk with no ramp. The start of an OTA now
+  ramps the desk down and blocks moves until it ends.
+- [x] Config validation: the PWM pin's own `inverted` and the output's
+  `power_supply` are rejected, `current_pin` is a pin schema (so the
+  pin-reuse check sees it), and `ramp_up_ms` is at least 200 ms.
 - [ ] Flash-test these changes (they compile cleanly on ESPHome 2026.10.2);
   bench-test the late-tick fault by blocking the task for > 40 ms mid-move.
 - [ ] Watchdog readback: R7 open, C1 shorted or leakage at U2.15 holds WDOG
@@ -164,10 +193,16 @@ that file. Titles only, for a quick glance:
   catches the assembly-time cases.
 - [ ] Scope Q5's gate at 20 kHz: R21 (10Ω) damps the follower; change it if
   it still rings.
-- [ ] Bench the ramp's current cap: start against a blocked leg (current
-  stays at `stall_current`, then "stall during ramp"), and a heavy-load
-  raise (no false trip; if it trips, the cap needs a margin above the
-  stall rule).
+- [ ] Bench the current cap: start against a blocked leg (current
+  stays at `stall_current`, then "stall during ramp" after ~0.8 s), hit an
+  obstruction mid-ramp and release the rocker just after (current falls
+  back to `stall_current` within ~50 ms, in `STOPPING` too), and a
+  heavy-load raise (no false trip).
+- [ ] Scope U2's Q during the watchdog bench test: TI's retrigger-time
+  formula puts trt near 9.7 ms at 100k/2.2 µF, about the 10 ms kick
+  period. If it holds for a cap this large, every other kick is ignored:
+  still safe (U2 times out ~100 ms after the last accepted kick), but
+  the 40 ms late-tick rule then has ~8 ms margin, not ~60.
 - [ ] At bring-up, measure 3V3 at the devkit during WiFi transmit with the
   motor running: the clone's Schottky plus the AMS1117's dropout leave
   little margin on a low-tolerance buck.

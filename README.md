@@ -391,12 +391,16 @@ firmware compares the current's magnitude, not its sign.
 
 Permanently removed from the motor circuit. The board feeds it **3.3 V** and
 reads the rockers as dry contacts — high at rest through the OEM NC contact,
-low when pressed. A pressed rocker passes ~0.6 mA (R3/R4 1k in series, R5/R6
-4k7 pull-ups): these are the OEM power contacts, worn by years of switching
-the motor, and at the ~0.1 mA of a 100k pull-up they could read
-intermittently. The pressed level is ~0.6 V against the ESP32's 0.83 V
-threshold; the GPIOs' own pull-ups stay off, or they would raise it. Same cable, same connectors, different job. The tactile
-up/down survives alongside the screen.
+low when pressed. A pressed rocker passes ~0.6 mA (R5/R6, 5k6 pull-ups on
+the handset side of R3/R4): these are the OEM power contacts, worn by years
+of switching the motor, and at the ~0.1 mA of a 100k pull-up they could read
+intermittently. With the pull-ups there, only the contact and cable
+resistance divide against 5k6, so a press reads low (under the ESP32's
+0.83 V threshold) up to ~1.8 kΩ of it; with them on the GPIO side, R3/R4
+sat in the divider too and the limit was ~570 Ω. R3/R4 (1k) now only
+protect the GPIOs. The GPIOs' own pull-ups stay off, or they would raise
+the pressed level.
+Same cable, same connectors, different job.
 
 ### 4.4 Current sensing
 
@@ -692,8 +696,9 @@ the chosen design in §4.
       inside one 5 ms loop.
     - **C4 → 63 V low-ESR.** Its 50 V rating sat at D4's clamp voltage, and
       the motor PWM's ripple runs through it. On a blocked start that ripple
-      reached ~2 A rms, over twice the 0.88 A rating, until the ramp started
-      capping motor current (§7.2), which holds it under ~0.85 A rms.
+      reached ~2 A rms, over twice the 0.88 A rating, until the firmware
+      started capping motor current at partial duty (§7.2), which holds it
+      under ~0.85 A rms for under a second.
     - **Sheet note corrected.** It said contacts are "cold-switched even
       in a fault" and that loss of drive is coast. On a watchdog trip the
       supply current is gone, but the relays still open onto the motor's
@@ -827,7 +832,7 @@ Rough EUR incl. BTW, Netherlands. Prices are budgeting figures, not quotes.
 | Passives | resistors, caps | €4–8 |
 | 6x 2-position screw terminal | 2.54mm pitch, board-side termination (TB1–TB6) — see §6.4. Degson `DG308-2.54-02P-14-00A(H)`: 6 A (UL) / 8 A (IEC), so TB4/TB5 at 1.8 A are fine. Clamping range 0.5–1 mm²; thinner pigtail wire needs a ferrule or a folded-back end | €2–4 |
 | Mini-Fit Jr. housings + terminals | 2 mating pairs, each now on a short pigtail off the board rather than a board-mount connector — see §6.4 | €3–6 |
-| PCB, 70×92mm 2-layer, from a fab (revision 2) | laid out, not yet ordered — see §6.5 | €5–10 |
+| PCB, 70×104mm 2-layer, from a fab (revision 2) | laid out, not yet ordered — see §6.5 | €5–10 |
 | **Total** | | **€25–100** |
 
 Phase 2 adds ~€15–25 for a VL53L1X carrier and bracket. Sourcing detail
@@ -938,7 +943,7 @@ never needing a crimp tool during board assembly or rework.
 
 ### 6.5 This design is deliberately all through-hole
 
-A hand-soldered 2-layer fab PCB (`schematics/desk.kicad_pcb`), 70×92mm,
+A hand-soldered 2-layer fab PCB (`schematics/desk.kicad_pcb`), 70×104mm,
 laid out but not yet ordered (see "Revision 2 layout" below).
 Through-hole only, because there is no reflow equipment.
 Every substitution should preserve that, not just match electrically.
@@ -960,8 +965,8 @@ Substitution criterion is the **package**, not just the part:
 
 Every DIP part (U2, U3, U4) is socketed: sockets cost pennies and make a
 wrong or dead chip a swap instead of a desoldering job. U4's socket also
-carries the motor current, ~1.8 A (the ramp's cap keeps it there; up to
-~4.5 A on a blocked start without it) through two stamped contacts per
+carries the motor current, ~1.8 A (the firmware's current cap keeps it
+there; up to ~4.5 A on a blocked start without it) through two stamped contacts per
 side: solder the adapter into the 1.0mm holes instead, or accept that. A
 machined-pin socket won't take the adapter's square pins.
 
@@ -986,7 +991,12 @@ chip needs the two parts a carrier board would provide, per Allegro's
 application circuit: a VCC bypass (C2, 100n) and a FILTER cap (C3, 47n,
 ~2 kHz with the internal ~1.7k) - see NETLIST.md.
 
-**Revision 2 layout.** A 70×92mm fab board. Design points, and why:
+**Revision 2 layout.** A 70×104mm fab board. The height is for the 1mm
+29V-to-logic clearance (*Fab rules* below): the rule pushes logic tracks out
+of the power area, and at 70×92mm Freerouting then leaves nets under the
+devkit unrouted. Four 3mm strips (below the devkit's lower header, the
+transistor row, the relays and the buck/U4 row) give it the room. Design
+points, and why:
 
 - *Low parts sit under the devkit.* U2, U3 (socketed DIPs), horizontal
   resistors and ceramic discs sit between its header rows. The devkit
@@ -1018,12 +1028,16 @@ application circuit: a VCC bypass (C2, 100n) and a FILTER cap (C3, 47n,
   (`desk.kicad_pro`); at mill rules (0.5/0.4) no track fits between two
   2.54mm-pitch pins, so every header row and DIP becomes a wall. The 29V
   nets (VIN, VSW, MRET, MOT_1, MOT_2, U4's leg, /SW) are the "Power"
-  netclass: 1.0mm tracks (~5°C rise at the 1.8A the ramp's current cap
+  netclass: 1.0mm tracks (~5°C rise at the 1.8A the firmware's current cap
   allows; wider ones left nets unroutable), 1.2/0.6 vias (a 0.4mm drill is
   marginal at 1.8A) and 0.5mm clearance, because a solder bridge from 29V to +5V would
   take out the ESP32, U2, U3 and U4; 0.5mm is the most the terminal
   blocks' own 0.54mm pin gap allows (KiCad applies it pad to pad within a
-  footprint too). +5V is 0.8mm. The board rules sit at
+  footprint too). Between a 29V track or via and a logic pad, or a logic
+  track or via and a 29V pad, it is 1.0mm (`desk.kicad_dru`): every pad is
+  hand-soldered, and a joint that spreads reaches 0.5mm sooner than it
+  reaches a neighbouring pad. GND is exempt, since a bridge there only
+  trips the supply's current limit. +5V is 0.8mm. The board rules sit at
   or above JLCPCB's (copper-to-edge 0.3, hole clearance 0.25, hole-to-hole
   0.5, via ring 0.15), so `make check` catches a regression.
   `reroute_pcb.py` routes to the project's rules.
@@ -1039,8 +1053,9 @@ application circuit: a VCC bypass (C2, 100n) and a FILTER cap (C3, 47n,
   soldered with hot air). Hand-soldered ground leads go through spokes:
   U5's pin 3 (the tab is the same node), Q5's source, TB5's ground and
   C4's ground, since a lead soldered into two solid pours is the classic
-  cold joint, and four 0.5mm spokes per layer carry 1.8 A easily. Q2.1,
-  U2.6 and U2.14 connect solid only because on one layer their spokes
+  cold joint, and two to four 0.5mm spokes per layer (DRC requires at
+  least two) carry 1.8 A easily. Q2.1, R10.2, U2.6 and U2.14 connect solid
+  only because on one layer their spokes
   would reach nothing but a small island, or fewer than two would fit. The
   two GND pours are stitched with vias on a 5mm grid, none inside a pad (an
   untented via in U5's tab wicks solder from the joint). C8 sits next to
@@ -1050,10 +1065,12 @@ application circuit: a VCC bypass (C2, 100n) and a FILTER cap (C3, 47n,
 - *Vias 1mm from other nets' pads.* Every pad is hand-soldered, and a via
   tent can fail or come out thin; a generous joint then reaches the via.
   `desk.kicad_dru` makes DRC enforce it. Freerouting has no such rule, so
-  `reroute_pcb.py` gives it via padstacks inflated by the difference and the
-  stitching grid skips spots that close.
+  `reroute_pcb.py` gives it via padstacks inflated by the difference (and
+  sets each via back to its real size after import, since KiCad keeps the
+  inflated one) and the stitching grid skips spots that close. The 29V-to-
+  logic rule above it gets as a class-pair clearance.
 - *Terminal labels and revision mark.* Six identical blocks, and 29V on
-  TB2/TB4/TB6 kills the board, so each block says what its pins carry,
+  TB1/TB2/TB6 kills the board, so each block says what its pins carry,
   left to right as seen from the top ("+29V GND", "M1 M2", "GND 3V3",
   "SDA SCL", "HB HA"), centred on its own pins. The 2mm between the top
   row and the devkit header is there for those labels. A label (or a
@@ -1218,21 +1235,31 @@ sensor or its supply is broken, and a zero that far off could hide a stall. Sens
 from the same reading would also scale the ADC's own offset error into the
 result.
 
-**The ramp caps motor current.** Below about 40% duty the PWM stage acts
-as a buck: a blocked motor can draw up to ~4.5 A while the supply delivers
-its 1.8 A, so an obstruction met during the ramp would get 2.5× the push the
-stock desk can ever give, and the PSU limit (CLAUDE.md invariant 3) would not
-bound it. So `RAMPING` raises the duty only while the unfiltered current is
-under `stall_current`, and pauses it otherwise. Motor current then stays at
-what the stock desk delivers at the limit. This also keeps C4's ripple
-current (I·√(D(1−D)), at most ~0.85 A rms) inside its 0.88 A rating.
+**The firmware caps motor current at partial duty.** Below about 40% duty
+the PWM stage acts as a buck: a blocked motor draws about 11.6 A × duty, up
+to ~4.5 A at duty 0.39 while the supply delivers its 1.8 A. An obstruction
+met at partial duty would get 2.5× the push the stock desk can ever give,
+and the PSU limit (CLAUDE.md invariant 3) would not bound it. Holding the
+duty is not enough: at a fixed duty of 0.3 a blocked motor still climbs to
+~3.5 A. So whenever the unfiltered current reaches `stall_current`, the duty
+is cut by 10% per tick, in `RAMPING` and in `STOPPING` alike (letting go
+just after hitting something passes through the same duties). A blocked
+motor settles near duty 0.15, at the force the stock desk gives at its
+limit. An obstruction hit at higher duty overshoots for the few ticks the
+cut takes (~45 ms from 0.39). C4's ripple current, I·√(D(1−D)), stays
+under ~0.85 A rms at the capped current, close to its 0.88 A rating; the
+cap holds only for the ~0.8 s a stalled ramp lasts, too briefly to heat it.
 
-**Stall detection is an interim rule.** It faults when |I|, low-passed over
-~25 ms so a single noisy sample cannot restart the timer, stays at or above
-`stall_current` (1.7 A) for `stall_ms` (300 ms), in `RAMPING` and `RUNNING`.
-At full duty the PSU caps motor current near 1.8 A, so a stall shows as
-current *pinned* at the limit, not as an overshoot (see §5, correction 15);
-in `RAMPING` the cap above pins it in the same way. Two known weaknesses:
+**Stall detection is an interim rule.** In `RUNNING` it faults when |I|,
+low-passed over ~25 ms so a single noisy sample cannot restart the timer,
+stays at or above `stall_current` (1.7 A) for `stall_ms` (300 ms). At full
+duty the PSU caps motor current near 1.8 A, so a stall shows as current
+*pinned* at the limit, not as an overshoot (see §5, correction 15). In
+`RAMPING` it faults when the duty has not reached a new high for
+`stall_ms` + `ramp_up_ms` (800 ms): the cap above holds a blocked ramp's
+duty down, while a heavy raise that sits at the cap as it accelerates keeps
+gaining. The extra time costs nothing, because at the cap it pushes no
+harder than the stock desk. Two known weaknesses:
 - §2.4 *infers* that a loaded raise runs close to the supply limit. If it
   really sits at the limit, this rule false-trips on heavy loads.
 - The 0.1 A margin is only ~5% against ADC and sensor error, and the buck
@@ -1273,17 +1300,25 @@ the bucket.
 
 **Stops that don't depend on the main loop.** Rocker release reaches the
 task through ESPHome's main loop (a binary sensor's `on_release`). If that
-loop stalls for 500 ms mid-move, as it does while receiving an OTA image,
-the task ramps the desk down itself. `on_shutdown()` stops the motor and
-waits until an `IDLE` tick has released the relays before any reboot.
+loop stalls for 500 ms mid-move, the task ramps the desk down itself. An
+OTA is different: its flash erase and writes stall the control task too, and
+mid-move the hardware watchdog would then cut drive with no ramp. So the
+start of an OTA ramps the desk down and waits for `IDLE` before the erase
+begins, and no move starts until the OTA ends. `on_shutdown()` stops the
+motor and waits until an `IDLE` tick has released the relays before any
+reboot.
 
 **Config is checked against the board.** Relay and kick pins can't be
 `inverted` (inverted relay pins would make `IDLE` energise both coils: no
-brake). The PWM output can't set `inverted`, `min_power` or `max_power`:
-duty 0 must mean the FET is off in `SETTLING`/`DECAYING`, and the stall rule
-assumes full duty reaches 1. Ramps are 50–2000 ms (a soft start, not a slow
-mode: partial duty loads C4), `settle_ms` at least 50 ms, `stall_current`
-0.5–1.8 A, `current_pin` an ADC1 GPIO. `RAMPING` is bounded by `max_run_ms`
+brake). The PWM output can't set `inverted` (on the output or its pin),
+`min_power`, `max_power` or `power_supply`: duty 0 must mean the FET is off
+in `SETTLING`/`DECAYING`, and the stall rule assumes full duty reaches 1.
+Ramps are at most 2000 ms (a soft start, not a slow mode: partial duty
+loads C4), the ramp up at least 200 ms (faster, its duty steps are too
+coarse for the current cap) and the ramp down at least 50 ms; `settle_ms`
+is at least 50 ms, `stall_current` 0.5–1.8 A. `current_pin` is an ADC1
+GPIO, neither inverted nor pulled, and a pin schema, so ESPHome's pin-reuse
+check covers it. `RAMPING` is bounded by `max_run_ms`
 like `RUNNING`. The API is encrypted and OTA needs a
 password, both from `secrets.yaml`.
 
@@ -1415,7 +1450,7 @@ the one already built.
 | `CLAUDE.md` | Project context for Claude Code |
 | `SHOPPING_LIST.md` | Purchase-ready BOM, grouped by supplier — see §6 for the narrative version |
 | `schematics/desk.kicad_sch` / `.pdf` / `.svg` | **The chosen schematic design** |
-| `schematics/desk.kicad_pcb` | **The chosen PCB layout** — 70×92mm, 2-layer, for a fab; laid out, not yet ordered (§6.5) |
+| `schematics/desk.kicad_pcb` | **The chosen PCB layout** — 70×104mm, 2-layer, for a fab; laid out, not yet ordered (§6.5) |
 | `schematics/NETLIST.md` | Connectivity reference, generated + annotated |
 | `schematics/gen/` | Generator and its dependencies — see `CLAUDE.md` |
 | `enclosure/shell.scad` / `.stl` | 3D-printable enclosure (single open-bottom shell) — component clearance is an estimate, see the file's own header comment |

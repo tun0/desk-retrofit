@@ -20,7 +20,7 @@ substitute for `gen/sch.py`, which is the actual source of truth.
 | PSU1 | 29V 1.8A 52W (via motor housing) | wall supply, current-limiting |
 | D8 | SB560 | reverse-polarity protection: series Schottky, A on `VIN` (TB5.1), K on `VSW`. Same part as D1/D7 |
 | D4 | 36V bidir | TVS, input transient protection; no fuse fitted, see README 6.1 |
-| C4 | 220u 63V low-ESR | input bulk cap; 63 V clears D4's clamp, low-ESR for the motor PWM's ripple, which the ramp's current cap keeps inside its rating (README 7.2) |
+| C4 | 220u 63V low-ESR | input bulk cap; 63 V clears D4's clamp, low-ESR for the motor PWM's ripple, which the firmware's current cap keeps near its rating for under a second (README 7.2) |
 | U5 | LM2576HVS-5.0 29V-5V | buck regulator, SMD (TO-263-5) - the true through-hole HV part wasn't sourceable, see README 6.5; real part is base symbol LM2596T-12, a pin-compatible non-HV placeholder for the library's own missing HV/SMD variant, see `gen/symbols.py` |
 | D7 | SB560 | buck catch diode: K on the switch node (U5.2), A on GND. Same part as D1 |
 | L1 | 330u | buck inductor, switch node (U5.2) to +5V. Power inductor, not a colour-ring choke - see README 6 |
@@ -32,10 +32,10 @@ substitute for `gen/sch.py`, which is the actual source of truth.
 | TB3 | ToF signal pair | 2-position screw terminal; SDA/GPIO38 and SCL/GPIO21 breakout, wired straight to U1 (pin order free) for a future VL53L1X (Phase 2, not started - see README 8). +3V3/GND for the same sensor are on TB6. |
 | TB6 | ToF power pair | 2-position screw terminal; 1=+3V3, 2=GND for the future ToF sensor |
 | U1 | ESP32 | bare devkit, no display - see README 5/6; real part is Espressif's ESP32-S3-DevKitC symbol (vendored, see Controller section) as the closest local match |
-| R3 | 1k | HND_A series resistor (rocker divider) |
-| R5 | 4k7 | SW_A pull-up to +3V3; with R3 passes ~0.6 mA through a pressed rocker (README 4.3) |
-| R4 | 1k | HND_B series resistor (rocker divider) |
-| R6 | 4k7 | SW_B pull-up to +3V3 |
+| R3 | 1k | HND_A to SW_A series resistor, protects GPIO9 |
+| R5 | 5k6 | HND_A pull-up to +3V3; passes ~0.6 mA through a pressed rocker, reads low up to ~1.8 kΩ of contact resistance (README 4.3) |
+| R4 | 1k | HND_B to SW_B series resistor, protects GPIO10 |
+| R6 | 5k6 | HND_B pull-up to +3V3 |
 | U2 | 74HCT123 | ~100 ms (R7/C1) monostable (retriggerable watchdog timer); HCT, not HC, so the 3V3 `KICK` is a valid high at a 5V supply. Library symbol is 74LS123 (same pinout) |
 | R7 | 100k | U2 timing resistor |
 | C1 | 2u2 | U2 timing capacitor |
@@ -59,8 +59,8 @@ substitute for `gen/sch.py`, which is the actual source of truth.
 | C10 | 1u 100V | VSW to GND ceramic between Q5's source and D1's cathode: closes the PWM's fast-edge loop locally (README 6.5) |
 | K1 | SRD-05VDC-SL-C | energized: MOT_1 to MRET (raises the desk with the measured polarity, README 1.6; the mapping lives in `desk.yaml`); relay, real part Relay_SPDT (EN50005 pinout) |
 | K2 | SRD-05VDC-SL-C | energized: MOT_2 to MRET (lowers it); relay, same part as K1 |
-| D2 | flyback | K1 coil flyback diode |
-| D3 | flyback | K2 coil flyback diode |
+| D2 | 1N4148 | K1 coil flyback diode |
+| D3 | 1N4148 | K2 coil flyback diode |
 | Q3 | 2N7000 | K1 coil driver. Pinout is S-G-D (1/2/3), not G-D-S - see README 5 |
 | Q4 | 2N7000 | K2 coil driver |
 | U4 | ACS712ELCTR-05B | current sensor, in series with K2's leg, on a SOIC-8 to DIP-8 adapter, socketed or soldered into the 1.0mm holes - see README 6.5/6.6 |
@@ -94,7 +94,8 @@ each:
 - **+3V3**: R5.1, R6.1, TB2.1, TB6.1, U1.2 (plus J1.3, J4.3, SW3.1,
   SW4.1 off-board, along the handset cable) — from the ESP32 board's own
   regulator (real part has two physical 3V3 pins, merged onto one net by
-  Kicad's power-symbol matching even though only pin 1 is wired), not
+  Kicad's power-symbol matching even though only pin 2 is wired; pin 1
+  stays open to keep copper off the antenna), not
   generated on this board; only fed out to the handset (via TB2/J1/J4) and
   the rocker pull-ups, and to TB6 for a future ToF sensor (README 8.1)
 - **GND**: C1.1, C2.2, C3.2, C4.2, C5.2, C6.2, C7.2, C8.2, C10.2, D4.2, D7.2,
@@ -133,7 +134,7 @@ part: Kicad's `Screw_Terminal_01x02`, 2-position, 2.54mm pitch.
 - **TB5** (supply pair): 1=`VIN` (→ D8 → `VSW`), 2=GND.
   Mirrored (pins face right, toward the SUPPLY chain) rather than left
   (toward TB4) - see `sch.py`.
-- **TB1** (signal pair): 1=`HND_A` (also R3.2), 2=`HND_B` (also R4.2). No
+- **TB1** (signal pair): 1=`HND_A` (also R3.2, R5.2), 2=`HND_B` (also R4.2, R6.2). No
   README-documented circuit numbering exists here (unlike TB4) - this
   assignment is for routing convenience only.
 - **TB2** (power pair): 1=`+3V3`, 2=GND. Mirrored, same reasoning as TB5.
@@ -174,8 +175,8 @@ reset pull-up, GPIO40/MTDO is driven high in USB download boot).
 | 35 | GPIO38 | SDA | TB3.2 (ToF prep, Phase 2 not started), see README 8.1 |
 | 27 | GPIO21 | SCL | TB3.1 (ToF prep, Phase 2 not started), see README 8.1 |
 | 37 | GPIO40 | - | unconnected; not for a drive line (MTDO, driven high in USB download boot) |
-| 15 | GPIO9 | SW_A | R3.1, R5.2 |
-| 16 | GPIO10 | SW_B | R4.1, R6.2 |
+| 15 | GPIO9 | SW_A | R3.1 |
+| 16 | GPIO10 | SW_B | R4.1 |
 
 This table matches `sch.py`'s `SIGNAL_GPIO` and `desk.yaml`. The other ~30 pins on this real part (GPIO6/7, most of the JTAG/UART
 pins, etc.) are unconnected - normal for a full-featured real MCU symbol
@@ -184,8 +185,8 @@ anything missing. `CHIP_PU` (pin 3, the board's own EN) is also left
 unconnected - it has an onboard pull-up on real devkits, no external drive
 needed.
 
-Rocker dividers: `HND_A` → R3 (1k) → node also pulled to +3V3 through R5
-(4k7) → `SW_A`. Same pattern for `HND_B`/R4/R6/`SW_B`. Dry contacts, no
+Rocker inputs: `HND_A`, pulled to +3V3 through R5 (5k6), → R3 (1k) →
+`SW_A`. Same pattern for `HND_B`/R6/R4/`SW_B`. Dry contacts, no
 clamp diodes (29V can never reach these conductors).
 
 ## Watchdog + gating (U2 = 74HCT123, U3 = 74HCT08)

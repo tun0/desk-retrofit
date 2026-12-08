@@ -47,7 +47,7 @@ them without explicit discussion.
 3. **Do not fit a larger PSU.** The stock 29 V / 1.8 A supply current-limits,
    and that limit is the desk's only collision protection. The motor's thermal
    rating was chosen around it. It bounds motor current only at full duty:
-   during the ramp the firmware caps it (README §7.2).
+   at partial duty (ramp up and ramp down) the firmware caps it (README §7.2).
 4. **Boot state is defined by hardware.** R8/R9/R10 hold the drive lines safe
    before firmware runs. They must stay on non-strapping GPIOs without an
    internal pull-up at reset (GPIO39/MTCK has one; README §4.5).
@@ -97,9 +97,11 @@ schematics/    KiCad 7 format, symbols embedded, no external libs
                                   (rejected variants dropped once this was
                                   finalised — see APPENDIX §7)
                desk.kicad_pcb    <- the PCB layout, human-facing
-                                  (70x92mm, 2-layer, not yet ordered - README §6.5)
+                                  (70x104mm, 2-layer, not yet ordered - README §6.5)
                desk.kicad_pro    <- project settings, tracked deliberately
                                   (holds real DRC rules; NOT gitignored)
+               desk.kicad_dru    <- custom DRC rules: via-to-pad and 29V-to-
+                                  logic clearances (README §6.5)
                fp-lib-table      <- registers gen/local.pretty/ as a footprint lib
                3dmodels/         <- render-only models KiCad doesn't ship (README §6.5)
                NETLIST.md      <- connectivity reference, human-facing
@@ -154,7 +156,7 @@ Don't remove that line.
 ## Open work
 
 - **The revision-2 PCB is laid out but not yet ordered.** Synced to the
-  schematic and re-placed onto 70×92mm (README §6.5 "Revision 2 layout").
+  schematic and re-placed onto 70×104mm (README §6.5 "Revision 2 layout").
   Before ordering: measure the devkit header height, and re-parameterise
   the enclosure (see `TODO.md`). After any schematic change, run
   `gen/sync_pcb.py`, re-place what it stages, then `gen/reroute_pcb.py`

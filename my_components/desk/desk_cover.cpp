@@ -27,6 +27,9 @@ void DeskCover::setup() {
   this->publish_state(false);
 
   this->main_alive_ms_.store(millis());
+#ifdef USE_OTA_STATE_LISTENER
+  ota::get_global_ota_callback()->add_global_state_listener(this);
+#endif
   // Core 1: ESP-IDF runs the WiFi task on core 0 at a higher priority, so
   // there a WiFi burst can delay a tick. Core 1 holds ESPHome's loop task,
   // at priority 1, which this task pre-empts.
@@ -108,7 +111,7 @@ void DeskCover::tick_() {
     return;
   }
   // Rocker release reaches us through ESPHome's main loop. If that has
-  // stalled (OTA receive, a blocking API call), stop rather than run on.
+  // stalled (a blocking API call), stop rather than run on.
   if ((state == DeskState::RAMPING || state == DeskState::RUNNING) &&
       // Signed: loop() may have stored a time newer than this tick's now.
       static_cast<int32_t>(now - this->main_alive_ms_.load()) >
@@ -117,6 +120,8 @@ void DeskCover::tick_() {
     ESP_LOGW(TAG, "main loop stalled, stopping");
     this->request_.store(0);
   }
+  if (this->ota_.load() && this->request_.load() != 0)
+    this->request_.store(0);
 
   const int8_t req = this->request_.load();
 
@@ -144,7 +149,7 @@ void DeskCover::tick_() {
         this->enter_(DeskState::FAULT);
         break;
       }
-      if (req != 0 && this->shutdown_.load()) {
+      if (req != 0 && (this->shutdown_.load() || this->ota_.load())) {
         this->request_.store(0);
         break;
       }
@@ -165,6 +170,8 @@ void DeskCover::tick_() {
         this->dir_ = req > 0 ? Dir::UP : Dir::DOWN;
         this->set_duty_(0.0f);
         this->ramp_duty_ = 0.0f;
+        this->ramp_peak_ = 0.0f;
+        this->ramp_peak_ms_ = now;
         this->apply_relays_(this->dir_);
         this->move_started_ms_ = now;
         this->over_ = false;
@@ -187,31 +194,31 @@ void DeskCover::tick_() {
         this->enter_(DeskState::STOPPING);
         break;
       }
-      // Below ~40% duty the PWM stage acts as a buck: a blocked motor can
-      // draw up to ~4.5 A from the 1.8 A supply (APPENDIX §1.2), 2.5x the
-      // push the stock desk ever gives. So the ramp pauses while current is
-      // at the stall threshold: an obstruction meets the stock force, no
-      // more. Unfiltered, so it reacts within a tick.
-      if (std::fabs(amps) < this->stall_a_)
+      // Below ~40% duty the PWM stage acts as a buck: a blocked motor draws
+      // ~11.6 A x duty, up to ~4.5 A from the 1.8 A supply (README §7.2),
+      // 2.5x the push the stock desk ever gives. Holding the duty does not
+      // stop that climb, so while current is at the stall threshold the
+      // duty is cut back: an obstruction meets the stock force, no more.
+      // Unfiltered, so it reacts within a tick.
+      if (std::fabs(amps) >= this->stall_a_)
+        this->ramp_duty_ *= CAP_BACKOFF;
+      else
         this->ramp_duty_ += static_cast<float>(TICK_MS) / this->ramp_up_ms_;
       this->set_duty_(this->ramp_duty_ >= 1.0f ? 1.0f : this->ramp_duty_);
       if (this->ramp_duty_ >= 1.0f) {
         this->enter_(DeskState::RUNNING);
         break;
       }
-      // Held at the threshold this long is an obstruction: same rule as
-      // RUNNING.
-      if (this->amps_filt_ >= this->stall_a_) {
-        if (!this->over_) {
-          this->over_ = true;
-          this->over_since_ms_ = now;
-        }
-        if (now - this->over_since_ms_ >= this->stall_ms_) {
-          this->fault_("stall during ramp");
-          break;
-        }
-      } else {
-        this->over_ = false;
+      // A ramp that stops gaining is an obstruction. Allowed its own length
+      // on top of RUNNING's stall time: a heavy raise may sit at the cap
+      // while it accelerates, and at the cap it pushes no harder than stock.
+      if (this->ramp_duty_ > this->ramp_peak_) {
+        this->ramp_peak_ = this->ramp_duty_;
+        this->ramp_peak_ms_ = now;
+      } else if (now - this->ramp_peak_ms_ >=
+                 this->stall_ms_ + this->ramp_up_ms_) {
+        this->fault_("stall during ramp");
+        break;
       }
       if (now - this->move_started_ms_ > this->max_run_ms_)
         this->fault_("travel timeout");
@@ -238,8 +245,8 @@ void DeskCover::tick_() {
       // At full duty motor current equals supply current, so the PSU's
       // 1.8 A limit caps it: a stall shows as current pinned near that
       // limit, not as an overshoot. Interim rule until the README §8.2
-      // traces allow the dI/dt detector of APPENDIX §1.1. RAMPING holds
-      // current under the same threshold.
+      // traces allow the dI/dt detector of APPENDIX §1.1. RAMPING and
+      // STOPPING hold current at the same threshold.
       if (this->amps_filt_ >= this->stall_a_) {
         if (!this->over_) {
           this->over_ = true;
@@ -260,11 +267,14 @@ void DeskCover::tick_() {
     }
 
     case DeskState::STOPPING: {
-      // Fall from whatever duty we had on entry, at the full-scale slope
-      // (100% per ramp_down_ms_). Ramping from 100% regardless would step a
-      // short tap from a few percent up to ~98% before falling.
-      const float f = this->stop_from_duty_ -
-                      static_cast<float>(in_state) / this->ramp_down_ms_;
+      // Fall from the current duty at the full-scale slope (100% per
+      // ramp_down_ms_), so a short tap never steps up first. Falling passes
+      // through the buck region too: letting go just after hitting
+      // something must not push harder on the way down, so the same cap as
+      // RAMPING applies.
+      float f = this->duty_ - static_cast<float>(TICK_MS) / this->ramp_down_ms_;
+      if (std::fabs(amps) >= this->stall_a_ && f > this->duty_ * CAP_BACKOFF)
+        f = this->duty_ * CAP_BACKOFF;
       this->set_duty_(f <= 0.0f ? 0.0f : f);
       if (f <= 0.0f)
         this->enter_(DeskState::DECAYING);
@@ -361,6 +371,16 @@ void DeskCover::setup_adc_() {
   if (!this->adc_calibrated_)
     ESP_LOGW(TAG, "ADC calibration unavailable - falling back to an "
                   "uncalibrated raw-count estimate");
+
+  // Seed the zero now, with the drive off since reset: IDLE's slow tracking
+  // takes seconds to pull 2500 mV onto a +/-125 mV offset, and a move in
+  // that time would read the offset as up to ~0.7 A of motor current.
+  float sum = 0.0f;
+  for (int i = 0; i < 64; i++) {
+    this->read_current_();
+    sum += this->last_sensor_mv_;
+  }
+  this->zero_mv_ = sum / 64.0f;
 }
 
 float DeskCover::read_current_() {
@@ -398,8 +418,6 @@ float DeskCover::read_current_() {
 }
 
 void DeskCover::enter_(DeskState s) {
-  if (s == DeskState::STOPPING)
-    this->stop_from_duty_ = this->duty_;
   this->state_.store(s);
   this->state_entered_ms_ = millis();
 }
@@ -442,19 +460,41 @@ void DeskCover::on_shutdown() {
   // let DECAYING release the relays, rather than have the reset drop them
   // with current still flowing.
   this->shutdown_.store(true);
-  // Done once IDLE has run a tick (that tick releases the relays), or in
-  // FAULT, which is only ever entered from such a tick.
+  this->wait_idle_(4 * this->settle_ms_);
+}
+
+// Done once IDLE has run a tick (that tick releases the relays), or in
+// FAULT, which is only ever entered from such a tick.
+bool DeskCover::wait_idle_(uint32_t max_ms) {
   uint32_t idle_ticks = 0;
-  for (uint32_t waited = 0; waited < 4 * this->settle_ms_; waited += TICK_MS) {
+  for (uint32_t waited = 0; waited < max_ms; waited += TICK_MS) {
     const DeskState st = this->state_.load();
     if (st == DeskState::FAULT)
-      return;
+      return true;
     idle_ticks = st == DeskState::IDLE ? idle_ticks + 1 : 0;
     if (idle_ticks >= 2)
-      return;
+      return true;
     vTaskDelay(pdMS_TO_TICKS(TICK_MS));
   }
+  return false;
 }
+
+#ifdef USE_OTA_STATE_LISTENER
+void DeskCover::on_ota_global_state(ota::OTAState state, float progress,
+                                    uint8_t error, ota::OTAComponent *comp) {
+  // Called from the main loop before the backend erases flash. Erase and
+  // write stall this task (cache off), and mid-move the hardware watchdog
+  // would then cut drive with no ramp. So ramp down and release the relays
+  // first, and start nothing until the OTA ends.
+  if (state == ota::OTA_STARTED) {
+    this->ota_.store(true);
+    if (!this->wait_idle_(this->ramp_down_ms_ + 4 * this->settle_ms_))
+      ESP_LOGW(TAG, "OTA started before the desk stopped");
+  } else if (state == ota::OTA_ERROR || state == ota::OTA_ABORT) {
+    this->ota_.store(false);
+  }
+}
+#endif
 
 cover::CoverTraits DeskCover::get_traits() {
   auto traits = cover::CoverTraits();

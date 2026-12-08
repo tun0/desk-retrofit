@@ -6,6 +6,10 @@
 #include "esphome/core/hal.h"
 #include "esphome/components/cover/cover.h"
 #include "esphome/components/output/float_output.h"
+#include "esphome/core/defines.h"
+#ifdef USE_OTA_STATE_LISTENER
+#include "esphome/components/ota/ota_backend.h"
+#endif
 
 #include "esp_idf_version.h"
 #if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 0, 0)
@@ -36,7 +40,11 @@ enum class DeskState : uint8_t {
 
 enum class Dir : int8_t { NONE = 0, UP = 1, DOWN = -1 };
 
-class DeskCover : public cover::Cover, public Component {
+class DeskCover : public cover::Cover,
+#ifdef USE_OTA_STATE_LISTENER
+                  public ota::OTAGlobalStateListener,
+#endif
+                  public Component {
  public:
   void setup() override;
   void loop() override;
@@ -46,6 +54,10 @@ class DeskCover : public cover::Cover, public Component {
 
   cover::CoverTraits get_traits() override;
   void control(const cover::CoverCall &call) override;
+#ifdef USE_OTA_STATE_LISTENER
+  void on_ota_global_state(ota::OTAState state, float progress, uint8_t error,
+                           ota::OTAComponent *comp) override;
+#endif
 
   void set_pwm(output::FloatOutput *pwm) { this->pwm_ = pwm; }
   void set_relay_up(GPIOPin *p) { this->relay_up_ = p; }
@@ -79,6 +91,7 @@ class DeskCover : public cover::Cover, public Component {
   float read_current_();
   void enter_(DeskState s);
   void fault_(const char *why);
+  bool wait_idle_(uint32_t max_ms);
 
   static constexpr uint32_t TICK_HZ = 200;
   static constexpr uint32_t TICK_MS = 1000 / TICK_HZ;
@@ -101,6 +114,9 @@ class DeskCover : public cover::Cover, public Component {
   // How long after the relays release before IDLE trusts current to be 0
   // (zero tracking): a coasting motor's brake current runs through U4.
   static constexpr uint32_t ZERO_SETTLE_MS = 500;
+  // Duty factor per tick while current is at the cap (stall_a_): ~45 ms to
+  // fall from the ~4.5 A worst case (duty ~0.39) to the cap's ~0.15.
+  static constexpr float CAP_BACKOFF = 0.9f;
 
   output::FloatOutput *pwm_{nullptr};
   GPIOPin *relay_up_{nullptr};
@@ -135,6 +151,7 @@ class DeskCover : public cover::Cover, public Component {
   std::atomic<bool> clear_fault_{false};  // a stop command was received
   std::atomic<uint32_t> main_alive_ms_{0};  // loop() heartbeat
   std::atomic<bool> shutdown_{false};       // rebooting: stop, no new moves
+  std::atomic<bool> ota_{false};            // OTA running: no new moves
 
   std::atomic<Dir> dir_{Dir::NONE};  // read by loop() for the HA state
   float duty_{0.0f};
@@ -143,8 +160,9 @@ class DeskCover : public cover::Cover, public Component {
   uint32_t over_since_ms_{0};  // when filtered |I| first reached stall_a_
   bool over_{false};
   float amps_filt_{0.0f};      // |I| low-passed (~25 ms) for the stall check
-  float stop_from_duty_{0.0f};  // duty_ on entry to STOPPING
-  float ramp_duty_{0.0f};       // RAMPING's duty, paused at stall_a_
+  float ramp_duty_{0.0f};       // RAMPING's duty, cut back at stall_a_
+  float ramp_peak_{0.0f};       // highest ramp_duty_ this move
+  uint32_t ramp_peak_ms_{0};    // when ramp_duty_ last rose above ramp_peak_
   // Sensor output at 0 A, in mV after undoing the divider. Nominally
   // VCC/2 = 2500, but the ACS712 is ratiometric to a +/-5% buck rail, so it
   // is re-measured continuously in IDLE, where current is known to be 0.

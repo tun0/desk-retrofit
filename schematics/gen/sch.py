@@ -374,6 +374,7 @@ s.place(TERM2, "TB1", "signal pair", 584.14, jpsns2_pins[PIN["SW_UP"]][1])
 # J3's own pin 3/4 column used to be, same reasoning as TB2.
 s.place(TERM2, "TB2", "power pair", 629.92, jpsns2_pins[PIN["SW_UP"]][1],
         mirror="y")
+PULLX = {}  # pull-up columns, between R3/R4 and TB1
 for num, rs, tref, jn in ((PIN["SW_UP"], "R3", "TB1", "1"),
                           (PIN["SW_DN"], "R4", "TB1", "2")):
     p = jpsns2_pins[num]
@@ -383,10 +384,10 @@ for num, rs, tref, jn in ((PIN["SW_UP"], "R3", "TB1", "1"),
     # R4's row is below R3's, so its text goes under it, not across
     # R3's wire.
     # Both in R3's column, a straight wire on to TB1.
-    r34_x = NODEX[PIN["SW_UP"]] + 25
-    # 1k series / 4k7 pull-up: ~0.6 mA through the rocker when pressed.
-    # These are the OEM power contacts, worn by years of 29 V / 1.8 A;
-    # at ~0.1 mA (4k7 / 100k) they could read intermittently.
+    r34_x = NODEX[PIN["SW_UP"]] + 20
+    # 1k series, in front of the GPIO only: the pull-up sits on the
+    # handset side (below), so the rocker's contact resistance divides
+    # against 5k6 alone.
     s.place(R_, rs, "1k", r34_x, p[1], angle=90,
             **hres_text(r34_x, p[1], below=(rs == "R4")))
     s.wire((nx, p[1]), s.pin(rs, "1"))
@@ -403,6 +404,7 @@ for num, rs, tref, jn in ((PIN["SW_UP"], "R3", "TB1", "1"),
         s.wire(r2, tb)
     else:
         s.wire(r2, (r2[0], tb[1]), tb)
+    PULLX[num] = r2[0] + (3.81 if rs == "R3" else 8.89)
 
 # R13/R15 share R13's row (SW_UP's) instead of each sitting on its own
 # signal's row - SW_UP/SW_DN are only 2.54mm apart, so R15 at SW_DN's
@@ -412,9 +414,19 @@ for num, rs, tref, jn in ((PIN["SW_UP"], "R3", "TB1", "1"),
 # +3V3 tap wire above isn't stretched so much longer than the drop to
 # the row below - was a 16.83mm run up vs. under 8mm down.
 pullup_y = jpsns2_pins[PIN["SW_UP"]][1] - 3.81 - 8
+# Pull-ups on the handset side of R3/R4: 5k6 passes ~0.6 mA through a
+# pressed rocker (the OEM power contacts, worn by years of 29 V / 1.8 A,
+# could read intermittently at ~0.1 mA) and reads low up to ~1.8 kOhm of
+# contact plus wiring resistance. On the GPIO side, R3/R4 added to the
+# contact's share and the limit was ~570 Ohm.
 for num, rp in ((PIN["SW_UP"], "R5"), (PIN["SW_DN"], "R6")):
-    nx = NODEX[num]
-    s.place(R_, rp, "4k7", nx, pullup_y)
+    nx = PULLX[num]
+    # R5's text goes left, R6's right: side by side, they'd collide.
+    side = -1 if rp == "R5" else 1
+    s.place(R_, rp, "5k6", nx, pullup_y,
+            ref_at=(nx + side * 2.54, pullup_y - 1.27),
+            val_at=(nx + side * 2.54, pullup_y + 1.27),
+            justify="right" if side < 0 else "left")
     # rtop (pin 1) sits ABOVE pin 2 (smaller y) - the +3V3 tap must go
     # further up (smaller y still), not down past y=80: a wire from pin
     # 1 down through pin 2's own coordinate would short the resistor out
@@ -909,7 +921,7 @@ for i, (ref, val, qref, dref) in enumerate((
     # wire needs to travel far to clear it.
     # mirror="y" (not a 180 rotation - flips the reference/value text
     # upside down, mirror doesn't) gets the same K-right/A-left pins.
-    s.place(DH, dref, "flyback", 490, k_y + 15.24, mirror="y")
+    s.place(DH, dref, "1N4148", 490, k_y + 15.24, mirror="y")
     d_k, d_a = s.pin(dref, "1"), s.pin(dref, "2")
 
     top_tap_y = c_5v[1] - 4
