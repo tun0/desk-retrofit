@@ -854,8 +854,10 @@ for ref, gate_unit, pd in (("Q3", 1, "R19"), ("Q4", 2, "R20")):
     s.wire(ps, (DRAIN_X, ps[1] + 3.81))
     gnd_tap(DRAIN_X, ps[1] + 3.81)
 
+# Narrow pads: the stock 1.905mm ones leave 0.635mm between gate and drain,
+# where a bridge puts MRET's 29V on the gate drive (README 6.5).
 s.place(NMOS, "Q5", "IRLZ44N", Q1_X, Q1_Y,
-        footprint="Package_TO_SOT_THT:TO-220-3_Vertical")
+        footprint="local:TO-220-3_Vertical_NarrowPads")
 q1_drain, q1_source = s.pin("Q5", "2"), s.pin("Q5", "3")
 # Gate already wired to the Q4/Q5 push-pull output above.
 GND_GAP = 3.81  # 2u stub with the symbol's own 1.27
@@ -1237,6 +1239,19 @@ tap(c2_hi[0], c2_hi[1] - 3.81, V5)
 c2_lo = s.pin("C5", "2")
 s.wire(c2_lo, (c2_lo[0], GND_Y))
 gnd_tap(c2_lo[0], GND_Y)
+
+# D9: nothing else limits +5V if 29V reaches it - U5's VSW and switch pins
+# are 0.6mm apart (a hand-soldering bridge), or its switch fails short -
+# and that rail feeds the devkit, U2, U3, U4 and Q5's gate drive. The TVS
+# clamps, the supply's 1.8A limit holds it there, and once it fails short
+# +5V sits at 0V: everything off, relays released, the brake state.
+D9X = C2X + GAP
+s.place(TVS, "D9", "P6KE6.8CA", D9X, SY + 3.81, angle=270,
+        **vtext(D9X, SY + 3.81))
+s.wire(c2_hi, s.pin("D9", "1"))
+d9_lo = s.pin("D9", "2")
+s.wire(d9_lo, (d9_lo[0], GND_Y))
+gnd_tap(d9_lo[0], GND_Y)
 
 # R4/R5 (the current-sense divider) moved next to U2's own ISENSE pin
 # in CONTROLLER, wired there with a literal wire instead of a matching

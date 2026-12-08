@@ -86,11 +86,27 @@ that file. Titles only, for a quick glance:
   U2.14, Q3/Q4, the grounded spare inputs), re-route. Done: synced with
   `gen/sync_pcb.py`, re-placed onto 70×85mm with low parts under the
   devkit, re-routed at fab rules (README §6.5 "Revision 2 layout"). Since
-  grown to 70×92mm, with every two-lead part lying flat, then to 70×104mm
+  grown to 70×92mm, with every two-lead part lying flat, then to 86×99mm
   for the 1mm 29V-to-logic clearance.
 - [x] Run `kicad-cli pcb drc --schematic-parity` before ordering, and add
   it to `make check`. Done: `gen/drc_check.py`, run by `make check`; fails
   on anything but silkscreen. Proven to fail with a footprint deleted.
+- [x] Fourth review round: the board is 86×99mm (within JLCPCB's 100×100
+  tier, not 70×104); Q5 has 1.5mm-wide pads (gate to drain 1.04mm); D9 (6.8V
+  TVS) clamps +5V; rocker GPIOs use their internal pull-ups again (an open
+  R3/R4 floated them); the firmware drops duty to ~0.15 at the cap instead
+  of stepping through the ~4.5 A peak, cuts the FET in STOPPING, faults on
+  current with the FET off, re-measures the zero on fault clear, kicks in a
+  critical section, and caps settle_ms at 500 ms.
+- [ ] Inspect before first power: no bridge between U5 pins 1 and 2 (VSW and
+  the switch node, 0.6mm apart by the package; D9 is the backstop), and none
+  at the ~0.5mm 29V-to-29V and 29V-to-GND spots the 1mm rule doesn't cover:
+  MOT_1 around TB4.2, K2_COM past K1.14 and U4.2, VIN past TB5.2 and D8.1,
+  MOT_1 past U4.5. A bridge there bypasses U4, D8 or the soft start rather
+  than reaching logic.
+- [ ] Bench at bring-up: ISENSE at equal current in both directions at ~50%
+  duty (with K2 energised U4's leadframe sits on the switching node), and
+  ISENSE during a WiFi burst with a relay on (U4's zero follows +5V).
 - [x] Third review round, board: router vias came in at the inflated
   2.4mm (now reset to real size after SES import); 29V copper sat 0.5mm
   from hand-soldered logic pads (now a 1mm DRC rule both ways, board grown
@@ -107,7 +123,7 @@ that file. Titles only, for a quick glance:
   within ~5mm of the antenna on either side; MOT_1/MOT_2 run under U4.
 - [ ] Measure the female-header-plus-devkit-pin height before ordering:
   parts under the devkit assume ~11mm (README §6.5), not measured.
-- [ ] Re-parameterise `enclosure/shell.scad` for the 70×104mm board: pcb_h,
+- [ ] Re-parameterise `enclosure/shell.scad` for the 86×99mm board: pcb_h,
   the USB slot and both pigtail holes don't match this layout.
 - [ ] Before soldering the relays: on an unpowered SRD-05VDC-SL-C, beep
   COM to the contact pin that lands on the pad in line with A1 (the coil

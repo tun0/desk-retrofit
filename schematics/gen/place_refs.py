@@ -146,6 +146,8 @@ def main():
         u1_silk = unary_union([silk_geom(g) for g in u1.GraphicalItems()
                                if g.GetLayer() == pcbnew.F_SilkS and g.GetClass() == "PCB_SHAPE"])
 
+        owner_margin = [OWNER_MARGIN]  # dropped to 0 for a part that fits nowhere
+
         def fits(item, own_ref, body, under_ok, obs):
             g = bbox_geom(item.GetBoundingBox())
             if not edge.contains(g) or g.intersects(obs):
@@ -163,7 +165,7 @@ def main():
             # resistors) reads either way, and a swapped 1k/10k there
             # silently disables a drive line.
             own = g.distance(court[own_ref])
-            margin = OWNER_MARGIN if item.GetClass() == "PCB_FIELD" else 0.0
+            margin = owner_margin[0] if item.GetClass() == "PCB_FIELD" else 0.0
             return not any(g.distance(c) < own + margin
                            for k, c in court.items() if k != own_ref)
 
@@ -285,7 +287,13 @@ def main():
                 ok = True
                 drop_under(bbox_geom(fp.Reference().GetBoundingBox()), ref)
             if not ok and not put(fp.Reference(), fp, around(fp), unders=(True,)):
-                failed.append(ref)
+                # Crowded spots: plain "nearer its own part" beats text
+                # left over a neighbour's silkscreen.
+                owner_margin[0] = 0.0
+                ok = put(fp.Reference(), fp, around(fp), unders=(False, True))
+                owner_margin[0] = OWNER_MARGIN
+                if not ok:
+                    failed.append(ref)
         # Revision mark, so this board can't be mistaken for revision 1. On
         # the back, which carries no other text: on the front, wherever it
         # fits it ends up beside some part's reference and reads as one.

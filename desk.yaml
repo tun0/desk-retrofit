@@ -71,7 +71,10 @@ sensor:
 binary_sensor:
   - platform: gpio
     id: rocker_up
-    pin: {number: GPIO9, mode: INPUT, inverted: true}   # SW_A, R5 pulls up
+    # Internal pull-up on: R5/R6 pull HND_A/HND_B up on the cable side of
+    # R3/R4, so an open R3 or a loose devkit socket pin would otherwise
+    # float the input, and a float can read as a press (README §4.3).
+    pin: {number: GPIO9, mode: INPUT_PULLUP, inverted: true}   # SW_A
     # Debounced: a bounce on press reads as press-release-press, which can
     # clear a fault and start a move in one push.
     filters: [delayed_on_off: 20ms]
@@ -84,7 +87,7 @@ binary_sensor:
       then: [cover.stop: desk1]
   - platform: gpio
     id: rocker_down
-    pin: {number: GPIO10, mode: INPUT, inverted: true}  # SW_B, R6 pulls up
+    pin: {number: GPIO10, mode: INPUT_PULLUP, inverted: true}  # SW_B
     filters: [delayed_on_off: 20ms]
     trigger_on_initial_state: false
     on_press:

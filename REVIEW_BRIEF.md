@@ -26,10 +26,11 @@ An in-line drive box for an electric standing desk. It sits between the
 desk's existing power supply, its motor and its handset, and gives an
 ESP32-S3 (ESPHome firmware) soft start/stop control of the motor.
 
-Measured on the desk itself:
+Known about the desk (README §1–§2 say which is measured):
 
-- Supply: 29.0 V DC, 1.8 A, current-limiting. That current limit is the
-  desk's only collision protection; it is not to be replaced.
+- Supply: 29.0 V DC, 1.8 A (label), current-limiting (inferred from its
+  behaviour, not measured). That current limit is the desk's only
+  collision protection; it is not to be replaced.
 - Motor: one brushed DC motor, 2.5 Ω winding, direction set by polarity.
 - End stops: passive limit switches in the leg, each bypassed by a diode
   so the motor can still drive away from an end stop.

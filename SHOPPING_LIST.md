@@ -40,6 +40,7 @@ Board revision 2 reuses every part of the assembled revision-1 board (README §5
 - [x] SB560, DO-201AD axial — qty 1 (D1). Salvage from revision 1.
 - [ ] SB560, DO-201AD axial — qty 2 (D7 buck catch diode, D8 reverse-polarity, both new in board revision 2), plus 2 for the bench indicator below, order 5
 - [ ] TVS, 36V bidirectional, `P6KE36CA` (DO-15 axial; a 1.5KE's DO-201 body does not fit the footprint) — qty 1 (D4), order 5. 30.8 V standoff over the 30 V unloaded rail.
+- [ ] TVS, 6.8V bidirectional, `P6KE6.8CA` (DO-15 axial) — qty 1 (D9, across +5V), order 5. 5.8 V standoff over the 5.25 V maximum rail; meant to fail short if 29 V ever reaches +5V.
 
 ## Current sensor
 
@@ -92,7 +93,7 @@ Also needed: crimp tool, wire for the two pigtails + coupler (20-22 AWG).
 
 ## PCB / CNC
 
-- [ ] PCB, revision 2: 70×104 mm, 2-layer, from a fab (JLCPCB or similar), gerbers from `schematics/desk.kicad_pcb`. Not yet ordered (see TODO.md for what to check first).
+- [ ] PCB, revision 2: 86×99 mm, 2-layer, from a fab (JLCPCB or similar), gerbers from `schematics/desk.kicad_pcb`. Not yet ordered (see TODO.md for what to check first).
 - [ ] 70×100mm copper-clad blank, double-sided, 1.5mm, pre-cut to size (no separate cutout pass, see mill.tcl) — only for a single-sided milled variant, which needs its own placement (TODO.md); not for the revision-2 fab board. ASIN `B07RFRVTGB` is a 150×100mm sheet, so it needs re-sourcing at this size.
 - [ ] CNC V-bit, 1/8" shank, 15° — Genmitsu `70V15` (Amazon.nl `B07P99C2FH`) — milled variant only, as above
 - [x] End mill set, 10pcs, 0.8-3mm, 1/8" shank — Genmitsu Nano Blue Coat (Amazon.nl `B07P7LGQJ6`) — ordered; originally for the (now-removed) cutout pass, repurposed as the single bit for drilling all hole diameters via circular toolpaths (see mill.tcl) - the 6 vias that were smaller than this set's 0.8mm minimum were widened to 0.8mm in the design instead of sourcing a separate small bit

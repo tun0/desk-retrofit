@@ -88,6 +88,7 @@ class DeskCover : public cover::Cover,
   void apply_relays_(Dir d);
   void set_duty_(float duty);
   void setup_adc_();
+  void seed_zero_();
   float read_current_();
   void enter_(DeskState s);
   void fault_(const char *why);
@@ -114,9 +115,16 @@ class DeskCover : public cover::Cover,
   // How long after the relays release before IDLE trusts current to be 0
   // (zero tracking): a coasting motor's brake current runs through U4.
   static constexpr uint32_t ZERO_SETTLE_MS = 500;
-  // Duty factor per tick while current is at the cap (stall_a_): ~45 ms to
-  // fall from the ~4.5 A worst case (duty ~0.39) to the cap's ~0.15.
+  // At the cap, RAMPING's duty drops at once to what a blocked motor draws
+  // stall_a_ at (stall_a_ x winding / supply, ~0.15), then 10% per tick.
+  // Stepping down gradually from above ~0.39 would pass the ~4.5 A peak:
+  // with the supply in current limit, lower duty means MORE motor current.
   static constexpr float CAP_BACKOFF = 0.9f;
+  static constexpr float WINDING_OHMS = 2.5f;
+  static constexpr float SUPPLY_V = 29.0f;
+  // Current this high at the end of SETTLING, with the FET still off, means
+  // something bypasses it (an MRET-to-GND bridge): the motor already runs.
+  static constexpr float FET_OFF_MAX_A = 0.3f;
 
   output::FloatOutput *pwm_{nullptr};
   GPIOPin *relay_up_{nullptr};
@@ -174,6 +182,7 @@ class DeskCover : public cover::Cover,
   float run_ms_{0.0f};     // duty-cycle bucket, see RUN_BUDGET_MS
   bool fault_latched_{false};
   const char *fault_reason_{nullptr};
+  portMUX_TYPE kick_mux_ = portMUX_INITIALIZER_UNLOCKED;
 };
 
 }  // namespace desk

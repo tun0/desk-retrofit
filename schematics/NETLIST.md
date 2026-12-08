@@ -20,6 +20,7 @@ substitute for `gen/sch.py`, which is the actual source of truth.
 | PSU1 | 29V 1.8A 52W (via motor housing) | wall supply, current-limiting |
 | D8 | SB560 | reverse-polarity protection: series Schottky, A on `VIN` (TB5.1), K on `VSW`. Same part as D1/D7 |
 | D4 | 36V bidir | TVS, input transient protection; no fuse fitted, see README 6.1 |
+| D9 | P6KE6.8CA | TVS across +5V: clamps 29V reaching the rail (U5 bridge or shorted switch) until it fails short, README 6.5 |
 | C4 | 220u 63V low-ESR | input bulk cap; 63 V clears D4's clamp, low-ESR for the motor PWM's ripple, which the firmware's current cap keeps near its rating for under a second (README 7.2) |
 | U5 | LM2576HVS-5.0 29V-5V | buck regulator, SMD (TO-263-5) - the true through-hole HV part wasn't sourceable, see README 6.5; real part is base symbol LM2596T-12, a pin-compatible non-HV placeholder for the library's own missing HV/SMD variant, see `gen/symbols.py` |
 | D7 | SB560 | buck catch diode: K on the switch node (U5.2), A on GND. Same part as D1 |
@@ -54,7 +55,7 @@ substitute for `gen/sch.py`, which is the actual source of truth.
 | Q2 | BC327 | gate driver for Q5, PNP half of the push-pull |
 | R11 | 1k | Q1/Q2 base resistor |
 | R13 | 10k | Q5 gate-source bleed |
-| Q5 | IRLZ44N | main PWM FET, low side |
+| Q5 | IRLZ44N | main PWM FET, low side; local footprint with 1.5mm-wide pads (1.04mm gate to drain) |
 | D1 | SB560 | freewheel diode |
 | C10 | 1u 100V | VSW to GND ceramic between Q5's source and D1's cathode: closes the PWM's fast-edge loop locally (README 6.5) |
 | K1 | SRD-05VDC-SL-C | energized: MOT_1 to MRET (raises the desk with the measured polarity, README 1.6; the mapping lives in `desk.yaml`); relay, real part Relay_SPDT (EN50005 pinout) |

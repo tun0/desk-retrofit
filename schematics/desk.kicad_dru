@@ -8,8 +8,8 @@
 
 # 29V copper keeps 1 mm from a logic pad, and logic copper from a 29V pad:
 # every pad is hand-soldered, and a joint that spreads must not bridge 29V
-# onto +5V or a GPIO. GND is exempt: a bridge there only trips the
-# supply's current limit.
+# onto +5V or a GPIO. GND is exempt, for room (README §6.5 says what that
+# leaves uncovered).
 (rule "power_to_logic_pad"
   (condition "A.NetClass == 'Power' && (A.Type == 'Track' || A.Type == 'Via') && B.Type == 'Pad' && B.NetClass != 'Power' && B.NetName != 'GND'")
   (constraint clearance (min 1.0mm)))

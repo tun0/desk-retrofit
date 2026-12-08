@@ -1,5 +1,6 @@
 #include "desk_cover.h"
 
+#include <algorithm>
 #include <cmath>
 
 #include "esphome/core/log.h"
@@ -59,12 +60,17 @@ void DeskCover::control_loop_() {
     // kicks until an IDLE tick has released the relays. A tick that started
     // in IDLE or FAULT has relays released, so a late kick there is safe.
     // Timed from the last rising edge: only those retrigger U2.
+    // Check and kick in one critical section: a stall landing between them
+    // (a flash operation on the other core stalls this one through an IPC)
+    // would pass the check and then kick after a trip.
+    bool late = false;
+    portENTER_CRITICAL(&this->kick_mux_);
     if (this->kick_hold_ &&
         (before == DeskState::IDLE || before == DeskState::FAULT))
       this->kick_hold_ = false;
     if (!this->kick_hold_ && millis() - this->last_rise_ms_ > LATE_TICK_MS &&
         before != DeskState::IDLE && before != DeskState::FAULT) {
-      this->fault_("control loop late, watchdog may have tripped");
+      late = true;
       this->kick_hold_ = true;
     }
     if (!this->kick_hold_) {
@@ -73,6 +79,9 @@ void DeskCover::control_loop_() {
       if (this->wdt_level_)
         this->last_rise_ms_ = millis();
     }
+    portEXIT_CRITICAL(&this->kick_mux_);
+    if (late)
+      this->fault_("control loop late, watchdog may have tripped");
 
     // After a stall, carry on from now instead of running the missed ticks
     // back to back: that would shrink the current filter's ~25 ms to
@@ -184,8 +193,13 @@ void DeskCover::tick_() {
     case DeskState::SETTLING: {
       // Contacts have moved; give them time to stop bouncing before any
       // current flows through them.
-      if (in_state >= this->settle_ms_)
+      if (in_state >= this->settle_ms_) {
+        if (this->amps_filt_ > FET_OFF_MAX_A) {
+          this->fault_("current with the FET off");
+          break;
+        }
         this->enter_(DeskState::RAMPING);
+      }
       break;
     }
 
@@ -194,14 +208,15 @@ void DeskCover::tick_() {
         this->enter_(DeskState::STOPPING);
         break;
       }
-      // Below ~40% duty the PWM stage acts as a buck: a blocked motor draws
-      // ~11.6 A x duty, up to ~4.5 A from the 1.8 A supply (README §7.2),
-      // 2.5x the push the stock desk ever gives. Holding the duty does not
-      // stop that climb, so while current is at the stall threshold the
-      // duty is cut back: an obstruction meets the stock force, no more.
-      // Unfiltered, so it reacts within a tick.
+      // The PWM stage acts as a buck: a blocked motor draws ~11.6 A x duty,
+      // and above duty ~0.39 the supply's limit makes it 1.8 A / duty, so
+      // up to ~4.5 A at 0.39 (README §7.2), 2.5x the push the stock desk
+      // ever gives. At the stall threshold the duty drops straight below
+      // that peak (CAP_BACKOFF): an obstruction meets the stock force, no
+      // more. Unfiltered, so it reacts within a tick.
       if (std::fabs(amps) >= this->stall_a_)
-        this->ramp_duty_ *= CAP_BACKOFF;
+        this->ramp_duty_ = std::min(this->ramp_duty_ * CAP_BACKOFF,
+                                    this->stall_a_ * WINDING_OHMS / SUPPLY_V);
       else
         this->ramp_duty_ += static_cast<float>(TICK_MS) / this->ramp_up_ms_;
       this->set_duty_(this->ramp_duty_ >= 1.0f ? 1.0f : this->ramp_duty_);
@@ -268,13 +283,13 @@ void DeskCover::tick_() {
 
     case DeskState::STOPPING: {
       // Fall from the current duty at the full-scale slope (100% per
-      // ramp_down_ms_), so a short tap never steps up first. Falling passes
-      // through the buck region too: letting go just after hitting
-      // something must not push harder on the way down, so the same cap as
-      // RAMPING applies.
+      // ramp_down_ms_), so a short tap never steps up first. At the stall
+      // threshold the FET goes off at once: falling through duty ~0.39
+      // into something blocked would push 2.5x the stock force on the way
+      // down, and a blocked desk needs no soft stop.
       float f = this->duty_ - static_cast<float>(TICK_MS) / this->ramp_down_ms_;
-      if (std::fabs(amps) >= this->stall_a_ && f > this->duty_ * CAP_BACKOFF)
-        f = this->duty_ * CAP_BACKOFF;
+      if (std::fabs(amps) >= this->stall_a_)
+        f = 0.0f;
       this->set_duty_(f <= 0.0f ? 0.0f : f);
       if (f <= 0.0f)
         this->enter_(DeskState::DECAYING);
@@ -298,6 +313,9 @@ void DeskCover::tick_() {
       // is discarded rather than acted on later.
       if (this->clear_fault_.exchange(false) && in_state >= FAULT_HOLD_MS) {
         ESP_LOGI(TAG, "fault cleared (%s)", this->fault_reason_);
+        // Re-measure rather than trust a zero IDLE may have just rejected:
+        // a move in IDLE's first 500 ms would otherwise run on it.
+        this->seed_zero_();
         this->fault_latched_ = false;
         this->fault_reason_ = nullptr;
         this->enter_(DeskState::IDLE);
@@ -375,6 +393,11 @@ void DeskCover::setup_adc_() {
   // Seed the zero now, with the drive off since reset: IDLE's slow tracking
   // takes seconds to pull 2500 mV onto a +/-125 mV offset, and a move in
   // that time would read the offset as up to ~0.7 A of motor current.
+  this->seed_zero_();
+}
+
+// Only with the drive off (setup, or a fault clear long after DECAYING).
+void DeskCover::seed_zero_() {
   float sum = 0.0f;
   for (int i = 0; i < 64; i++) {
     this->read_current_();

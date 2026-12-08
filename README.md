@@ -391,15 +391,18 @@ firmware compares the current's magnitude, not its sign.
 
 Permanently removed from the motor circuit. The board feeds it **3.3 V** and
 reads the rockers as dry contacts — high at rest through the OEM NC contact,
-low when pressed. A pressed rocker passes ~0.6 mA (R5/R6, 5k6 pull-ups on
-the handset side of R3/R4): these are the OEM power contacts, worn by years
-of switching the motor, and at the ~0.1 mA of a 100k pull-up they could read
-intermittently. With the pull-ups there, only the contact and cable
-resistance divide against 5k6, so a press reads low (under the ESP32's
-0.83 V threshold) up to ~1.8 kΩ of it; with them on the GPIO side, R3/R4
-sat in the divider too and the limit was ~570 Ω. R3/R4 (1k) now only
-protect the GPIOs. The GPIOs' own pull-ups stay off, or they would raise
-the pressed level.
+low when pressed. R5/R6 (5k6) pull HND_A/HND_B up on the handset side of
+R3/R4, so only the contact and cable resistance divide against them: a
+press reads low (under the ESP32's 0.83 V threshold) up to ~1.5 kΩ of it.
+These are the OEM power contacts, worn by years of switching the motor, and
+with the pull-ups on the GPIO side (R3/R4 then in the divider too) the
+limit was ~570 Ω. R3/R4 (1k) protect the GPIOs. The GPIOs' own ~45k
+pull-ups are on as well: an open R3/R4 joint or a loose devkit socket pin
+would otherwise leave the input floating, and a float can read as a press.
+They cost ~0.3 kΩ of that tolerance (~1.8 kΩ without them). The handset's
+3V3 is the devkit's rail, unprotected on purpose: a series resistor there
+would turn a cable short to GND into a held press, while a direct short just
+collapses the rail and resets the ESP32 with the drive off.
 Same cable, same connectors, different job.
 
 ### 4.4 Current sensing
@@ -832,7 +835,7 @@ Rough EUR incl. BTW, Netherlands. Prices are budgeting figures, not quotes.
 | Passives | resistors, caps | €4–8 |
 | 6x 2-position screw terminal | 2.54mm pitch, board-side termination (TB1–TB6) — see §6.4. Degson `DG308-2.54-02P-14-00A(H)`: 6 A (UL) / 8 A (IEC), so TB4/TB5 at 1.8 A are fine. Clamping range 0.5–1 mm²; thinner pigtail wire needs a ferrule or a folded-back end | €2–4 |
 | Mini-Fit Jr. housings + terminals | 2 mating pairs, each now on a short pigtail off the board rather than a board-mount connector — see §6.4 | €3–6 |
-| PCB, 70×104mm 2-layer, from a fab (revision 2) | laid out, not yet ordered — see §6.5 | €5–10 |
+| PCB, 86×99mm 2-layer, from a fab (revision 2) | laid out, not yet ordered — see §6.5 | €5–10 |
 | **Total** | | **€25–100** |
 
 Phase 2 adds ~€15–25 for a VL53L1X carrier and bracket. Sourcing detail
@@ -943,7 +946,7 @@ never needing a crimp tool during board assembly or rework.
 
 ### 6.5 This design is deliberately all through-hole
 
-A hand-soldered 2-layer fab PCB (`schematics/desk.kicad_pcb`), 70×104mm,
+A hand-soldered 2-layer fab PCB (`schematics/desk.kicad_pcb`), 86×99mm,
 laid out but not yet ordered (see "Revision 2 layout" below).
 Through-hole only, because there is no reflow equipment.
 Every substitution should preserve that, not just match electrically.
@@ -991,12 +994,14 @@ chip needs the two parts a carrier board would provide, per Allegro's
 application circuit: a VCC bypass (C2, 100n) and a FILTER cap (C3, 47n,
 ~2 kHz with the internal ~1.7k) - see NETLIST.md.
 
-**Revision 2 layout.** A 70×104mm fab board. The height is for the 1mm
+**Revision 2 layout.** An 86×99mm fab board. The size is for the 1mm
 29V-to-logic clearance (*Fab rules* below): the rule pushes logic tracks out
 of the power area, and at 70×92mm Freerouting then leaves nets under the
-devkit unrouted. Four 3mm strips (below the devkit's lower header, the
-transistor row, the relays and the buck/U4 row) give it the room. Design
-points, and why:
+devkit unrouted. The room goes in below the devkit (which can't be split):
+the right half of the power area moved 16mm right, and two strips add 7mm
+of height. Both sides stay within 100mm, JLCPCB's cheapest size tier ($4
+for five against $7.60 at 70×104mm, quoted 2026-12-08). Design points, and
+why:
 
 - *Low parts sit under the devkit.* U2, U3 (socketed DIPs), horizontal
   resistors and ceramic discs sit between its header rows. The devkit
@@ -1036,25 +1041,37 @@ points, and why:
   footprint too). Between a 29V track or via and a logic pad, or a logic
   track or via and a 29V pad, it is 1.0mm (`desk.kicad_dru`): every pad is
   hand-soldered, and a joint that spreads reaches 0.5mm sooner than it
-  reaches a neighbouring pad. GND is exempt, since a bridge there only
-  trips the supply's current limit. +5V is 0.8mm. The board rules sit at
+  reaches a neighbouring pad. The rule checks tracks and vias; pads inside
+  one footprint keep their own pitch, which is why Q5 has narrowed pads
+  (1.04mm gate to drain). GND is exempt, for room: a bridge from VIN, VSW
+  or a motor wire to GND only trips the supply's current limit, but one
+  from MRET bypasses Q5, so the move runs at full voltage with no soft
+  start or current cap. The firmware catches that one (current with the FET
+  still off at the end of `SETTLING` faults). U5's VSW and switch pins are
+  0.6mm apart by the package; a bridge there (or a shorted switch) would
+  put 29V on +5V, so D9 (6.8V TVS) clamps +5V until the supply's limit
+  makes it fail short, which leaves the rail at 0V. +5V is 0.8mm. The board rules sit at
   or above JLCPCB's (copper-to-edge 0.3, hole clearance 0.25, hole-to-hole
   0.5, via ring 0.15), so `make check` catches a regression.
-  `reroute_pcb.py` routes to the project's rules.
-- *Buck and ground.* D7's cathode and C4 sit next to U5's pins (TI's
-  layout guidance), and /SW is 1.0mm on F.Cu only: a via in the switch node
+  `reroute_pcb.py` routes to the project's rules. Freerouting can count a
+  GND connection the pour completes as unrouted, so after a reroute with
+  `--allow-unrouted`, `make check` (DRC) decides whether anything is left.
+- *Buck and ground.* D7's cathode sits next to U5's pins (TI's layout
+  guidance), C4 as near as the parts around it allow, and /SW is 1.0mm on F.Cu only: a via in the switch node
   is inductance in the fast-edge loop. Freerouting tends to add one, so
   check after every re-route. D7's anode, lying flat at 12.7mm, is ~14mm
   from C4's ground; flipping D7 would only move the long leg onto /SW, and
-  C4, L1, D1 and U5's tab leave no spot nearer, so that loop (~90mm²)
+  C4, L1, D1 and U5's tab leave no spot nearer, so that loop (~100mm²)
   stays, acceptable at the LM2576's 52kHz. FB taps +5V at L1 rather than
   C5 (the fixed-5V part's divider is internal and low-impedance; ~7mV extra
   ripple estimated). U5's tab connects solid (it carries the heat and is
   soldered with hot air). Hand-soldered ground leads go through spokes:
   U5's pin 3 (the tab is the same node), Q5's source, TB5's ground and
   C4's ground, since a lead soldered into two solid pours is the classic
-  cold joint, and two to four 0.5mm spokes per layer (DRC requires at
-  least two) carry 1.8 A easily. Q2.1, R10.2, U2.6 and U2.14 connect solid
+  cold joint, and 0.5mm spokes carry 1.8 A easily. DRC requires two per
+  layer, but counts a spoke into a pour fragment that hangs off the pad
+  alone, so a pad can rely on fewer (TB5's ground and Q5's source among
+  them); still ample at 1.8 A. Q2.1, U2.6 and U2.14 connect solid
   only because on one layer their spokes
   would reach nothing but a small island, or fewer than two would fit. The
   two GND pours are stitched with vias on a 5mm grid, none inside a pad (an
@@ -1070,7 +1087,7 @@ points, and why:
   inflated one) and the stitching grid skips spots that close. The 29V-to-
   logic rule above it gets as a class-pair clearance.
 - *Terminal labels and revision mark.* Six identical blocks, and 29V on
-  TB1/TB2/TB6 kills the board, so each block says what its pins carry,
+  TB1/TB2/TB3/TB6 kills the board, so each block says what its pins carry,
   left to right as seen from the top ("+29V GND", "M1 M2", "GND 3V3",
   "SDA SCL", "HB HA"), centred on its own pins. The 2mm between the top
   row and the devkit header is there for those labels. A label (or a
@@ -1080,8 +1097,9 @@ points, and why:
   All text is 1.0mm high with a 0.16mm stroke, JLCPCB's minimums. D4's
   "K" moves to the fab layer: it's a bidirectional TVS. A reference may
   displace a stitching via rather than end up under its part. Where neither
-  works it goes under the body, readable at assembly: C2, R5, R6, R21 and
-  K2 (the only spot beside the relay read as L1's).
+  works it goes under the body, readable at assembly. A reference must sit
+  0.5mm nearer its own part than any other, so in the resistor grid under
+  the devkit most go under their bodies.
 - *Four silkscreen warnings accepted.* The wire-entry arrows of TB1/2/3/6
   reach ~0.2mm past the top edge. Moving the blocks in would push their
   labels into the devkit header. The arrow is cosmetic; silk past
@@ -1217,8 +1235,8 @@ in `DECAYING`, releases in `IDLE`, and only then latches into `FAULT`. So
 `FAULT` always holds the relays released (brake), rather than writing them
 itself.
 
-**Ramp-down starts from the duty on entry.** `STOPPING` falls from the
-captured duty at the full-scale slope (100% per `ramp_down_ms`), so a short
+**Ramp-down starts from the present duty.** `STOPPING` steps down from the
+duty it found at the full-scale slope (100% per `ramp_down_ms`), so a short
 tap never steps up before stopping, and a short move stops sooner.
 
 **Current zero is measured, not assumed.** The ACS712 is ratiometric: its
@@ -1230,25 +1248,29 @@ release: U4 sits in the brake loop, so a coasting motor's brake current
 runs through it until then.
 If the zero drifts more than ±150 mV from 2500 mV (the rail tolerance plus
 margin), the firmware faults instead of following it. Past that point the
-sensor or its supply is broken, and a zero that far off could hide a stall. Sensitivity (185 mV/A) is ratiometric too and is
+sensor or its supply is broken, and a zero that far off could hide a stall.
+The zero is also measured from 64 samples at boot and when a fault is
+cleared, so no move runs on the 2500 mV guess or on a zero just rejected. Sensitivity (185 mV/A) is ratiometric too and is
 *not* corrected. Its ±5% matters far less than the offset, and correcting it
 from the same reading would also scale the ADC's own offset error into the
 result.
 
-**The firmware caps motor current at partial duty.** Below about 40% duty
-the PWM stage acts as a buck: a blocked motor draws about 11.6 A × duty, up
-to ~4.5 A at duty 0.39 while the supply delivers its 1.8 A. An obstruction
-met at partial duty would get 2.5× the push the stock desk can ever give,
-and the PSU limit (CLAUDE.md invariant 3) would not bound it. Holding the
-duty is not enough: at a fixed duty of 0.3 a blocked motor still climbs to
-~3.5 A. So whenever the unfiltered current reaches `stall_current`, the duty
-is cut by 10% per tick, in `RAMPING` and in `STOPPING` alike (letting go
-just after hitting something passes through the same duties). A blocked
-motor settles near duty 0.15, at the force the stock desk gives at its
-limit. An obstruction hit at higher duty overshoots for the few ticks the
-cut takes (~45 ms from 0.39). C4's ripple current, I·√(D(1−D)), stays
-under ~0.85 A rms at the capped current, close to its 0.88 A rating; the
-cap holds only for the ~0.8 s a stalled ramp lasts, too briefly to heat it.
+**The firmware caps motor current at partial duty.** The PWM stage acts as
+a buck: a blocked motor draws about 11.6 A × duty, and above duty ~0.39,
+where that would exceed the supply's power, 1.8 A / duty. So it peaks at
+~4.5 A at duty 0.39, 2.5× the push the stock desk can ever give, and the
+PSU limit (CLAUDE.md invariant 3) does not bound it. Holding the duty is not
+enough (at a fixed 0.3 a blocked motor still climbs to ~3.5 A), and neither
+is cutting it gradually: from above 0.39, lower duty means *more* current,
+so a stepwise cut passes the peak. So when the unfiltered current reaches
+`stall_current`, `RAMPING` drops the duty at once to ~0.15 (`stall_current`
+× 2.5 Ω / 29 V, where a blocked motor draws that current), then 10% per
+tick while it stays there; `STOPPING` turns the FET off at once (a blocked
+desk needs no soft stop). An obstruction then meets the force the stock
+desk gives at its limit, plus one tick's overshoot. C4's ripple current,
+I·√(D(1−D)), stays under ~0.85 A rms at the capped current, close to its
+0.88 A rating, for the second or two a stalled ramp lasts: too briefly to
+heat it.
 
 **Stall detection is an interim rule.** In `RUNNING` it faults when |I|,
 low-passed over ~25 ms so a single noisy sample cannot restart the timer,
@@ -1256,12 +1278,19 @@ stays at or above `stall_current` (1.7 A) for `stall_ms` (300 ms). At full
 duty the PSU caps motor current near 1.8 A, so a stall shows as current
 *pinned* at the limit, not as an overshoot (see §5, correction 15). In
 `RAMPING` it faults when the duty has not reached a new high for
-`stall_ms` + `ramp_up_ms` (800 ms): the cap above holds a blocked ramp's
-duty down, while a heavy raise that sits at the cap as it accelerates keeps
-gaining. The extra time costs nothing, because at the cap it pushes no
-harder than the stock desk. Two known weaknesses:
+`stall_ms` + `ramp_up_ms` (800 ms by default): the cap above holds a
+blocked ramp's duty down, while a heavy raise that sits at the cap as it
+accelerates keeps gaining. An obstruction hit mid-ramp faults after that
+time; a motor blocked from the start creeps its duty up near the cap, and
+noise sets new highs, so a review's simulation put it at ~1.4 s typical and
+up to ~4 s. The extra time costs nothing, because at the cap it pushes no
+harder than the stock desk. Three known weaknesses:
 - §2.4 *infers* that a loaded raise runs close to the supply limit. If it
   really sits at the limit, this rule false-trips on heavy loads.
+- The cap reacts to single unfiltered samples, so it is stricter than
+  `RUNNING`'s filtered rule: a raise loaded to within ~0.1 A of
+  `stall_current` can have noise hold its ramp below full duty until the
+  ramp rule faults it (simulated, not measured).
 - The 0.1 A margin is only ~5% against ADC and sensor error, and the buck
   draws its 50–100 mA from the same 1.8 A, so at full duty the motor tops
   out around 1.70–1.75 A: depending on parts the rule may never fire, or
@@ -1275,7 +1304,9 @@ recommends, which is what should eventually replace this rule.
 edge (the only edge that retriggers U2; eight ticks; the watchdog times out at
 ~100 ms), the hardware may already have cut
 drive, and the next kick would restore the relay and PWM together. The check
-sits right before the kick, so a stall anywhere in the iteration shows.
+sits right before the kick, so a stall anywhere in the iteration shows, and
+both run in one critical section, so a stall can't land between them (a
+flash operation on the other core stalls this one through an IPC).
 Unless the iteration started in `IDLE`/`FAULT` (relays already released),
 the task faults first (FET off) and holds kicks until an `IDLE` tick has
 released the relays. With no kicks the watchdog trips anyway, so drive is
@@ -1304,7 +1335,10 @@ loop stalls for 500 ms mid-move, the task ramps the desk down itself. An
 OTA is different: its flash erase and writes stall the control task too, and
 mid-move the hardware watchdog would then cut drive with no ramp. So the
 start of an OTA ramps the desk down and waits for `IDLE` before the erase
-begins, and no move starts until the OTA ends. `on_shutdown()` stops the
+begins, and no move starts until the OTA ends. This covers the `esphome`
+OTA platform, which reports the start before it erases; `web_server` OTA
+reports it only after its own erase has begun, so it isn't enabled.
+`on_shutdown()` stops the
 motor and waits until an `IDLE` tick has released the relays before any
 reboot.
 
@@ -1316,7 +1350,8 @@ in `SETTLING`/`DECAYING`, and the stall rule assumes full duty reaches 1.
 Ramps are at most 2000 ms (a soft start, not a slow mode: partial duty
 loads C4), the ramp up at least 200 ms (faster, its duty steps are too
 coarse for the current cap) and the ramp down at least 50 ms; `settle_ms`
-is at least 50 ms, `stall_current` 0.5–1.8 A. `current_pin` is an ADC1
+is 50–500 ms (a reboot or OTA start blocks ESPHome's loop for up to 4× it,
+against its 5 s task watchdog), `stall_current` 0.5–1.8 A. `current_pin` is an ADC1
 GPIO, neither inverted nor pulled, and a pin schema, so ESPHome's pin-reuse
 check covers it. `RAMPING` is bounded by `max_run_ms`
 like `RUNNING`. The API is encrypted and OTA needs a
@@ -1342,7 +1377,7 @@ settle. Tune the ramps by feel.
 
 - `read_current_()` is implemented (both IDF 4.x `adc1_get_raw` and 5.x
   `adc_oneshot_read` paths, selected via `ESP_IDF_VERSION` - see
-  `desk_cover.cpp`). The component now compiles warning-free on ESPHome
+  `desk_cover.cpp`). The component now compiles without compiler warnings on ESPHome
   2026.10 (IDF 5.x path), but is not yet flash-tested against real
   hardware. Why the YAML specifies `esp-idf` rather than Arduino at all:
   ESPHome's `adc` sensor is far too slow for a 200 Hz control loop.
@@ -1450,7 +1485,7 @@ the one already built.
 | `CLAUDE.md` | Project context for Claude Code |
 | `SHOPPING_LIST.md` | Purchase-ready BOM, grouped by supplier — see §6 for the narrative version |
 | `schematics/desk.kicad_sch` / `.pdf` / `.svg` | **The chosen schematic design** |
-| `schematics/desk.kicad_pcb` | **The chosen PCB layout** — 70×104mm, 2-layer, for a fab; laid out, not yet ordered (§6.5) |
+| `schematics/desk.kicad_pcb` | **The chosen PCB layout** — 86×99mm, 2-layer, for a fab; laid out, not yet ordered (§6.5) |
 | `schematics/NETLIST.md` | Connectivity reference, generated + annotated |
 | `schematics/gen/` | Generator and its dependencies — see `CLAUDE.md` |
 | `enclosure/shell.scad` / `.stl` | 3D-printable enclosure (single open-bottom shell) — component clearance is an estimate, see the file's own header comment |

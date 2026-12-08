@@ -97,7 +97,7 @@ schematics/    KiCad 7 format, symbols embedded, no external libs
                                   (rejected variants dropped once this was
                                   finalised — see APPENDIX §7)
                desk.kicad_pcb    <- the PCB layout, human-facing
-                                  (70x104mm, 2-layer, not yet ordered - README §6.5)
+                                  (86x99mm, 2-layer, not yet ordered - README §6.5)
                desk.kicad_pro    <- project settings, tracked deliberately
                                   (holds real DRC rules; NOT gitignored)
                desk.kicad_dru    <- custom DRC rules: via-to-pad and 29V-to-
@@ -156,7 +156,7 @@ Don't remove that line.
 ## Open work
 
 - **The revision-2 PCB is laid out but not yet ordered.** Synced to the
-  schematic and re-placed onto 70×104mm (README §6.5 "Revision 2 layout").
+  schematic and re-placed onto 86×99mm (README §6.5 "Revision 2 layout").
   Before ordering: measure the devkit header height, and re-parameterise
   the enclosure (see `TODO.md`). After any schematic change, run
   `gen/sync_pcb.py`, re-place what it stages, then `gen/reroute_pcb.py`

@@ -81,10 +81,12 @@ CONFIG_SCHEMA = (
             # current cap to hold (README §7.2); settle_ms is the relay
             # sequencing rule's current-decay time (README §4.5).
             # Ceilings: a ramp is a soft start, not a slow mode; C4's ripple
-            # rating assumes partial duty lasts under a second or so.
+            # rating assumes partial duty lasts under a second or so. A
+            # reboot or OTA start blocks ESPHome's loop for up to 4x
+            # settle_ms, against its 5 s task watchdog.
             cv.Optional(CONF_RAMP_UP_MS, default=500): cv.int_range(min=200, max=2000),
             cv.Optional(CONF_RAMP_DOWN_MS, default=300): cv.int_range(min=50, max=2000),
-            cv.Optional(CONF_SETTLE_MS, default=50): cv.int_range(min=50),
+            cv.Optional(CONF_SETTLE_MS, default=50): cv.int_range(min=50, max=500),
             # safety
             # Full travel is ~20 s at the nominal 25 mm/s, slower under load.
             # At most the 2 min duty-cycle budget, or no move could start.
