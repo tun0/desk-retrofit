@@ -167,6 +167,8 @@ s.wire(mcu_gnd, (mcu_gnd[0], mcu_gnd[1] + 10))
 gnd_tap(mcu_gnd[0], mcu_gnd[1] + 10)
 p44 = s.pin("U1", "44")
 s.note("44: open, keeps GND\npour off the antenna", p44[0] + 1.27, p44[1] + 3.81)
+p1 = s.pin("U1", "1")
+s.note("1: open, keeps copper\noff the antenna", p1[0] + 1.27, p1[1] - 5.08)
 s.wire(mcu_3v3, (mcu_3v3[0], mcu_3v3[1] - 14))
 tap(mcu_3v3[0], mcu_3v3[1] - 14, V3)
 
@@ -382,7 +384,10 @@ for num, rs, tref, jn in ((PIN["SW_UP"], "R3", "TB1", "1"),
     # R3's wire.
     # Both in R3's column, a straight wire on to TB1.
     r34_x = NODEX[PIN["SW_UP"]] + 25
-    s.place(R_, rs, "4k7", r34_x, p[1], angle=90,
+    # 1k series / 4k7 pull-up: ~0.6 mA through the rocker when pressed.
+    # These are the OEM power contacts, worn by years of 29 V / 1.8 A;
+    # at ~0.1 mA (4k7 / 100k) they could read intermittently.
+    s.place(R_, rs, "1k", r34_x, p[1], angle=90,
             **hres_text(r34_x, p[1], below=(rs == "R4")))
     s.wire((nx, p[1]), s.pin(rs, "1"))
     # R14's own pin2 lands exactly on TB3's pin here (25mm centres was
@@ -409,7 +414,7 @@ for num, rs, tref, jn in ((PIN["SW_UP"], "R3", "TB1", "1"),
 pullup_y = jpsns2_pins[PIN["SW_UP"]][1] - 3.81 - 8
 for num, rp in ((PIN["SW_UP"], "R5"), (PIN["SW_DN"], "R6")):
     nx = NODEX[num]
-    s.place(R_, rp, "100k", nx, pullup_y)
+    s.place(R_, rp, "4k7", nx, pullup_y)
     # rtop (pin 1) sits ABOVE pin 2 (smaller y) - the +3V3 tap must go
     # further up (smaller y still), not down past y=80: a wire from pin
     # 1 down through pin 2's own coordinate would short the resistor out
@@ -862,6 +867,16 @@ d5_top = s.pin("D1", "1")
 VS_GAP = 3.81
 s.wire(d5_top, (DRAIN_X, d5_top[1] - VS_GAP))
 tap(DRAIN_X, d5_top[1] - VS_GAP, VS)
+# C10: ceramic across VSW-GND at D1/Q5, so the PWM's fast edges close
+# their loop locally instead of through C4 across the board.
+C10X = DRAIN_X - 12.7
+s.place(C_, "C10", "1u 100V", C10X, d5_top[1] + 3.81,
+        footprint="Capacitor_THT:C_Disc_D5.0mm_W2.5mm_P2.50mm")
+s.wire(s.pin("C10", "1"), (C10X, d5_top[1] - VS_GAP))
+tap(C10X, d5_top[1] - VS_GAP, VS)
+c10_lo = s.pin("C10", "2")
+s.wire(c10_lo, (C10X, c10_lo[1] + 2.54))
+gnd_tap(C10X, c10_lo[1] + 2.54)
 
 # K1/K2 rotated 90 from the real part's default orientation - coil
 # (A1/A2) on the bottom row, switch (NC/NO/COM) on top, instead of
@@ -1121,7 +1136,7 @@ s.wire(j2_vsw, s.pin("D8", "2"))
 s.wire(s.pin("D8", "1"), s.pin("D4", "1"))
 
 C1X = D1X + GAP
-s.place(CP_, "C4", "220u 63V low-ESR", C1X, SY + 3.81,
+s.place(CP_, "C4", "220u 63V", C1X, SY + 3.81,
         footprint="Capacitor_THT:CP_Radial_D10.0mm_P5.00mm")
 
 U1X = C1X + GAP + 12.7  # VIN sits 12.7mm left of centre

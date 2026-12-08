@@ -1,0 +1,7 @@
+(version 1)
+
+# A via tent can fail or come out thin, and a generous hand-soldered joint
+# then reaches it. Keep vias 1 mm clear of any other net's pad.
+(rule "via_to_foreign_pad"
+  (condition "A.Type == 'Via' && B.Type == 'Pad' && A.Net != B.Net")
+  (constraint clearance (min 1.0mm)))

@@ -81,7 +81,7 @@ part, not the symbol.
 | D1, D7 | SB560 |
 | D4 | P6KE36CA |
 | D8 | SB560 |
-| L1 | 330 µH, exact part not chosen yet |
+| L1 | 330 µH, Ferrocore `DPT330A3` |
 
 Other values are as shown in the schematic.
 

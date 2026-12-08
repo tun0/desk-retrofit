@@ -391,7 +391,11 @@ firmware compares the current's magnitude, not its sign.
 
 Permanently removed from the motor circuit. The board feeds it **3.3 V** and
 reads the rockers as dry contacts — high at rest through the OEM NC contact,
-low when pressed. Same cable, same connectors, different job. The tactile
+low when pressed. A pressed rocker passes ~0.6 mA (R3/R4 1k in series, R5/R6
+4k7 pull-ups): these are the OEM power contacts, worn by years of switching
+the motor, and at the ~0.1 mA of a 100k pull-up they could read
+intermittently. The pressed level is ~0.6 V against the ESP32's 0.83 V
+threshold; the GPIOs' own pull-ups stay off, or they would raise it. Same cable, same connectors, different job. The tactile
 up/down survives alongside the screen.
 
 ### 4.4 Current sensing
@@ -426,8 +430,9 @@ be on ADC1** — ADC2 is unusable while WiFi is active.
 - **USB-only power.** With the devkit on USB and the board unpowered, the
   GPIOs still drive KICK/DIR/PWM. R14–R17 (1k in series) limit what flows
   through U2/U3's input clamp diodes into the dead `+5V` rail to ~3 mA,
-  inside their ±20 mA rating; HCT inputs draw nothing, so the levels don't
-  move.
+  inside their ±20 mA rating. In normal running each 1k forms a divider with
+  the 10k pull-down behind it (R8–R10), so a high GPIO arrives as ~3.0 V,
+  well above the HCT's 2.0 V threshold; KICK (100k, R12) arrives at 3.27 V.
 - **Watchdog.** A 74HCT123 retriggerable monostable (~100 ms, HCT for the
   3V3 inputs) gates all three drive lines through a 74HCT08. The ESP32 must
   keep kicking it: KICK drives the B input (rising-edge trigger), A is
@@ -635,7 +640,8 @@ the chosen design in §4.
       TB4's order (free, pigtailed) follows.
     - C5 220 µF was below the LM2576 output-cap stability minimum
       (TI: 13,300 × VIN(max) / (VOUT × L) ≈ 234 µF at 29 V / 330 µH),
-      before tolerance. Now 470 µF low-ESR.
+      before tolerance. Now 470 µF, general-purpose: TI warns that very
+      low ESR (under ~0.03 Ω) can destabilise the LM2576's loop.
     - Q5's gate had no bleed resistor; the BC337/BC327 follower leaves it
       about one Vbe up when off. R13 (10k) gate to source.
     - `KICK` floats while the ESP32 is in reset, so noise could retrigger
@@ -677,15 +683,17 @@ the chosen design in §4.
       reset or only when that boot mode is entered is not known; the
       move makes it moot. GPIO39/42 (DIR_A, PWM) are inputs in that table.
       (GPIO39 later turned out to have an internal pull-up from reset,
-      which this table does not show; DIR_A moved to GPIO5, §6.5.)
+      which this table does not show; DIR_A moved to GPIO5, §4.5.)
     - **C3 1n → 47n, plus C8 100n at GPIO2.** 1n on U4's FILTER left
       ~80 kHz of bandwidth, so sensor noise and 20 kHz PWM ripple reached
       an ADC the firmware reads one sample at a time for end stops. 47n
       with U4's internal ~1.7k is ~2 kHz; C8 is the ADC's sample-and-hold
       reservoir behind the 6.7k divider, ~240 Hz, still settled well
       inside one 5 ms loop.
-    - **C4 → 63 V low-ESR.** It carries about 2 A rms of ripple during
-      ramps, and its 50 V rating sat at D4's clamp voltage.
+    - **C4 → 63 V low-ESR.** Its 50 V rating sat at D4's clamp voltage, and
+      the motor PWM's ripple runs through it. On a blocked start that ripple
+      reached ~2 A rms, over twice the 0.88 A rating, until the ramp started
+      capping motor current (§7.2), which holds it under ~0.85 A rms.
     - **Sheet note corrected.** It said contacts are "cold-switched even
       in a fault" and that loss of drive is coast. On a watchdog trip the
       supply current is gone, but the relays still open onto the motor's
@@ -813,7 +821,7 @@ Rough EUR incl. BTW, Netherlands. Prices are budgeting figures, not quotes.
 | 3x SB560 Schottky | motor freewheel (D1), buck catch diode (D7), reverse-polarity series diode (D8) | <€1 |
 | 330 µH power inductor | L1, buck. Through-hole toroid or drum core, rated ≥ 1 A. Not an axial colour-ring choke. TI's requirement is 1.15 × I_load at 52 kHz, and `+5V` draws about 0.4 A (devkit with WiFi, one relay coil, U4), so 1 A is over 2× margin. A 3.5 A figure circulated for a while, unrecorded. It would mean not saturating up to U5's switch current limit in a short or at hot-plug, which the datasheet does not ask for and its own listed parts don't meet. Chosen: Ferrocore `DPT330A3` (TME; datasheet `dpt_b.pdf`: vertical toroid, two flying leads, 3 A max, 0.19 Ω max, ±20 %, ⌀16.5 × 9 mm max; ~30 mW copper loss at 0.4 A). `DPT330A1` (1 A, 0.44 Ω, ⌀15.5 × 8.5 mm) also meets the requirement; the A3 costs 1 mm of diameter for 3× the margin, which also covers most of the short/hot-plug case the 3.5 A figure was about. The datasheet defines neither what limits the rated current nor a lead pitch. The leads are bare wire off the winding, so the footprint sets the pitch and the leads are formed to it. The Fastron `09HVP-331K-50` (1.28 A) was preferred but had no stock and a 500 MOQ | €1–3 |
 | 2x 1N4148 | relay coil flyback diodes (D2/D3), DO-35 | <€1 |
-| ACS712ELCTR-05B (bare) + SOIC-8→DIP-8 adapter | bidirectional, 5A — see §4.4/§6.5; its two caps (C2/C3) are on the main board. The adapter carries up to ~4.5 A on a blocked start: machined-pin socket, or solder it in. Alternative: 10 mΩ shunt + INA240, similar cost | €2–5 |
+| ACS712ELCTR-05B (bare) + SOIC-8→DIP-8 adapter | bidirectional, 5A — see §4.4/§6.5; its two caps (C2/C3) are on the main board. The adapter carries the full motor current: solder it in, or accept a stamped socket's contacts (a machined-pin socket won't take its square pins). Alternative: 10 mΩ shunt + INA240, similar cost | €2–5 |
 | LM2576HVS-5.0 buck | **must** be the true HV variant (60V input) — see §6.1/§6.5; SMD (TO-263-5): the THT HV part is not sourceable at hobbyist quantities | €6–9 |
 | TVS 36 V bidirectional, P6KE36CA (DO-15) | D4 — no fuse fitted, see §6.1. A 1.5KE (DO-201) does not fit the footprint | <€1 |
 | Passives | resistors, caps | €4–8 |
@@ -952,8 +960,10 @@ Substitution criterion is the **package**, not just the part:
 
 Every DIP part (U2, U3, U4) is socketed: sockets cost pennies and make a
 wrong or dead chip a swap instead of a desoldering job. U4's socket also
-carries the motor current, up to ~4.5 A on a blocked start through two
-contacts per side: use a machined-pin socket, or solder the adapter in.
+carries the motor current, ~1.8 A (the ramp's cap keeps it there; up to
+~4.5 A on a blocked start without it) through two stamped contacts per
+side: solder the adapter into the 1.0mm holes instead, or accept that. A
+machined-pin socket won't take the adapter's square pins.
 
 **U5 (buck regulator) is the one deliberate exception.** The true
 through-hole HV buck (`LM2596HVT`/`LM2576HVT`, TO-220-5) turned out to not
@@ -988,11 +998,13 @@ application circuit: a VCC bypass (C2, 100n) and a FILTER cap (C3, 47n,
   socketed DIP is ~8mm. No copper pour under the antenna, and none from
   its tip to the board edge or over the first header row either
   (`reroute_pcb.py` extends the footprint's keepout), so the antenna isn't
-  ringed by ground; tracks are allowed there, ~11mm below it. That row's
-  GND pin (44) is left open for this: pin 22 and the two at the far end
-  carry ground. The rocker resistors (R3–R6) sit outside
+  ringed by ground, and no track either. That row's pins, 1 (3V3) and 44
+  (GND), are left open for this: their duplicates 2 and 22 carry the rails,
+  23 and 24 more ground. The rocker resistors (R3–R6) sit outside
   the devkit, leaving the space under it to U2/U3, their pull-downs and the
-  series resistors R14–R17 next to U3.
+  series resistors R14–R17 next to U3. R12, KICK's pull-down, sits beside
+  R14 at KICK's far end: in the middle, between U2 and U3, the router
+  found no path to it once vias had to keep 1mm from other pads.
 - *Two-lead parts lie flat*, so every diode's band stays visible at
   assembly: 7.62mm pitch for resistors and 1N4148s, 12.70mm for SB560s,
   10.16mm for the TVS.
@@ -1006,8 +1018,9 @@ application circuit: a VCC bypass (C2, 100n) and a FILTER cap (C3, 47n,
   (`desk.kicad_pro`); at mill rules (0.5/0.4) no track fits between two
   2.54mm-pitch pins, so every header row and DIP becomes a wall. The 29V
   nets (VIN, VSW, MRET, MOT_1, MOT_2, U4's leg, /SW) are the "Power"
-  netclass: 1.0mm tracks, 1.2/0.6 vias (a 0.4mm drill is marginal at
-  1.8A) and 0.5mm clearance, because a solder bridge from 29V to +5V would
+  netclass: 1.0mm tracks (~5°C rise at the 1.8A the ramp's current cap
+  allows; wider ones left nets unroutable), 1.2/0.6 vias (a 0.4mm drill is
+  marginal at 1.8A) and 0.5mm clearance, because a solder bridge from 29V to +5V would
   take out the ESP32, U2, U3 and U4; 0.5mm is the most the terminal
   blocks' own 0.54mm pin gap allows (KiCad applies it pad to pad within a
   footprint too). +5V is 0.8mm. The board rules sit at
@@ -1019,7 +1032,7 @@ application circuit: a VCC bypass (C2, 100n) and a FILTER cap (C3, 47n,
   is inductance in the fast-edge loop. Freerouting tends to add one, so
   check after every re-route. D7's anode, lying flat at 12.7mm, is ~14mm
   from C4's ground; flipping D7 would only move the long leg onto /SW, and
-  C4, L1, D1 and U5's tab leave no spot nearer, so that loop (~74–90mm²)
+  C4, L1, D1 and U5's tab leave no spot nearer, so that loop (~90mm²)
   stays, acceptable at the LM2576's 52kHz. FB taps +5V at L1 rather than
   C5 (the fixed-5V part's divider is internal and low-impedance; ~7mV extra
   ripple estimated). U5's tab connects solid (it carries the heat and is
@@ -1031,7 +1044,14 @@ application circuit: a VCC bypass (C2, 100n) and a FILTER cap (C3, 47n,
   would reach nothing but a small island, or fewer than two would fit. The
   two GND pours are stitched with vias on a 5mm grid, none inside a pad (an
   untented via in U5's tab wicks solder from the joint). C8 sits next to
-  GPIO2's pin, as the ADC's sample-and-hold reservoir.
+  GPIO2's pin, as the ADC's sample-and-hold reservoir. C10 (1µF ceramic)
+  sits between Q5's source and D1's cathode, so the motor PWM's fast edges
+  close their loop there rather than through C4 across the board.
+- *Vias 1mm from other nets' pads.* Every pad is hand-soldered, and a via
+  tent can fail or come out thin; a generous joint then reaches the via.
+  `desk.kicad_dru` makes DRC enforce it. Freerouting has no such rule, so
+  `reroute_pcb.py` gives it via padstacks inflated by the difference and the
+  stitching grid skips spots that close.
 - *Terminal labels and revision mark.* Six identical blocks, and 29V on
   TB2/TB4/TB6 kills the board, so each block says what its pins carry,
   left to right as seen from the top ("+29V GND", "M1 M2", "GND 3V3",
@@ -1041,7 +1061,10 @@ application circuit: a VCC bypass (C2, 100n) and a FILTER cap (C3, 47n,
   rev 2" on the back silkscreen tells this board from the first one (on
   the front it always ended up beside some reference and read as one).
   All text is 1.0mm high with a 0.16mm stroke, JLCPCB's minimums. D4's
-  "K" moves to the fab layer: it's a bidirectional TVS.
+  "K" moves to the fab layer: it's a bidirectional TVS. A reference may
+  displace a stitching via rather than end up under its part. Where neither
+  works it goes under the body, readable at assembly: C2, R5, R6, R21 and
+  K2 (the only spot beside the relay read as L1's).
 - *Four silkscreen warnings accepted.* The wire-entry arrows of TB1/2/3/6
   reach ~0.2mm past the top edge. Moving the blocks in would push their
   labels into the devkit header. The arrow is cosmetic; silk past
@@ -1195,13 +1218,21 @@ sensor or its supply is broken, and a zero that far off could hide a stall. Sens
 from the same reading would also scale the ADC's own offset error into the
 result.
 
+**The ramp caps motor current.** Below about 40% duty the PWM stage acts
+as a buck: a blocked motor can draw up to ~4.5 A while the supply delivers
+its 1.8 A, so an obstruction met during the ramp would get 2.5× the push the
+stock desk can ever give, and the PSU limit (CLAUDE.md invariant 3) would not
+bound it. So `RAMPING` raises the duty only while the unfiltered current is
+under `stall_current`, and pauses it otherwise. Motor current then stays at
+what the stock desk delivers at the limit. This also keeps C4's ripple
+current (I·√(D(1−D)), at most ~0.85 A rms) inside its 0.88 A rating.
+
 **Stall detection is an interim rule.** It faults when |I|, low-passed over
 ~25 ms so a single noisy sample cannot restart the timer, stays at or above
-`stall_current` (1.7 A) for `stall_ms` (300 ms), in `RUNNING` only. At full duty
-the PSU caps motor current near 1.8 A, so a stall shows as current *pinned*
-at the limit, not as an overshoot (see §5, correction 15). It is not checked
-in `RAMPING`, where motor current can legitimately exceed supply current. Two
-known weaknesses:
+`stall_current` (1.7 A) for `stall_ms` (300 ms), in `RAMPING` and `RUNNING`.
+At full duty the PSU caps motor current near 1.8 A, so a stall shows as
+current *pinned* at the limit, not as an overshoot (see §5, correction 15);
+in `RAMPING` the cap above pins it in the same way. Two known weaknesses:
 - §2.4 *infers* that a loaded raise runs close to the supply limit. If it
   really sits at the limit, this rule false-trips on heavy loads.
 - The 0.1 A margin is only ~5% against ADC and sensor error, and the buck
@@ -1213,8 +1244,9 @@ Both get settled by the current traces in §8.2. Those traces are also the
 prerequisite for the dI/dt-against-baseline detector that APPENDIX §1.1
 recommends, which is what should eventually replace this rule.
 
-**A late tick faults.** If more than 40 ms passed since the last kick (eight
-ticks; the watchdog times out at ~100 ms), the hardware may already have cut
+**A late tick faults.** If more than 40 ms passed since the last rising kick
+edge (the only edge that retriggers U2; eight ticks; the watchdog times out at
+~100 ms), the hardware may already have cut
 drive, and the next kick would restore the relay and PWM together. The check
 sits right before the kick, so a stall anywhere in the iteration shows.
 Unless the iteration started in `IDLE`/`FAULT` (relays already released),
@@ -1226,6 +1258,11 @@ off on both sides until the state machine and the hardware agree.
 current under 0.10 A, so one low sample or a commutator-ripple dip can't end
 a move partway. A new move waits `settle_ms` in `IDLE` after the release, so
 the armatures land and the brake current falls before a contact moves again.
+
+**Ticks don't bunch up.** After a stall shorter than the late-tick limit,
+the task carries on from the current time instead of running the missed
+ticks back to back, which would shrink the ~25 ms current filter to
+microseconds and let one commutator dip read as an end stop.
 
 **Duty cycle.** Drive time fills a 120 s bucket (the manual's 2 minutes
 continuous) that drains at a ninth of real time while idle (10% on
@@ -1242,9 +1279,18 @@ waits until an `IDLE` tick has released the relays before any reboot.
 
 **Config is checked against the board.** Relay and kick pins can't be
 `inverted` (inverted relay pins would make `IDLE` energise both coils: no
-brake), ramps are at least 50 ms, `settle_ms` at least 30 ms, `stall_current`
-0.5–1.8 A, `current_pin` an ADC1 GPIO. The API is encrypted and OTA needs a
+brake). The PWM output can't set `inverted`, `min_power` or `max_power`:
+duty 0 must mean the FET is off in `SETTLING`/`DECAYING`, and the stall rule
+assumes full duty reaches 1. Ramps are 50–2000 ms (a soft start, not a slow
+mode: partial duty loads C4), `settle_ms` at least 50 ms, `stall_current`
+0.5–1.8 A, `current_pin` an ADC1 GPIO. `RAMPING` is bounded by `max_run_ms`
+like `RUNNING`. The API is encrypted and OTA needs a
 password, both from `secrets.yaml`.
+
+**Only a fresh press moves the desk.** The rocker sensors set
+`trigger_on_initial_state: false`. Otherwise a rocker still held through a
+stall's brownout reboot (§5) would start the move again at boot, into the
+same obstruction, for as long as it is held.
 
 **Clearing a fault.** A stop command (rocker release, or stop from Home
 Assistant) clears `FAULT` once it has been latched for at least 2 s. A stop

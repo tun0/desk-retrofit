@@ -71,18 +71,22 @@ sensor:
 binary_sensor:
   - platform: gpio
     id: rocker_up
-    pin: {number: GPIO9, mode: INPUT_PULLUP, inverted: true}   # SW_A
+    pin: {number: GPIO9, mode: INPUT, inverted: true}   # SW_A, R5 pulls up
     # Debounced: a bounce on press reads as press-release-press, which can
     # clear a fault and start a move in one push.
     filters: [delayed_on_off: 20ms]
+    # A rocker still held after a stall's brownout reboot must not restart
+    # the move: only a fresh press does.
+    trigger_on_initial_state: false
     on_press:
       then: [cover.open: desk1]
     on_release:
       then: [cover.stop: desk1]
   - platform: gpio
     id: rocker_down
-    pin: {number: GPIO10, mode: INPUT_PULLUP, inverted: true}  # SW_B
+    pin: {number: GPIO10, mode: INPUT, inverted: true}  # SW_B, R6 pulls up
     filters: [delayed_on_off: 20ms]
+    trigger_on_initial_state: false
     on_press:
       then: [cover.close: desk1]
     on_release:

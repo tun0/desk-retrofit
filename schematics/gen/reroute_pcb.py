@@ -71,7 +71,10 @@ VIA_DRILL_MM = 0.6
 # thermal rise, undersized for this design's measured 1.8A supply
 # (current-limited, but "2 min continuous at half load" is a real,
 # documented duty mode, not just brief pulses). 1.0mm covers 1.8A with
-# real margin. These have to be their own Specctra DSN class (pulled out
+# ~5 C rise. At partial duty the motor loop could carry more than the
+# supply current, but the firmware ramp caps it (README 7.2); 1.3mm and
+# 1.5mm left nets unroutable once vias kept 1mm from other pads.
+# These have to be their own Specctra DSN class (pulled out
 # of kicad_default's member list below), not just a bigger number
 # patched into the global (width 500) after export - a uniform widen-
 # in-place attempt broke clearance against neighbouring pads in the
@@ -101,6 +104,11 @@ POWER_VIA_DRILL_MM = 0.6
 ZONE_CLEARANCE_MM = 0.4
 ZONE_THERMAL_GAP_MM = 0.3
 STITCH_PITCH_MM = 5.0
+# Vias keep this far from any other net's pad (desk.kicad_dru). Freerouting
+# has no via-to-pin rule, so the DSN draws each via padstack inflated by
+# the difference from its class clearance; the padstack name, which is
+# what KiCad's SES import sizes the via from, stays the real size.
+VIA_TO_FOREIGN_PAD_MM = 1.0
 BOARD_MARGIN_MM = 2.0
 
 # MountingHole_* footprints (H1-H4) use a single NPTH pad (no copper
@@ -200,8 +208,9 @@ for i, hpos in enumerate(mounting_holes):
 
 # The devkit footprint's antenna keepout covers only the module's own
 # outline; past its tip the pour (and its stitching vias) would wrap the
-# antenna in ground. Carry the same no-pour rule out to the nearest board
-# edge, and inward over the first pin row.
+# antenna in ground. Carry the same no-copper rule out to the nearest
+# board edge, and inward over the first pin row, whose pins (3V3, GND) are
+# left open for it.
 edge = b.GetBoardEdgesBoundingBox()
 for fp in b.GetFootprints():
     for kz in fp.Zones():
@@ -236,7 +245,7 @@ for fp in b.GetFootprints():
         zone.SetLayerSet(layers)
         zone.SetIsRuleArea(True)
         zone.SetDoNotAllowZoneFills(True)
-        zone.SetDoNotAllowTracks(False)
+        zone.SetDoNotAllowTracks(True)
         zone.SetDoNotAllowVias(True)
         zone.SetDoNotAllowPads(False)
         zone.SetZoneName("antenna_keepout_to_edge")
@@ -294,8 +303,9 @@ assert ok, "ExportSpecctraDSN failed"
     via_pad_um = int(VIA_PAD_MM * 1000)
     via_drill_um = int(VIA_DRILL_MM * 1000)
     content = content.replace(m.group(0), f"Via[0-1]_{via_pad_um}:{via_drill_um}_um")
-    content = content.replace(f"(circle F.Cu {old_dia})", f"(circle F.Cu {via_pad_um})")
-    content = content.replace(f"(circle B.Cu {old_dia})", f"(circle B.Cu {via_pad_um})")
+    routed_um = _routed_via_um(VIA_PAD_MM, CLEARANCE_MM)
+    content = content.replace(f"(circle F.Cu {old_dia})", f"(circle F.Cu {routed_um})")
+    content = content.replace(f"(circle B.Cu {old_dia})", f"(circle B.Cu {routed_um})")
     content = content.replace("(width 200)", f"(width {int(TRACK_WIDTH_MM * 1000)})")
     content = content.replace("(clearance 200)", f"(clearance {int(CLEARANCE_MM * 1000)})")
     content = _add_power_via(content, f"Via[0-1]_{via_pad_um}:{via_drill_um}_um")
@@ -328,6 +338,10 @@ def _find_matching_paren(content, open_pos):
     sys.exit("unbalanced parens scanning DSN class block")
 
 
+def _routed_via_um(pad_mm, clearance_mm):
+    return int((pad_mm + 2 * max(0.0, VIA_TO_FOREIGN_PAD_MM - clearance_mm)) * 1000)
+
+
 def _power_via_name():
     return f"Via[0-1]_{int(POWER_VIA_PAD_MM * 1000)}:{int(POWER_VIA_DRILL_MM * 1000)}_um"
 
@@ -336,7 +350,8 @@ def _add_power_via(content, signal_via):
     """Define the power-net via padstack and offer it to the router
     alongside the signal via; KiCad's SES import takes the drill from the
     padstack name."""
-    name, pad_um = _power_via_name(), int(POWER_VIA_PAD_MM * 1000)
+    name = _power_via_name()
+    pad_um = _routed_via_um(POWER_VIA_PAD_MM, POWER_CLEARANCE_MM)
     content = content.replace(f'(via "{signal_via}")', f'(via "{signal_via}" "{name}")', 1)
     i = content.find(f'(padstack "{signal_via}"')
     if i == -1:
@@ -417,6 +432,8 @@ import pcbnew
 b = pcbnew.LoadBoard({clean_path!r})
 ok = pcbnew.ImportSpecctraSES(b, {ses_path!r})
 assert ok, "ImportSpecctraSES failed"
+print("via sizes", sorted({{(pcbnew.ToMM(t.GetWidth(pcbnew.F_Cu)), pcbnew.ToMM(t.GetDrill()))
+                            for t in b.Tracks() if t.Type() == pcbnew.PCB_VIA_T}}))
 
 # Freerouting's own SMD-pin fanout stage (escaping a surface-mount pad
 # onto the routing grid) doesn't reliably respect the DSN width rule -
@@ -538,11 +555,15 @@ def clear_of_holes(x, y):
     return all(((hp.x - x) ** 2 + (hp.y - y) ** 2) ** 0.5 > hr + via_hole_r + pcbnew.FromMM(0.5)
                for hp, hr in holes)
 # Not inside a pad either: an SMD pad's mask opening (U5's tab) leaves the
-# via untented, and it wicks the solder away when the part is fitted.
+# via untented, and it wicks the solder away when the part is fitted. And
+# 1mm clear of any other net's pad (desk.kicad_dru): a generous hand-
+# soldered joint can reach a via whose tent failed.
 pads = [pd for fp in b.GetFootprints() for pd in fp.Pads()]
+foreign_r = pcbnew.FromMM({VIA_PAD_MM}) / 2 + pcbnew.FromMM(1.0)
 def clear_of_pads(x, y):
     p = pcbnew.VECTOR2I(int(x), int(y))
-    return not any(pd.HitTest(p, int(pad_r)) for pd in pads)
+    return not any(pd.HitTest(p, int(pad_r if pd.GetNetCode() == gnd else foreign_r))
+                   for pd in pads)
 def all_gnd(x, y):
     for dx, dy in ((0, 0), (pad_r, 0), (-pad_r, 0), (0, pad_r), (0, -pad_r),
                    (pad_r * 0.7, pad_r * 0.7), (-pad_r * 0.7, pad_r * 0.7),

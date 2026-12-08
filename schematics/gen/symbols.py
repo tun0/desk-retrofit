@@ -274,9 +274,9 @@ GPIO_PIN = {
 # 5V/GND/3V3 by their own real pin numbers (not GPIOs). 3V3 has 2
 # physical pins (1/2) and GND has 4 (22/23/24/44) - only one of each is
 # wired.
-MCU_5V, MCU_GND, MCU_3V3 = "21", "22", "1"
-# 3V3 (pin 1) is typed passive in the library (its duplicate, pin 2, is
-# power_in) - neither satisfies ERC's "net needs a power_out somewhere"
+MCU_5V, MCU_GND, MCU_3V3 = "21", "22", "2"
+# 3V3 (pin 2) is typed power_in in the library (its duplicate, pin 1, is
+# passive) - neither satisfies ERC's "net needs a power_out somewhere"
 # check, which is backwards for how this design actually uses U2: the
 # ESP32's own onboard regulator is what sources +3V3 for the handset
 # (see NETLIST.md), same as the old hand-drawn box already had it (5V
@@ -286,17 +286,20 @@ MCU.pins_by_unit[1] = [
     p if p[0] != MCU_3V3 else (p[0], p[1], PWO, *p[3:])
     for p in MCU.pins_by_unit[1]
 ]
-# GND pin 44 sits at the antenna end of the devkit. It is left open so
-# the ground pour can stop short of the antenna (README §6.5); 22 carries
-# GND. The library stacks all four GND pins with only 44 visible, so 44
-# moves beside the stack and 22 is shown instead.
+# Pins 1 (3V3) and 44 (GND) sit at the antenna end of the devkit. Both
+# are left open so no copper at all comes near the antenna (README §6.5);
+# their duplicates 2 and 22 carry the rails. The library stacks each set
+# with 1 and 44 visible, so those move beside their stacks and 2 and 22
+# are shown instead.
 MCU.pins_by_unit[1] = [
-    p if p[0] != "44" else (p[0], p[1], p[2], p[3] + 2.54, *p[4:])
+    p if p[0] not in ("1", "44") else (p[0], p[1], p[2], p[3] + 2.54, *p[4:])
     for p in MCU.pins_by_unit[1]
 ]
-_i = MCU._raw.find('(number "22"')
-_s = MCU._raw.rfind("(pin ", 0, _i)
-MCU._raw = MCU._raw[:_s] + MCU._raw[_s:_i].replace("(hide yes)", "", 1) + MCU._raw[_i:]
+for _n in ("1", "22"):
+    _i = MCU._raw.find(f'(number "{_n}"')
+    _s = MCU._raw.rfind("(pin ", 0, _i)
+    MCU._raw = (MCU._raw[:_s] + MCU._raw[_s:_i].replace("(hide yes)", "", 1)
+                + MCU._raw[_i:])
 # Real part: 74LS123 (74HC123 is a thin "extends" wrapper around this
 # same pinout in Kicad's own library - importing the base part directly
 # gets the actual pins/graphics; the instance's own Value text is still

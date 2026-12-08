@@ -144,13 +144,14 @@ class DeskCover : public cover::Cover, public Component {
   bool over_{false};
   float amps_filt_{0.0f};      // |I| low-passed (~25 ms) for the stall check
   float stop_from_duty_{0.0f};  // duty_ on entry to STOPPING
+  float ramp_duty_{0.0f};       // RAMPING's duty, paused at stall_a_
   // Sensor output at 0 A, in mV after undoing the divider. Nominally
   // VCC/2 = 2500, but the ACS712 is ratiometric to a +/-5% buck rail, so it
   // is re-measured continuously in IDLE, where current is known to be 0.
   float zero_mv_{2500.0f};
   float last_sensor_mv_{2500.0f};
   bool wdt_level_{false};
-  uint32_t last_kick_ms_{0};
+  uint32_t last_rise_ms_{0};  // last rising KICK edge, the retriggering one
   bool kick_hold_{false};  // late tick: no kicks until relays are released
   float run_ms_{0.0f};     // duty-cycle bucket, see RUN_BUDGET_MS
   bool fault_latched_{false};

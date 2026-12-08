@@ -40,7 +40,7 @@ void DeskCover::task_trampoline_(void *arg) {
 
 void DeskCover::control_loop_() {
   TickType_t last = xTaskGetTickCount();
-  this->last_kick_ms_ = millis();
+  this->last_rise_ms_ = millis();
   for (;;) {
     const DeskState before = this->state_.load();
     this->tick_();
@@ -55,10 +55,11 @@ void DeskCover::control_loop_() {
     // a stall anywhere in the iteration shows: fault (FET off now) and hold
     // kicks until an IDLE tick has released the relays. A tick that started
     // in IDLE or FAULT has relays released, so a late kick there is safe.
+    // Timed from the last rising edge: only those retrigger U2.
     if (this->kick_hold_ &&
         (before == DeskState::IDLE || before == DeskState::FAULT))
       this->kick_hold_ = false;
-    if (!this->kick_hold_ && millis() - this->last_kick_ms_ > LATE_TICK_MS &&
+    if (!this->kick_hold_ && millis() - this->last_rise_ms_ > LATE_TICK_MS &&
         before != DeskState::IDLE && before != DeskState::FAULT) {
       this->fault_("control loop late, watchdog may have tripped");
       this->kick_hold_ = true;
@@ -66,10 +67,15 @@ void DeskCover::control_loop_() {
     if (!this->kick_hold_) {
       this->wdt_level_ = !this->wdt_level_;
       this->wdt_pin_->digital_write(this->wdt_level_);
-      this->last_kick_ms_ = millis();
+      if (this->wdt_level_)
+        this->last_rise_ms_ = millis();
     }
 
-    vTaskDelayUntil(&last, pdMS_TO_TICKS(TICK_MS));
+    // After a stall, carry on from now instead of running the missed ticks
+    // back to back: that would shrink the current filter's ~25 ms to
+    // microseconds, and one commutator dip could read as the limit switch.
+    if (xTaskDelayUntil(&last, pdMS_TO_TICKS(TICK_MS)) == pdFALSE)
+      last = xTaskGetTickCount();
   }
 }
 
@@ -158,6 +164,7 @@ void DeskCover::tick_() {
       if (req != 0) {
         this->dir_ = req > 0 ? Dir::UP : Dir::DOWN;
         this->set_duty_(0.0f);
+        this->ramp_duty_ = 0.0f;
         this->apply_relays_(this->dir_);
         this->move_started_ms_ = now;
         this->over_ = false;
@@ -180,10 +187,34 @@ void DeskCover::tick_() {
         this->enter_(DeskState::STOPPING);
         break;
       }
-      const float f = static_cast<float>(in_state) / this->ramp_up_ms_;
-      this->set_duty_(f >= 1.0f ? 1.0f : f);
-      if (f >= 1.0f)
+      // Below ~40% duty the PWM stage acts as a buck: a blocked motor can
+      // draw up to ~4.5 A from the 1.8 A supply (APPENDIX §1.2), 2.5x the
+      // push the stock desk ever gives. So the ramp pauses while current is
+      // at the stall threshold: an obstruction meets the stock force, no
+      // more. Unfiltered, so it reacts within a tick.
+      if (std::fabs(amps) < this->stall_a_)
+        this->ramp_duty_ += static_cast<float>(TICK_MS) / this->ramp_up_ms_;
+      this->set_duty_(this->ramp_duty_ >= 1.0f ? 1.0f : this->ramp_duty_);
+      if (this->ramp_duty_ >= 1.0f) {
         this->enter_(DeskState::RUNNING);
+        break;
+      }
+      // Held at the threshold this long is an obstruction: same rule as
+      // RUNNING.
+      if (this->amps_filt_ >= this->stall_a_) {
+        if (!this->over_) {
+          this->over_ = true;
+          this->over_since_ms_ = now;
+        }
+        if (now - this->over_since_ms_ >= this->stall_ms_) {
+          this->fault_("stall during ramp");
+          break;
+        }
+      } else {
+        this->over_ = false;
+      }
+      if (now - this->move_started_ms_ > this->max_run_ms_)
+        this->fault_("travel timeout");
       break;
     }
 
@@ -207,9 +238,8 @@ void DeskCover::tick_() {
       // At full duty motor current equals supply current, so the PSU's
       // 1.8 A limit caps it: a stall shows as current pinned near that
       // limit, not as an overshoot. Interim rule until the README §8.2
-      // traces allow the dI/dt detector of APPENDIX §1.1. Not checked in
-      // RAMPING: at low duty motor current legitimately exceeds supply
-      // current (APPENDIX §1.2).
+      // traces allow the dI/dt detector of APPENDIX §1.1. RAMPING holds
+      // current under the same threshold.
       if (this->amps_filt_ >= this->stall_a_) {
         if (!this->over_) {
           this->over_ = true;

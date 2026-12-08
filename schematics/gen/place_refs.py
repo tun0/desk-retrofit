@@ -27,6 +27,10 @@ SIZES = (1.0,)       # JLCPCB's minimum text height
 STROKE = 0.16        # just over JLCPCB's 0.153mm minimum line width
 # Bidirectional TVS on a diode footprint: its cathode "K" would mislead.
 NO_POLARITY = ("D4",)
+# No spot beside it reads as its own (the one to its right reads as L1's),
+# and a relay can't be mistaken for anything else once fitted: its
+# reference goes on its body, readable at assembly.
+ON_BODY = ("K2",)
 REVISION = "desk-retrofit rev 2"
 LABELS = {"TB5": "supply", "TB4": "motor", "TB2": "handset power",
           "TB6": "ToF power", "TB3": "ToF bus", "TB1": "handset rockers"}
@@ -149,7 +153,7 @@ def main():
             own = g.distance(court[own_ref])
             return not any(g.distance(c) < own for k, c in court.items() if k != own_ref)
 
-        def put(item, fp, cands_for, obs=None):
+        def put(item, fp, cands_for, obs=None, unders=None):
             """Try `cands_for(size)` positions at each text size; keep the
             first that fits. Outside the part first: text under the body is
             gone once the part is fitted, so under it only as a last resort."""
@@ -164,7 +168,7 @@ def main():
                 item.SetTextSize(pcbnew.VECTOR2I_MM(size, size))
                 item.SetTextThickness(pcbnew.FromMM(STROKE))
                 cands = cands_for(size)
-                for under_ok in ((False, True) if fp else (False,)):
+                for under_ok in (unders or ((False, True) if fp else (False,))):
                     for x, y, ang in cands:
                         item.SetTextAngleDegrees(ang)
                         item.SetPosition(pcbnew.VECTOR2I_MM(x, y))
@@ -253,13 +257,21 @@ def main():
         for fp in order:
             if not fp.Reference().IsVisible():
                 continue
-            # Terminal block references may displace a stitching via too, so
-            # each lines up beside its block like the rest of the row.
-            tb = fp.GetReference() in LABELS
-            if not put(fp.Reference(), fp, around(fp), obs=fixed if tb else None):
-                failed.append(fp.GetReference())
-            elif tb:
-                drop_under(bbox_geom(fp.Reference().GetBoundingBox()), fp.GetReference())
+            # A reference may displace a stitching via rather than end up
+            # under its part's body, hidden once fitted. Terminal block
+            # references always may, so each lines up beside its block like
+            # the rest of the row.
+            ref = fp.GetReference()
+            if ref in ON_BODY:
+                if not put(fp.Reference(), fp, around(fp), unders=(True,)):
+                    failed.append(ref)
+                continue
+            ok = ref not in LABELS and put(fp.Reference(), fp, around(fp), unders=(False,))
+            if not ok and put(fp.Reference(), fp, around(fp), obs=fixed, unders=(False,)):
+                ok = True
+                drop_under(bbox_geom(fp.Reference().GetBoundingBox()), ref)
+            if not ok and not put(fp.Reference(), fp, around(fp), unders=(True,)):
+                failed.append(ref)
         # Revision mark, so this board can't be mistaken for revision 1. On
         # the back, which carries no other text: on the front, wherever it
         # fits it ends up beside some part's reference and reads as one.

@@ -259,9 +259,10 @@ def import_symbol(path, name, prefix="U", ref_dy=None, val_dy=None,
     # unit (a gate, a coil+contacts, shared power pins); which style
     # number actually carries a given unit's pins varies per part (some
     # put them under style 0, others style 1), so every style is
-    # scanned and the first one with any pins is kept - Kicad duplicates
-    # the same pin list verbatim across every style of a unit, so "first
-    # one found" is never wrong.
+    # scanned. Kicad usually duplicates a unit's pin list across its
+    # styles, but Espressif's DevKitC splits its common pins between
+    # "_0_0" and "_0_1", so styles are merged, first occurrence of each
+    # pin number winning.
     pins_by_unit = {}
     for sm in _re.finditer(r'\(symbol "' + _re.escape(name) +
                             r'_(\d+)_\d+"\s', block):
@@ -271,8 +272,10 @@ def import_symbol(path, name, prefix="U", ref_dy=None, val_dy=None,
         pins = [(num, nm, et, float(x), float(y), int(a), float(ln), style)
                 for et, style, x, y, a, ln, nm, num
                 in _PIN_RE.findall(sub)]
-        if pins and unit not in pins_by_unit:
-            pins_by_unit[unit] = pins
+        have = {p[0] for p in pins_by_unit.get(unit, [])}
+        pins = [p for p in pins if p[0] not in have]
+        if pins:
+            pins_by_unit[unit] = pins_by_unit.get(unit, []) + pins
     # Unit 0 means "common to every unit" - normally just shared
     # graphics with no pins of its own, but at least one real part
     # (Espressif's ESP32-S3-DevKitC) splits a single unit's pins across

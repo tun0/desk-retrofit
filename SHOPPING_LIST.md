@@ -8,19 +8,21 @@ Board revision 2 reuses every part of the assembled revision-1 board (README §5
 
 - [x] 10k — qty 4 (R8, R9, R1, R10)
 - [x] 20k — qty 1 (R2)
-- [x] 100k — qty 3 (R7, R5, R6)
-- [x] 4k7 — qty 2 (R3, R4)
+- [x] 100k — qty 3 (R7, R5, R6) — R5/R6 are 4k7 in board revision 2, see below
+- [x] 4k7 — qty 2 (R3, R4) — R3/R4 are 1k in board revision 2, see below
 - [x] 1k — qty 1 (R11)
 - [ ] 10k — qty 1 (R13: Q5 gate bleed, board revision 2). Likely already on hand from the R8–R10 batch.
 - [ ] 100k — qty 1 (R12: KICK pulldown, board revision 2). Likely already on hand from the R5–R7 batch.
 - [ ] 1k — qty 4 (R14–R17: series on KICK/DIR_A/DIR_B/PWM). Possibly on hand from the R11 batch.
 - [ ] 100k — qty 3 (R18: WDOG pulldown; R19/R20: Q3/Q4 gate pulldowns). Likely on hand.
 - [ ] 10Ω — qty 1 (R21: Q5 series gate resistor). New value.
+- [ ] 1k — qty 2 (R3, R4: rocker series resistors, board revision 2; with R5/R6 they pass ~0.6 mA through a pressed rocker instead of ~0.1 mA). Possibly on hand from the R11 batch.
+- [ ] 4k7 — qty 2 (R5, R6: rocker pull-ups, board revision 2). On hand: the 4k7s from R3/R4.
 
 ## Capacitors (THT)
 
 - [x] 220µF, ≥50V — qty 1 (C4) — superseded in board revision 2, see next line
-- [x] 220µF, ≥63V, low-ESR — qty 1 (C4, board revision 2: carries ~2 A rms ripple in ramps, and 50 V sat at D4's clamp voltage). Covered by the TME order: Nichicon `UPW1J221MPD` ×2, 220 µF 63 V low-impedance.
+- [x] 220µF, ≥63V, low-ESR — qty 1 (C4, board revision 2: carries the motor PWM's ripple, held under its 0.88 A rms rating by the ramp's current cap (README §7.2), and 50 V sat at D4's clamp voltage). Covered by the TME order: Nichicon `UPW1J221MPD` ×2, 220 µF 63 V low-impedance.
 - [x] 220µF, ≥10V — qty 1 (C5) — superseded in board revision 2, see next line
 - [x] 470µF, ≥10V — qty 1 (C5, above the LM2576's ~234 µF stability minimum). Covered by the TME order's capacitor stock: Samwha `RD1V477M10016BB` ×3, 470 µF 35 V, 10×16 mm, 5 mm pitch (the board footprint matches). General-purpose rather than low-ESR, which the LM2576 tolerates.
 - [x] 2.2µF — qty 1 (C1). Must be X7R (or film): it sets the ~100 ms watchdog, and a Y5V/Z5U can lose most of its capacitance. Check the part in hand (TODO).
@@ -29,6 +31,7 @@ Board revision 2 reuses every part of the assembled revision-1 board (README §5
 - [x] 1nF — qty 1 (C3) — superseded in board revision 2, see next line
 - [x] 47nF ceramic — qty 1 (C3, board revision 2: ~2 kHz sense bandwidth instead of ~80 kHz). From the ceramic assortment already on hand ("473" present).
 - [x] 100nF (0.1µF) ceramic, ≥10V — qty 1 (C8: ADC input cap at ISENSE, board revision 2). From the ceramic assortment already on hand.
+- [ ] 1µF ceramic, ≥63V (100V), X7R, 2.5 mm lead pitch — qty 1 (C10: VSW to GND at Q5/D1, board revision 2). Body up to ~5×2.5 mm.
 
 ## Diodes
 
@@ -40,8 +43,8 @@ Board revision 2 reuses every part of the assembled revision-1 board (README §5
 ## Current sensor
 
 - [x] ACS712ELCTR-05B, SOIC-8 — qty 1 (U4), order 3. Salvage from revision 1 (on its DIP adapter).
-- [x] DIP-8 IC socket, 0.3"/7.62mm — qty 1, order 5. Salvage from revision 1. U4 passes the full motor current through it, up to ~4.5 A on a blocked start: a stamped-contact socket is not enough. Use a machined-pin socket or solder the adapter in (TODO.md).
-- [ ] Machined-pin DIP-8 socket, 0.3"/7.62mm — qty 1 (U4), unless the adapter is soldered in.
+- [x] DIP-8 IC socket, 0.3"/7.62mm — qty 1, order 5. Salvage from revision 1. U4 passes the full motor current through its stamped contacts (~1 A each, two per side): solder the adapter straight into the board's 1.0 mm holes instead, or accept the contacts (TODO.md).
+- [x] Machined-pin DIP-8 socket, 0.3"/7.62mm — qty 1 (U4). Not needed: a machined-pin socket won't take the adapter's square pins (TODO.md).
 
 ## Transistors
 

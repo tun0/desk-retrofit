@@ -101,8 +101,9 @@ that file. Titles only, for a quick glance:
   NC and NO swapped. That still brakes at rest (both relays then rest on
   MRET, shorting the winding), but reverses direction until `desk.yaml`'s
   `relay_up`/`relay_down` are swapped.
-- [ ] U4 carries the full motor current, up to ~4.5 A on a blocked start,
-  through its DIP-8 socket and the SOIC adapter (two contacts per side,
+- [ ] U4 carries the full motor current, ~1.8 A (up to ~4.5 A on a blocked
+  start if the ramp's current cap failed), through its DIP-8 socket and the
+  SOIC adapter (two contacts per side,
   stamped contacts ~1 A each): solder the adapter straight in (the board's
   1.0mm holes take its square header pins), or socket it as on revision 1
   and accept the stamped contacts. A machined-pin socket won't take square
@@ -137,8 +138,15 @@ that file. Titles only, for a quick glance:
 - [x] Rocker release is handled in ESPHome's main loop, which OTA blocks.
   The task now stops the desk itself if that loop stalls 500 ms mid-move,
   and `on_shutdown()` stops it before any reboot.
-- [x] Config validation: ramps ≥ 50 ms, `settle_ms` ≥ 30 ms, `current_pin`
-  GPIO1–10 (ADC1), `max_run_ms` ≤ the duty-cycle budget.
+- [x] Config validation: ramps 50–2000 ms, `settle_ms` ≥ 50 ms, `current_pin`
+  GPIO1–10 (ADC1), `max_run_ms` ≤ the duty-cycle budget, no `inverted`,
+  `min_power` or `max_power` on the PWM output.
+- [x] A rocker held through a stall's brownout reboot restarted the move:
+  `trigger_on_initial_state: false` on both rockers.
+- [x] The ramp let a blocked motor draw up to ~4.5 A at partial duty; it now
+  pauses at `stall_current` and faults if held there for `stall_ms`
+  (README §7.2). The late-tick check now times from the last rising kick
+  edge, and missed ticks no longer run back to back.
 - [x] Rocker debounce: `delayed_on_off: 20ms` on both rockers in `desk.yaml`.
 - [x] `desk.yaml` included a `wifi.yaml` that is not in the repo; it now
   uses `!secret` (`secrets.yaml`, gitignored).
@@ -156,3 +164,13 @@ that file. Titles only, for a quick glance:
   catches the assembly-time cases.
 - [ ] Scope Q5's gate at 20 kHz: R21 (10Ω) damps the follower; change it if
   it still rings.
+- [ ] Bench the ramp's current cap: start against a blocked leg (current
+  stays at `stall_current`, then "stall during ramp"), and a heavy-load
+  raise (no false trip; if it trips, the cap needs a margin above the
+  stall rule).
+- [ ] At bring-up, measure 3V3 at the devkit during WiFi transmit with the
+  motor running: the clone's Schottky plus the AMS1117's dropout leave
+  little margin on a low-tolerance buck.
+- [ ] Measure the PSU's real current limit, and whether it limits or
+  hiccups: switch-mode supplies often limit at 110–150% of the label.
+  `stall_current` and U4's ±5 A range assume 1.8 A.

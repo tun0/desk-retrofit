@@ -7,9 +7,10 @@ control happens in a fixed-rate FreeRTOS task in desk_cover.cpp, not in ESPHome'
 import esphome.codegen as cg
 import esphome.config_validation as cv
 from esphome import pins
+import esphome.final_validate as fv
 from esphome.components import cover, output
 from esphome.components.esp32 import include_builtin_idf_component
-from esphome.const import CONF_ID, CONF_INVERTED
+from esphome.const import CONF_ID, CONF_INVERTED, CONF_MAX_POWER, CONF_MIN_POWER
 
 AUTO_LOAD = ["cover"]
 
@@ -54,9 +55,11 @@ CONFIG_SCHEMA = (
             # motion
             # Floors: a ramp under ~50 ms is no soft start, and settle_ms is
             # the relay sequencing rule's current-decay time (README §4.5).
-            cv.Optional(CONF_RAMP_UP_MS, default=500): cv.int_range(min=50),
-            cv.Optional(CONF_RAMP_DOWN_MS, default=300): cv.int_range(min=50),
-            cv.Optional(CONF_SETTLE_MS, default=50): cv.int_range(min=30),
+            # Ceilings: a ramp is a soft start, not a slow mode; C4's ripple
+            # rating assumes partial duty lasts under a second or so.
+            cv.Optional(CONF_RAMP_UP_MS, default=500): cv.int_range(min=50, max=2000),
+            cv.Optional(CONF_RAMP_DOWN_MS, default=300): cv.int_range(min=50, max=2000),
+            cv.Optional(CONF_SETTLE_MS, default=50): cv.int_range(min=50),
             # safety
             # Full travel is ~20 s at the nominal 25 mm/s, slower under load.
             # At most the 2 min duty-cycle budget, or no move could start.
@@ -69,6 +72,21 @@ CONFIG_SCHEMA = (
         }
     ).extend(cv.COMPONENT_SCHEMA)
 )
+
+
+def _final_validate(config):
+    # set_duty_(0) must mean the FET is off, and 1 fully on (the stall rule
+    # assumes full duty): inverted, min_power or max_power on the PWM
+    # output would break both.
+    full = fv.full_config.get()
+    out = full.get_config_for_path(full.get_path_for_id(config[CONF_PWM])[:-1])
+    for key in (CONF_INVERTED, CONF_MIN_POWER, CONF_MAX_POWER):
+        if out.get(key):
+            raise cv.Invalid(f"the '{CONF_PWM}' output must not set '{key}'")
+    return config
+
+
+FINAL_VALIDATE_SCHEMA = _final_validate
 
 
 async def to_code(config):

@@ -46,10 +46,11 @@ them without explicit discussion.
    that way.
 3. **Do not fit a larger PSU.** The stock 29 V / 1.8 A supply current-limits,
    and that limit is the desk's only collision protection. The motor's thermal
-   rating was chosen around it.
+   rating was chosen around it. It bounds motor current only at full duty:
+   during the ramp the firmware caps it (README §7.2).
 4. **Boot state is defined by hardware.** R8/R9/R10 hold the drive lines safe
    before firmware runs. They must stay on non-strapping GPIOs without an
-   internal pull-up at reset (GPIO39/MTCK has one; README §6.5).
+   internal pull-up at reset (GPIO39/MTCK has one; README §4.5).
 5. **ISENSE must be on ADC1.** ADC2 is unusable while WiFi is active.
 
 ## Conventions
