@@ -138,6 +138,12 @@ def main():
                 court[fp.GetReference()] = Polygon(
                     [xy(o.CPoint(i)) for i in range(o.PointCount())]).buffer(0)
         placed = []
+        # The devkit's courtyard box overhangs its outline (the antenna stub
+        # sticks out on one side only), so a spot "beside the box" can float
+        # millimetres from the module. Its reference must hug the outline.
+        u1 = next(fp for fp in fps if fp.GetReference() == "U1")
+        u1_silk = unary_union([silk_geom(g) for g in u1.GraphicalItems()
+                               if g.GetLayer() == pcbnew.F_SilkS and g.GetClass() == "PCB_SHAPE"])
 
         def fits(item, own_ref, body, under_ok, obs):
             g = bbox_geom(item.GetBoundingBox())
@@ -148,6 +154,8 @@ def main():
             if own_ref is None:
                 return True
             if not under_ok and g.intersects(body):
+                return False
+            if own_ref == "U1" and g.distance(u1_silk) > 0.6:
                 return False
             # Must read as this part's, not a neighbour's.
             own = g.distance(court[own_ref])

@@ -1138,7 +1138,7 @@
 		(descr "ESP32-S3-DevKitC on two 1x22 female headers, rows 25.4mm apart. Courtyard covers only the header strips and the antenna end: low parts may sit under the raised devkit (README 6.5). No copper pour under the antenna; tracks allowed, ~11mm below it.")
 		(tags "Through hole socket strip THT 1x22 2.54mm single row")
 		(property "Reference" "U1"
-			(at 28.065 -6.445 0)
+			(at 28.065 54.545 0)
 			(layer "F.SilkS")
 			(uuid "969617a6-b264-4f0d-939d-b168d109322b")
 			(effects
@@ -18978,7 +18978,7 @@
 	(gr_text "+29V GND"
 		(at 28.27 97.205 0)
 		(layer "F.SilkS")
-		(uuid "cccc8d50-868d-4237-ae0a-cdd12058be5a")
+		(uuid "a101f4e8-c89a-4a2a-842b-f60cd7923dca")
 		(effects
 			(font
 				(size 1 1)
@@ -18989,7 +18989,7 @@
 	(gr_text "GND 3V3"
 		(at 28.73 23.795 0)
 		(layer "F.SilkS")
-		(uuid "c27af5b0-6f79-4c2a-b589-ddd01610bf8e")
+		(uuid "6b05c1f4-5926-458a-8d48-a0262dcf540f")
 		(effects
 			(font
 				(size 1 1)
@@ -19000,7 +19000,7 @@
 	(gr_text "M1 M2"
 		(at 35.27 97.205 0)
 		(layer "F.SilkS")
-		(uuid "11aaf6c1-d4c9-4b4d-9286-309af4fe219c")
+		(uuid "6b8d3bde-871f-4268-b388-646b58142edb")
 		(effects
 			(font
 				(size 1 1)
@@ -19011,7 +19011,7 @@
 	(gr_text "GND 3V3"
 		(at 36.23 23.795 0)
 		(layer "F.SilkS")
-		(uuid "e82c8aa5-08d6-437f-ba91-54dfaf76a99e")
+		(uuid "6fa03d60-4c98-44ba-813c-21e7f35248a0")
 		(effects
 			(font
 				(size 1 1)
@@ -19022,7 +19022,7 @@
 	(gr_text "SDA SCL"
 		(at 60.73 23.795 0)
 		(layer "F.SilkS")
-		(uuid "e17f73ec-4dff-49ab-a052-d004d1eabe6f")
+		(uuid "a69ea3ad-1040-4229-9567-465381611a3b")
 		(effects
 			(font
 				(size 1 1)
@@ -19033,7 +19033,7 @@
 	(gr_text "HB HA"
 		(at 68.73 23.795 0)
 		(layer "F.SilkS")
-		(uuid "da49610f-29cf-49b8-a214-b814139d057b")
+		(uuid "57a2e720-7bdc-471e-8283-4a4e79460bbe")
 		(effects
 			(font
 				(size 1 1)
@@ -19044,7 +19044,7 @@
 	(gr_text "desk-retrofit rev 2"
 		(at 49.95 64.95 0)
 		(layer "B.SilkS")
-		(uuid "796b1f9f-cfba-4405-84b7-4a0af760b623")
+		(uuid "0f1684bb-f66f-4157-aa94-e24db53f3b9e")
 		(effects
 			(font
 				(size 1 1)
