@@ -79,17 +79,17 @@ substitute for `gen/sch.py`, which is the actual source of truth.
 | M1 | 2R5 winding | motor |
 | R24 | 0R link | wire link between the buck's output (5V_BUCK) and +5V; lift it to prove U5 alone or feed +5V from a bench supply |
 
-Insurance footprints, on the board but not populated (DNP), so a later
-finding is a solder job rather than a new board (README 6.5):
+Insurance footprints, so a later finding is a solder job rather than a
+new board (README 6.5). All unpopulated (DNP) except the VSENSE divider:
 
 | Ref | Value | Function |
 |---|---|---|
-| R22 | 100k | VSENSE divider, top, from VSW |
-| R23 | 10k | VSENSE divider, bottom; VSW / 11 into GPIO7 (ADC1) |
-| C11 | 100n | VSENSE filter |
+| R22 | 100k | VSENSE divider, top, from VSW (fitted) |
+| R23 | 10k | VSENSE divider, bottom; VSW / 11 into GPIO7 (ADC1) (fitted) |
+| C11 | 100n | VSENSE filter (fitted) |
 | R25 | 4k7 | SDA pull-up to +3V3, for a ToF module whose own are too weak |
 | R26 | 4k7 | SCL pull-up to +3V3 |
-| C12 | 100n 100V | across MOT_1/MOT_2 at TB4, for motor EMI or relay arcing |
+| C12 | 10n 100V | across MOT_1/MOT_2 at TB4, for motor EMI or relay arcing; 10n at most (Q5 charges it every PWM cycle) |
 | J5 | spare GPIO | 1x8 header: GPIO1, GPIO8, GPIO11–14, +3V3, GND |
 
 ## Power
@@ -191,7 +191,7 @@ reset pull-up, GPIO40/MTDO is driven high in USB download boot).
 | 39 | GPIO42 | /PWM_IO | R17 → `PWM`: R10.1, U3.10 (gate C input) |
 | 12 | GPIO8 | GPIO8 | J5.2 (spare) |
 | 41 | GPIO1 | GPIO1 | J5.1 (spare, ADC1) |
-| 7 | GPIO7 | VSENSE | R22.2, R23.1, C11.1 (VSW / 11, ADC1; DNP) |
+| 7 | GPIO7 | VSENSE | R22.2, R23.1, C11.1 (VSW / 11, ADC1) |
 | 17 | GPIO11 | GPIO11 | J5.3 (spare) |
 | 20 | GPIO14 | GPIO14 | J5.6 (spare) |
 | 4 | GPIO4 | /KICK_IO | R14 → `KICK`: U2.2 (monostable B, rising-edge trigger input), R12.1 |

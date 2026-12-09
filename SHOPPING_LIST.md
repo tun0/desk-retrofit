@@ -7,6 +7,7 @@ Board revision 2 reuses every part of the assembled revision-1 board (README §5
 ## Resistors (THT, 1/4W unless noted)
 
 - [ ] R24: a wire link (a resistor lead offcut), or a 0Ω resistor — the +5V link.
+- [ ] 100k + 10k — qty 1 each (R22/R23: VSENSE divider, VSW / 11 into GPIO7). Likely on hand from the batches below.
 
 - [x] 10k — qty 4 (R8, R9, R1, R10)
 - [x] 20k — qty 1 (R2)
@@ -36,6 +37,7 @@ Board revision 2 reuses every part of the assembled revision-1 board (README §5
 - [x] 47nF ceramic — qty 1 (C3, board revision 2: ~2 kHz sense bandwidth instead of ~80 kHz). From the ceramic assortment already on hand ("473" present).
 - [x] 100nF (0.1µF) ceramic, ≥10V — qty 1 (C8: ADC input cap at ISENSE, board revision 2). From the ceramic assortment already on hand.
 - [ ] 1µF ceramic, ≥63V (100V), X7R, 5 mm lead pitch, straight leads — qty 1 (C10: VSW to GND at Q5/D1, board revision 2). Murata `RDER72A105K2M1H03A` (TME, in stock, 5.5×4×3.15 mm). At 2.5 mm pitch this value is reel-only at TME, hence the 5 mm footprint.
+- [ ] 100nF (0.1µF) ceramic, ≥10V — qty 1 (C11: VSENSE filter). From the ceramic assortment already on hand.
 - [ ] 100nF (0.1µF) ceramic, ≥10V, 5 mm pitch — qty 1 (C9: Q1 collector decoupling, board revision 2). From the ceramic assortment already on hand.
 
 ## Diodes
@@ -121,4 +123,4 @@ Dummy motor load and direction indicator for bring-up. Not settled: depends on h
 - PSU1, M1, SW1/SW2, D5/D6 — inside the existing motor housing/leg
 - SW3/SW4 — the handset's rockers; J3/J4 — the existing cable connectors at the motor housing and handset
 - Phase 2 parts (VL53L1X carrier + bracket) — not started
-- Insurance footprints, left empty: R22/R23 (100k/10k) and C11 (100n) for VSENSE, R25/R26 (4k7) I2C pull-ups, C12 (100n 100V) across the motor, J5 (1x8 pin header). Values only if a bench finding calls for them (README §6.5).
+- Insurance footprints, left empty: R25/R26 (4k7) I2C pull-ups, C12 (10n 100V, no larger) across the motor, J5 (1x8 pin header). Values only if a bench finding calls for them (README §6.5).

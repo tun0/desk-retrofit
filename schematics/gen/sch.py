@@ -1502,10 +1502,11 @@ for pin_, net, dx in ((j4_1, "HND_A", -2.54), (j4_2, "HND_B", -2.54),
     s.junction(pin_)
 
 # ========================================================== insurance ====
-# Unpopulated footprints (dnp) so that a later discovery is a solder job,
-# not a new board. R24 (the +5V link, in SUPPLY) is the one fitted.
+# Mostly unpopulated footprints (dnp) so that a later discovery is a solder
+# job, not a new board. Fitted: R24 (the +5V link, in SUPPLY) and the
+# VSENSE divider.
 G = 1.27
-s.note("INSURANCE (unpopulated)", 50 * G, 176 * G, 2.8)
+s.note("INSURANCE (mostly unpopulated)", 50 * G, 176 * G, 2.8)
 # Spare GPIOs off U1, by label like the drive lines. GPIO7 carries VSENSE.
 # GPIO1, not GPIO6: GPIO6's stub would run under R15's text.
 SPARE = {7: "VSENSE", 1: "GPIO1", 8: "GPIO8", 11: "GPIO11", 12: "GPIO12",
@@ -1519,9 +1520,9 @@ for g, name in SPARE.items():
 # VSENSE: VSW / 11 into ADC1 (29V -> 2.6V), to see the supply sag into its
 # current limit directly. At D4's ~50V clamp the pin's clamp diode takes
 # ~10uA through R22.
-s.place(R_, "R22", "100k", 55 * G, 186 * G, dnp=True)
-s.place(R_, "R23", "10k", 55 * G, 194 * G, dnp=True)
-s.place(C_, "C11", "100n", 62 * G, 193 * G, dnp=True)
+s.place(R_, "R22", "100k", 55 * G, 186 * G)
+s.place(R_, "R23", "10k", 55 * G, 194 * G)
+s.place(C_, "C11", "100n", 62 * G, 193 * G)
 tap(55 * G, 183 * G, VS)
 s.wire(s.pin("R22", "2"), (55 * G, 190 * G), s.pin("R23", "1"))
 s.wire((55 * G, 190 * G), (62 * G, 190 * G), (68 * G, 190 * G))
@@ -1538,8 +1539,10 @@ for ref, x, net in (("R25", 80 * G, "SDA"), ("R26", 90 * G, "SCL")):
     s.wire(bot, (bot[0] + 5.08, bot[1]))
     s.label(net, bot[0] + 5.08, bot[1])
 # C12 across the motor pair at TB4: room for an EMI cap (or RC) if the
-# brushed motor's noise or relay arcing shows up on the bench.
-s.place(C_, "C12", "100n 100V", 115 * G, 190 * G, dnp=True,
+# brushed motor's noise or relay arcing shows up on the bench. 10n at most:
+# MRET swings 0-29V at 20 kHz, so Q5 hard-charges it every cycle
+# (100n would add ~0.84 W in Q5).
+s.place(C_, "C12", "10n 100V", 115 * G, 190 * G, dnp=True,
         footprint="Capacitor_THT:C_Disc_D5.0mm_W2.5mm_P5.00mm")
 for pin_, net in (("1", "MOT_1"), ("2", "MOT_2")):
     pp = s.pin("C12", pin_)

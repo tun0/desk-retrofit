@@ -188,7 +188,7 @@
 				)
 			)
 		)
-		(attr through_hole dnp)
+		(attr through_hole)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start 0.54 -1.37)
@@ -8978,7 +8978,7 @@
 				)
 			)
 		)
-		(attr through_hole dnp)
+		(attr through_hole)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.12 -1.37)
@@ -11448,7 +11448,7 @@
 				)
 			)
 		)
-		(attr through_hole dnp)
+		(attr through_hole)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start 0.54 -1.37)
@@ -19321,7 +19321,7 @@
 				)
 			)
 		)
-		(property "Value" "100n 100V"
+		(property "Value" "10n 100V"
 			(at 2.5 2.5 0)
 			(layer "F.Fab")
 			(uuid "f4f0dbde-f1d8-4967-9f26-a12d9ad5fcd2")
