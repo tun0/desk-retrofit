@@ -1049,11 +1049,13 @@ why:
   leaves a ~3mm strip along the left edge, over the first header row, up to
   the top edge. That row's pins, 1 (3V3) and 44
   (GND), are left open for this: their duplicates 2 and 22 carry the rails,
-  23 and 24 more ground. Only U2, U3 and their
-  own parts (C1, C6, C7, R7, D10) sit under the devkit, at least 1.5mm
-  apart. The drive-line resistors (series R14–R17, pull-downs R8–R10 and
-  R12) and R18 sit flat in three rows beside the devkit's USB end, where
-  they are easy to reach.
+  23 and 24 more ground. Under the devkit sit U2, U3, their
+  own parts (C1, C6, C7, R7, D10) and DIR_A's pair (R15, R8), at least
+  1.3mm apart. The other drive-line resistors (series R14, R16, R17,
+  pull-downs R9, R10, R12) and R18 sit flat beside the devkit's USB end.
+  R15 and R8 stay inside because DIR_A_IO comes from the far end of the
+  bottom header row: routed out to the block, it crossed U3's gated PWM
+  output and cost a via.
 - *Two-lead parts lie flat*, so every diode's band stays visible at
   assembly: 7.62mm pitch for resistors and 1N4148s, 12.70mm for SB560s,
   10.16mm for the TVS.
@@ -1100,7 +1102,8 @@ why:
   router also routes to. The board rules sit at
   or above JLCPCB's (copper-to-edge 0.3, hole clearance 0.25, hole-to-hole
   0.5, via ring 0.15), so `make check` catches a regression.
-  `reroute_pcb.py` routes to the project's rules. Freerouting can count a
+  `reroute_pcb.py` routes to the project's rules, with Freerouting's SMD
+  fanout off (it put a via beside U5's pins). Freerouting can count a
   GND connection the pour completes as unrouted, so after a reroute with
   `--allow-unrouted`, `make check` (DRC) decides whether anything is left.
 - *Buck and ground.* D7's cathode sits next to U5's pins (TI's layout

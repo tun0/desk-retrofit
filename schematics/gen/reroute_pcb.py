@@ -494,6 +494,9 @@ def run_freerouting(dsn_path, ses_path, passes, allow_unrouted=False):
         [
             "java", "-Djava.awt.headless=true", "-jar", FREEROUTING_JAR,
             "-de", dsn_path, "-do", ses_path, "-mp", str(passes),
+            # Fanout drops a via beside every SMD pin (U5) before routing;
+            # without it U5's tracks stay on F.Cu.
+            "--router.fanout.enabled=false",
         ],
         capture_output=True, text=True, timeout=300,
     )
