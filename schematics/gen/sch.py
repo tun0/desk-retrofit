@@ -908,8 +908,8 @@ tap(DRAIN_X, d5_top[1] - VS_GAP, VS)
 # C10: ceramic across VSW-GND at D1/Q5, so the PWM's fast edges close
 # their loop locally instead of through C4 across the board.
 C10X = DRAIN_X - 12.7
-s.place(C_, "C10", "1u 100V", C10X, d5_top[1] + 3.81,
-        footprint="Capacitor_THT:C_Disc_D5.0mm_W2.5mm_P2.50mm")
+# 5mm pitch, like the other discs: 1uF 100V X7R at 2.5mm is reel-only.
+s.place(C_, "C10", "1u 100V", C10X, d5_top[1] + 3.81)
 s.wire(s.pin("C10", "1"), (C10X, d5_top[1] - VS_GAP))
 tap(C10X, d5_top[1] - VS_GAP, VS)
 c10_lo = s.pin("C10", "2")

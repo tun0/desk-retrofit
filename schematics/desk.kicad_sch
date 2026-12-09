@@ -9101,7 +9101,7 @@
     (uuid "78784442-7a12-5c4e-88b9-08974178d423")
     (property "Reference" "C10" (at 386.08 309.88 0) (effects (font (size 1.27 1.27)) (justify left)))
     (property "Value" "1u 100V" (at 386.08 312.42 0) (effects (font (size 1.0 1.0)) (justify left)))
-    (property "Footprint" "Capacitor_THT:C_Disc_D5.0mm_W2.5mm_P2.50mm" (at 382.27 311.15 0) (effects (font (size 1.27 1.27)) hide))
+    (property "Footprint" "Capacitor_THT:C_Disc_D5.0mm_W2.5mm_P5.00mm" (at 382.27 311.15 0) (effects (font (size 1.27 1.27)) hide))
     (property "Datasheet" "" (at 382.27 311.15 0) (effects (font (size 1.27 1.27)) hide))
     (pin "1" (uuid "dad2c4c8-733d-57c8-9517-67522ee85356"))
     (pin "2" (uuid "3b19b7c8-ecaa-5259-894a-c6afcbf9a984"))

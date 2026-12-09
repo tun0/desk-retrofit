@@ -32,7 +32,7 @@ Board revision 2 reuses every part of the assembled revision-1 board (README §5
 - [x] 1nF — qty 1 (C3) — superseded in board revision 2, see next line
 - [x] 47nF ceramic — qty 1 (C3, board revision 2: ~2 kHz sense bandwidth instead of ~80 kHz). From the ceramic assortment already on hand ("473" present).
 - [x] 100nF (0.1µF) ceramic, ≥10V — qty 1 (C8: ADC input cap at ISENSE, board revision 2). From the ceramic assortment already on hand.
-- [ ] 1µF ceramic, ≥63V (100V), X7R, 2.5 mm lead pitch — qty 1 (C10: VSW to GND at Q5/D1, board revision 2). Body up to ~5×2.5 mm.
+- [ ] 1µF ceramic, ≥63V (100V), X7R, 5 mm lead pitch, straight leads — qty 1 (C10: VSW to GND at Q5/D1, board revision 2). Murata `RDER72A105K2M1H03A` (TME, in stock, 5.5×4×3.15 mm). At 2.5 mm pitch this value is reel-only at TME, hence the 5 mm footprint.
 - [ ] 100nF (0.1µF) ceramic, ≥10V, 5 mm pitch — qty 1 (C9: Q1 collector decoupling, board revision 2). From the ceramic assortment already on hand.
 
 ## Diodes

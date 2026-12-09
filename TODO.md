@@ -164,8 +164,7 @@ that file. Titles only, for a quick glance:
 - [ ] Order from `make fab` (in schematics/gen/: copper, mask, silkscreen,
   outline and drill, zipped in `schematics/fab/`), not the milling
   `make gerbers` or the board's saved plot settings (no mask, no outline).
-- [ ] Parts in hand before ordering: a 1µF ≥63V X7R disc at 2.5mm pitch
-  for C10 (5mm-pitch parts won't fit); SB560 bodies short enough to bend
+- [ ] Parts in hand before ordering: SB560 bodies short enough to bend
   into the 12.7mm pitch (D1, D7, D8; use 15.24mm if not); the Degson
   terminal body against the Xinya footprint's depth. H3 takes no washer:
   TB4's body is 0.75mm from an M3 pan head. Also: D4/D9 (P6KE, DO-15)
