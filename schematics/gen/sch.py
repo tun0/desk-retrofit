@@ -277,14 +277,10 @@ for num in LEFT_SIDE:
     stub(num, -1)
 
 
-# Current-sense divider (R4/R5), moved here next to U2's own ISENSE pin
-# and wired to it with a literal wire - like the original, single-board
-# schematic had it, before any of the off-board/pigtail experiments.
-# U5 (the ACS current sensor) stays behind in SUPPLY/DRIVE, next to the
-# current it's actually measuring - only VIOUT, its raw analog output,
-# needs to cross the sheet now, so that end gets the matching label
-# instead (the same swap made for every other signal that crosses a
-# long distance on this sheet).
+# Current-sense divider (R1/R2), next to U1's ISENSE pin (GPIO2) and
+# wired to it directly. U4 (the ACS712) stays in SUPPLY/DRIVE, next to the
+# current it measures; only VIOUT, its raw output, crosses the sheet, as a
+# label.
 isense_pin = pins[PIN["ISENSE"]]
 RX = isense_pin[0] + 35
 # SB560, lying flat like every other two-lead part (README §6.5).
@@ -294,12 +290,14 @@ s.place(R_, "R2", "20k", RX, isense_pin[1] + 6.35)
 r4_top, r4_bot = s.pin("R1", "1"), s.pin("R1", "2")
 r5_top, r5_bot = s.pin("R2", "1"), s.pin("R2", "2")
 s.wire(r4_bot, r5_top)
-# R4/R5 are centred on ISENSE's own row (isense_pin[1] == the midpoint
-# of r4_bot/r5_top below), so the tap wire back to U2 is a single
+# R1/R2 are centred on ISENSE's own row (isense_pin[1] == the midpoint
+# of r4_bot/r5_top below), so the tap wire back to U1 is a single
 # straight line, no jog needed.
 tap_y = (r4_bot[1] + r5_top[1]) / 2
 s.wire(isense_pin, (RX, tap_y))
 s.junction((RX, tap_y))
+# Named, so the net is ISENSE everywhere (NETLIST.md, CLAUDE.md invariant 5).
+s.label("ISENSE", isense_pin[0] + 10.16, tap_y)
 # C8 holds the ADC's sample-and-hold kick off the 6.7k divider and,
 # with C3 (47n on U4's FILTER, ~2kHz), keeps PWM ripple out of the
 # single-sample end-stop decisions.

@@ -63,7 +63,8 @@ void DeskCover::control_loop_() {
     // restore both at once. So the check sits right before the kick, where
     // a stall anywhere in the iteration shows: fault (FET off now) and hold
     // kicks until an IDLE tick has released the relays. A tick that started
-    // in IDLE or FAULT has relays released, so a late kick there is safe.
+    // in IDLE or FAULT and still has relays released is safe to kick late;
+    // the IDLE tick that energises a relay for a move is not.
     // Timed from the last rising edge: only those retrigger U2.
     // Check and kick in one critical section: a stall landing between them
     // (ESPHome's flash writes run on this core too and stall it)
@@ -73,7 +74,8 @@ void DeskCover::control_loop_() {
     bool late = false;
     portENTER_CRITICAL(&this->kick_mux_);
     const bool released =
-        before == DeskState::IDLE || before == DeskState::FAULT;
+        (before == DeskState::IDLE || before == DeskState::FAULT) &&
+        this->relays_released_.load();
     if (this->kick_hold_ && released)
       this->kick_hold_ = false;
     // A stall in IDLE or FAULT is harmless, and must not be blamed on the
@@ -81,7 +83,7 @@ void DeskCover::control_loop_() {
     if (released)
       this->last_rise_ms_ = wall_ms_();
     if (!this->kick_hold_ && wall_ms_() - this->last_rise_ms_ > LATE_TICK_MS &&
-        before != DeskState::IDLE && before != DeskState::FAULT) {
+        !released) {
       late = true;
       this->kick_hold_ = true;
     }
@@ -109,8 +111,12 @@ void DeskCover::tick_() {
   const float amps = this->read_current_();
   this->amps_.store(amps);
   // One noisy sample must not reset the stall timer: the margin under the
-  // supply limit is only ~0.1 A.
-  this->amps_filt_ += (std::fabs(amps) - this->amps_filt_) / 5.0f;
+  // supply limit is only ~0.1 A. Filtered signed, then the magnitude taken:
+  // filtering |I| would rectify noise and zero error into a floor that can
+  // sit above the 0.10 A end-stop threshold. The sign is constant within a
+  // move (U4 is in the motor leg).
+  this->amps_filt_ += (amps - this->amps_filt_) / 5.0f;
+  const float filt = std::fabs(this->amps_filt_);
 
   const DeskState state = this->state_.load();
   const bool driving = state == DeskState::RAMPING ||
@@ -202,7 +208,7 @@ void DeskCover::tick_() {
       // is not enough: a coasting motor's brake current runs through U4, and
       // energising a relay opens its NC contact on it (invariant 2).
       if (req != 0 && (in_state < this->settle_ms_ + TICK_MS ||
-                       this->amps_filt_ > DECAYED_A))
+                       filt > DECAYED_A))
         break;
       if (req != 0) {
         this->dir_ = req > 0 ? Dir::UP : Dir::DOWN;
@@ -224,7 +230,7 @@ void DeskCover::tick_() {
       // Contacts have moved; give them time to stop bouncing before any
       // current flows through them.
       if (in_state >= this->settle_ms_) {
-        if (this->amps_filt_ > FET_OFF_MAX_A) {
+        if (filt > FET_OFF_MAX_A) {
           this->fault_("current with the FET off");
           break;
         }
@@ -286,7 +292,7 @@ void DeskCover::tick_() {
       // motor leg, so its sign follows direction: compare magnitudes.
       // Filtered (~25 ms), so one low sample or a commutator-ripple dip
       // cannot end a move partway and report the bottom.
-      if (this->amps_filt_ < 0.10f) {
+      if (filt < 0.10f) {
         ESP_LOGI(TAG, "limit reached (current collapsed)");
         this->at_bottom_.store(this->dir_ == Dir::DOWN);
         this->request_.store(0);
@@ -298,7 +304,7 @@ void DeskCover::tick_() {
       // limit, not as an overshoot. Interim rule until the README §8.2
       // traces allow the dI/dt detector of APPENDIX §1.1. RAMPING and
       // STOPPING hold current at the same threshold.
-      if (this->amps_filt_ >= this->stall_a_) {
+      if (filt >= this->stall_a_) {
         if (!this->over_) {
           this->over_ = true;
           this->over_since_ms_ = now;
@@ -439,25 +445,34 @@ void DeskCover::setup_adc_() {
 
 // Only with the drive off (setup, or a fault clear long after DECAYING).
 void DeskCover::seed_zero_() {
+  // 8 calls of ADC_AVG reads each: 64 samples, as many as one tick's
+  // budget comfortably allows.
   float sum = 0.0f;
-  for (int i = 0; i < 64; i++) {
+  for (int i = 0; i < 8; i++) {
     this->read_current_();
     sum += this->last_sensor_mv_;
   }
-  this->zero_mv_ = sum / 64.0f;
+  this->zero_mv_ = sum / 8.0f;
 }
 
 float DeskCover::read_current_() {
-  int raw = 0;
+  // Averaged: one S3 ADC sample is a few mV noisy (1 mV at the pin is
+  // ~8 mA), and single samples drive the ramp cap and the end-stop filter.
+  int sum = 0;
+  for (int i = 0; i < ADC_AVG; i++) {
+    int one = 0;
 #if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 0, 0)
-  if (this->adc_unit_ == nullptr ||
-      adc_oneshot_read(this->adc_unit_, this->adc_ch_, &raw) != ESP_OK) {
-    if (this->adc_read_fails_ < 255) this->adc_read_fails_++;
-    return this->amps_.load();
-  }
+    if (this->adc_unit_ == nullptr ||
+        adc_oneshot_read(this->adc_unit_, this->adc_ch_, &one) != ESP_OK) {
+      if (this->adc_read_fails_ < 255) this->adc_read_fails_++;
+      return this->amps_.load();
+    }
 #else
-  raw = adc1_get_raw(this->adc_ch_);
+    one = adc1_get_raw(this->adc_ch_);
 #endif
+    sum += one;
+  }
+  const int raw = (sum + ADC_AVG / 2) / ADC_AVG;
 
   int mv = 0;
   if (this->adc_calibrated_) {
@@ -480,13 +495,14 @@ float DeskCover::read_current_() {
   this->adc_read_fails_ = 0;
 
   // Undo the R1(10k)/R2(20k) divider, then the ACS712ELCTR-05B's zero
-  // offset and 185mV/A sensitivity (Allegro's datasheet figure, see README
-  // §4.4). The offset is VCC/2, measured in IDLE rather than assumed - see
-  // zero_mv_. Signed by direction (the sensor is in the motor leg); which
+  // offset and 185mV/A sensitivity (Allegro's datasheet figure at 5.0V, see
+  // README §4.4). Both are ratiometric to VCC: the offset is VCC/2, measured
+  // in IDLE rather than assumed (zero_mv_), so the sensitivity scales with
+  // it too. Signed by direction (the sensor is in the motor leg); which
   // direction reads negative is not yet measured. Only magnitudes are used.
   const float sensor_mv = mv * (10.0f + 20.0f) / 20.0f;
   this->last_sensor_mv_ = sensor_mv;
-  return (sensor_mv - this->zero_mv_) / 185.0f;
+  return (sensor_mv - this->zero_mv_) / (185.0f * this->zero_mv_ / 2500.0f);
 }
 
 void DeskCover::enter_(DeskState s) {

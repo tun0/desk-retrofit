@@ -90,7 +90,7 @@ cover:
     ramp_down_ms: 300
     settle_ms: 50
     max_run_ms: 35000
-    stall_current: 1.7     # A, just under the PSU limit - README §7.2
+    stall_current: 1.7     # A; set from the measured PSU limit - TODO.md
     stall_ms: 300
 
 sensor:

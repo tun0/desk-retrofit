@@ -405,8 +405,9 @@ They cost ~0.3 kΩ of that tolerance (~1.8 kΩ without them). The handset's
 3V3 is the devkit's rail, unprotected on purpose: a series resistor there
 would turn a cable short to GND into a held press, while a direct short just
 collapses the rail and resets the ESP32 with the drive off. A pinched
-cable shorting HND_A or HND_B to GND does read as a held press, as on the
-stock desk; the travel timeout and the end stop bound it.
+cable shorting HND_A or HND_B to GND does the same: at rest each rocker
+sits on NC, so that conductor is the 3V3 rail, and the ESP32 resets with
+the drive off, in a reboot loop while the short lasts.
 Same cable, same connectors, different job.
 
 ### 4.4 Current sensing
@@ -771,9 +772,9 @@ fab board became the design (§6.5).
       while running (§2.4: the desk runs near the limit) back-EMF keeps
       VSW far above U5's ~7 V dropout.
 
-    Verified at bring-up instead (step 5, a deliberate stall with the
-    real board): the desk stops, the ESP32 reboots once and comes up
-    idle, and the relays don't chatter.
+    To be verified at bring-up instead (TODO bench step 8, a deliberate
+    stall with the real board): the desk should stop, the ESP32 reboot
+    once and come up idle, and the relays not chatter.
 
     USB plugged in while the board is powered needs nothing either: the
     DevKitC-1 v1.1 schematic (Espressif, 2022-11-30) feeds its 5V header
@@ -1267,7 +1268,7 @@ the `.cpp`.
 
 ### 7.2 Control loop
 
-A FreeRTOS task pinned to **core 1**, ticking at 200 Hz via `vTaskDelayUntil`.
+A FreeRTOS task pinned to **core 1**, ticking at 200 Hz via `xTaskDelayUntil`.
 ESP-IDF runs its WiFi task on core 0 at a higher priority, where a WiFi
 burst could delay a tick; core 1 holds ESPHome's loop task at priority 1,
 which this task pre-empts. Each tick reads current, runs the
@@ -1309,10 +1310,14 @@ in-tolerance board out of every move. Three failed ADC reads in a row
 current would blind the cap and the stall and limit rules. Past that point the
 sensor or its supply is broken, and a zero that far off could hide a stall.
 The zero is also measured from 64 samples at boot and when a fault is
-cleared, so no move runs on the 2500 mV guess or on a zero just rejected. Sensitivity (185 mV/A) is ratiometric too and is
-*not* corrected. Its ±5% matters far less than the offset, and correcting it
-from the same reading would also scale the ADC's own offset error into the
-result.
+cleared, so no move runs on the 2500 mV guess or on a zero just rejected. Sensitivity (185 mV/A) is ratiometric too, and is
+scaled by the measured zero over 2500 mV: that tracks the buck rail's ±5%
+(and USB-only power near 4.7 V). The ADC's own offset error (~±20 mV at the
+pin, ~±30 mV at the sensor) skews that factor by only ~1%. Each current
+sample averages 8 ADC reads, and the filter behind the stall, end-stop and
+decay checks runs on the signed current, its magnitude compared: filtering
+the magnitude would rectify noise into a floor above the 0.10 A end-stop
+threshold.
 
 **The firmware caps motor current at partial duty.** The PWM stage acts as
 a buck: a blocked motor draws about 11.6 A × duty, and above duty ~0.39,
@@ -1583,7 +1588,7 @@ the one already built.
 | `my_components/desk/` | ESPHome external component |
 | `desk.yaml` | Example ESPHome config |
 
-Schematics are KiCad 7 format (`version 20230121`); KiCad 7, 8 and 9 open them.
+The schematic is KiCad 7 format (`version 20230121`); KiCad 7 and later open it. The board (`desk.kicad_pcb`) is KiCad 10 format and needs KiCad 10.
 Symbols are embedded (either hand-drawn or copied from real KiCad libraries),
 so there are no external library dependencies at open-time. Regenerate with
 `cd schematics/gen && make` (or `python3 sch.py`, then

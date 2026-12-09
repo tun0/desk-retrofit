@@ -94,8 +94,10 @@ CONFIG_SCHEMA = (
             # Full travel is ~20 s at the nominal 25 mm/s, slower under load.
             # At most the 2 min duty-cycle budget, or no move could start.
             cv.Optional(CONF_MAX_RUN_MS, default=35000): cv.int_range(min=1000, max=120000),
-            # Just under the 1.8 A supply limit, which caps motor current at
-            # full duty - see desk_cover.cpp RUNNING and README §7.2.
+            # The supply's limit caps motor current at full duty (desk_cover.cpp
+            # RUNNING, README §7.2). The buck draws ~0.1 A of it, so on the
+            # 1.8 A label the motor gets ~1.71 A: 1.7 has almost no margin.
+            # Set it from the measured limit minus ~0.2 A (TODO.md).
             # Bounded by the supply's limit; 0 would fault every tick.
             cv.Optional(CONF_STALL_A, default=1.7): cv.float_range(min=0.5, max=1.8),
             # A blocked ramp sits at the cap for stall_ms + ramp_up_ms before

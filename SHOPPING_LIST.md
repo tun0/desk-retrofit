@@ -27,7 +27,7 @@ Board revision 2 reuses every part of the assembled revision-1 board (README §5
 - [x] 220µF, ≥10V — qty 1 (C5) — superseded in board revision 2, see next line
 - [x] 470µF, ≥10V — qty 1 (C5, above the LM2576's ~234 µF stability minimum). Covered by the TME order's capacitor stock: Samwha `RD1V477M10016BB` ×3, 470 µF 35 V, 10×16 mm, 5 mm pitch (the board footprint matches). General-purpose rather than low-ESR, which the LM2576 tolerates.
 - [x] 2.2µF — qty 1 (C1). Must be X7R (or film): it sets the ~100 ms watchdog, and a Y5V/Z5U can lose most of its capacitance. Check the part in hand (TODO).
-- [ ] 2.2µF ceramic, X7R, ≥10V, 5 mm pitch, body ≤3.5 mm thick — qty 1 (C1). The part on hand turned out to be a 2.2µF 50V aluminium electrolytic: too tall for under the devkit, polarised, and its leakage lengthens the watchdog timeout.
+- [ ] 2.2µF ceramic, X7R, ≥50V, 5 mm pitch, body ≤3.5 mm thick — qty 1 (C1). 50V, not 10V: a low-voltage X7R loses 20–40% of its capacitance at 5V bias, shortening the watchdog timeout toward the late-tick rule's ~55 ms need. The part on hand turned out to be a 2.2µF 50V aluminium electrolytic: too tall for under the devkit, polarised, and its leakage lengthens the watchdog timeout.
 - [x] 100nF (0.1µF), ≥10V — qty 1 (C2)
 - [x] 100nF (0.1µF) ceramic, ≥10V — qty 2 (C6, C7: U2/U3 decoupling, board revision 2). From the AliExpress ceramic assortment already on hand, same as C2/C3 — nothing to order.
 - [x] 1nF — qty 1 (C3) — superseded in board revision 2, see next line

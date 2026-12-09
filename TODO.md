@@ -63,6 +63,19 @@ hand.
   Checked on revision 1's K1 (same Hongfa footprint): COM closes to the
   contact on the VSW pad (pad 12, nearer the board edge there), open to
   the one toward K2 (pad 14, MRET). The footprint's NC/NO match the Songle.
+- [ ] The stock PSU's real current limit, on a load (an electronic load,
+  or power resistors stepped down past 16Ω, which is 1.8 A at 29 V): where it limits, and whether it
+  holds, folds back or hiccups (switch-mode supplies often limit at
+  110–150% of the label). Stall detection rests on it: the buck draws
+  ~0.1 A of the same supply, so on the 1.8 A label the motor gets ~1.71 A
+  at the limit, against `stall_current` 1.7 A. Set `stall_current` to the
+  measured limit minus ~0.1 A (buck) minus ~0.1 A (sensing tolerance).
+  `cover.py` caps it at 1.8 A and `PEAK_DUTY` assumes 1.8 A: revisit both if
+  the limit is well above the label.
+- [ ] The stock desk's running current, loaded, raising: a meter in series
+  with the motor on the stock drive. At ≥ ~1.6 A the cap and stall
+  thresholds have no room under the supply limit, and the approach needs
+  rethinking rather than tuning (README §7.2).
 - [ ] Order from `make fab` (in schematics/gen/: copper, mask, silkscreen,
   outline and drill, zipped in `schematics/fab/`), not the milling
   `make gerbers` or the board's saved plot settings (no mask, no outline).
@@ -102,8 +115,10 @@ bare devkit, and the watchdog can be breadboarded once the 74HCT123 arrives.
   "control task stack unused" line (of 4096 bytes; under ~512 means grow it).
 - [ ] 2. The watchdog on its own, before anything else is trusted: WDOG low
   with no kick, high while kicked, low again ~100 ms after the last kick.
-  Scope U2's Q, and measure the timeout warm (D10's leakage shortens it
-  with heat, the safe direction). An estimated retrigger-time formula (not
+  Scope U2's Q, and measure the timeout cold and warm (D10's leakage
+  shortens it with heat, the safe direction). Pass: ≥ 60 ms both ways. The
+  late-tick rule (40 ms) plus an ignored kick (~10 ms) plus an IDLE tick
+  (5 ms) need ~55 ms, and C1's DC-bias loss eats into the nominal ~100. An estimated retrigger-time formula (not
   in TI's datasheet) puts trt near 9.7 ms at 100k/2.2 µF, about the 10 ms
   kick period; if it holds for a cap this large, every other kick is
   ignored: still safe (U2 times out ~100 ms after the last accepted
@@ -119,14 +134,11 @@ bare devkit, and the watchdog can be breadboarded once the 74HCT123 arrives.
   the relay energised and Q5 off.
 - [ ] 4. Power: 3V3 at the devkit during WiFi transmit with the motor
   running (the clone's Schottky plus the AMS1117's dropout leave little
-  margin on a low-tolerance buck), and the PSU's real current limit and
-  whether it limits or hiccups (switch-mode supplies often limit at
-  110–150% of the label; `stall_current` and U4's ±5 A range assume 1.8 A).
-  **Gate: steps 4, 5 and 7 before the desk is attached.** Stall detection
-  rests on the PSU limit (`stall_current` 1.7 A, capped at 1.8 A in
-  `cover.py`): a lower or folding limit never trips it, leaving only the
-  travel timeout. Log the running current with the desk loaded too; near
-  1.7 A it gives nuisance faults instead.
+  margin on a low-tolerance buck).
+  **Gate: the PSU-limit and running-current measurements (above, "Now"),
+  and steps 5 and 7, before the desk is attached.** A limit below
+  `stall_current` plus the buck's draw never trips the stall rule, leaving
+  only the travel timeout; a running current near it gives nuisance faults.
 - [ ] 5. Current sensing: ISENSE against a meter at equal current in both
   directions at ~50% duty (motor tracks run under and beside U4, and with
   K2 energised U4's leadframe sits on the switching node), and during a

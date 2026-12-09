@@ -88,12 +88,13 @@ desk and which come from the PSU label or the JYSK manual (README §1–§2).
 APPENDIX.md    background, rejected alternatives, phase-2 analysis
 SHOPPING_LIST.md  purchase-ready BOM, grouped by supplier
 REVIEW_BRIEF.md   brief for an independent schematic review
-enclosure/     3D-printable single open-bottom shell (OpenSCAD)
+enclosure/     3D-printable single open-bottom shell (OpenSCAD); OUTDATED,
+               sized for an earlier board, not the 100x100 one (TODO.md)
                shell.scad     <- parametric source; component_clearance is
                                   an estimate, not measured - see its own
                                   comment before trusting it against real parts
                shell.stl      <- generated; re-export after any shell.scad edit
-schematics/    KiCad 7 format, symbols embedded, no external libs
+schematics/    schematic KiCad 7 format (board KiCad 10), symbols embedded, no external libs
                desk.kicad_sch/.pdf/.svg  <- the schematic, human-facing
                                   (rejected variants dropped once this was
                                   finalised — see APPENDIX §7)
@@ -165,8 +166,8 @@ Don't remove that line.
   and `gen/place_refs.py` (last, so it sees the stitching vias);
   `make check` fails while board and schematic disagree.
 
-- The firmware compiles on ESPHome 2026.10 but has not been flash-tested,
-  and has open fixes (`TODO.md`).
+- The firmware compiles on ESPHome 2026.10 but has not been flash-tested;
+  what is open is bench work (`TODO.md`).
 - Phase 2 (position feedback, presets) is not started. See README §8.
 
 ## Working style

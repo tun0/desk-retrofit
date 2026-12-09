@@ -106,6 +106,7 @@ class DeskCover : public cover::Cover,
 
   static constexpr uint32_t TICK_HZ = 200;
   static constexpr uint32_t TICK_MS = 1000 / TICK_HZ;
+  static constexpr int ADC_AVG = 8;  // ADC reads averaged per current sample
   // A stop arriving sooner than this after FAULT is ignored, so letting go
   // of the rocker promptly after a fault does not clear it.
   static constexpr uint32_t FAULT_HOLD_MS = 2000;
@@ -191,7 +192,7 @@ class DeskCover : public cover::Cover,
   uint32_t move_started_ms_{0};
   uint32_t over_since_ms_{0};  // when filtered |I| first reached stall_a_
   bool over_{false};
-  float amps_filt_{0.0f};      // |I| low-passed (~25 ms) for the stall check
+  float amps_filt_{0.0f};      // signed I low-passed (~25 ms); compare its magnitude
   float ramp_duty_{0.0f};       // RAMPING's duty, cut back at stall_a_
   float ramp_peak_{0.0f};       // highest ramp_duty_ this move
   uint32_t ramp_peak_ms_{0};    // when ramp_duty_ last rose above ramp_peak_
