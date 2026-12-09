@@ -116,6 +116,10 @@ void DeskCover::tick_() {
   // sit above the 0.10 A end-stop threshold. The sign is constant within a
   // move (U4 is in the motor leg).
   this->amps_filt_ += (amps - this->amps_filt_) / 5.0f;
+  // A non-finite value would stick here and make every threshold compare
+  // false: the stall, end-stop and decay checks would all fail open.
+  if (!std::isfinite(this->amps_filt_))
+    this->amps_filt_ = std::isfinite(amps) ? amps : 0.0f;
   const float filt = std::fabs(this->amps_filt_);
 
   const DeskState state = this->state_.load();
@@ -502,7 +506,12 @@ float DeskCover::read_current_() {
   // direction reads negative is not yet measured. Only magnitudes are used.
   const float sensor_mv = mv * (10.0f + 20.0f) / 20.0f;
   this->last_sensor_mv_ = sensor_mv;
-  return (sensor_mv - this->zero_mv_) / (185.0f * this->zero_mv_ / 2500.0f);
+  // The scale uses the zero clamped to its valid window: a dead sensor seeds
+  // a zero of ~0 before IDLE's range check faults it, and dividing by that
+  // would yield NaN.
+  const float vcc_zero = std::min(std::max(this->zero_mv_, 2500.0f - ZERO_RANGE_MV),
+                                  2500.0f + ZERO_RANGE_MV);
+  return (sensor_mv - this->zero_mv_) / (185.0f * vcc_zero / 2500.0f);
 }
 
 void DeskCover::enter_(DeskState s) {
