@@ -22,7 +22,7 @@
 # line or a supply rail bypasses the hardware watchdog (CLAUDE.md invariant
 # 1): a rail holds it high for good.
 (rule "gated_to_ungated_or_rail"
-  (condition "(A.NetName == 'KICK' || A.NetName == 'DIR_A' || A.NetName == 'DIR_B' || A.NetName == 'PWM' || A.NetName == '/*_IO' || A.NetName == '+5V' || A.NetName == '+3V3') && (B.NetName == '/WDOG' || B.NetName == 'Net-(Q3-G)' || B.NetName == 'Net-(Q4-G)' || B.NetName == 'Net-(R11-Pad1)')")
+  (condition "(A.NetName == 'KICK' || A.NetName == 'DIR_A' || A.NetName == 'DIR_B' || A.NetName == 'PWM' || A.NetName == '/*_IO' || A.NetName == '+5V' || A.NetName == '/5V_BUCK' || A.NetName == '+3V3') && (B.NetName == '/WDOG' || B.NetName == 'Net-(Q3-G)' || B.NetName == 'Net-(Q4-G)' || B.NetName == 'Net-(R11-Pad1)')")
   (constraint clearance (min 0.5mm)))
 
 # Q5's pads are narrowed to a ~1 mm gap; no other net may thread the gate's

@@ -37,7 +37,8 @@ def parse_netlist(path):
         fp = re.search(r'\(footprint "([^"]*)"', block)
         val = re.search(r'\(value "([^"]*)"', block).group(1)
         tstamp = re.search(r'\(tstamps "([^"]+)"', block).group(1)
-        comps[ref] = (fp.group(1) if fp else None, val, tstamp)
+        dnp = '(name "dnp")' in block.split("(sheetpath")[0]
+        comps[ref] = (fp.group(1) if fp else None, val, tstamp, dnp)
     nets = {}
     for block in s.split("(net\n")[1:]:
         name = re.search(r'\(name "([^"]*)"', block).group(1)
@@ -90,7 +91,7 @@ def main():
                 b.Remove(fp)
                 print(f"removed {ref}")
 
-        for ref, (fpid, val, tstamp) in sorted(wanted.items()):
+        for ref, (fpid, val, tstamp, dnp) in sorted(wanted.items()):
             lib, name = fpid.split(":", 1)
             old = on_board.get(ref)
             if (old is not None and ref not in refresh
@@ -117,6 +118,7 @@ def main():
                 b.Add(fp)
             fp.SetReference(ref)
             fp.SetValue(val)
+            fp.SetDNP(dnp)
             fp.SetPath(pcbnew.KIID_PATH("/" + tstamp))
 
         refs = {fp.GetReference(): fp for fp in b.GetFootprints()}

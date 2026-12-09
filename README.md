@@ -1060,6 +1060,19 @@ why:
 - *Two-lead parts lie flat*, so every diode's band stays visible at
   assembly: 7.62mm pitch for resistors and 1N4148s, 12.70mm for SB560s,
   10.16mm for the TVS.
+- *Insurance footprints.* A few footprints are left unpopulated (DNP), so
+  a later finding is a solder job instead of a new board. A design review
+  aimed only at what would force a respin found nothing; these cover what
+  only the bench can settle. R22/R23/C11 divide VSW by 11 into GPIO7
+  (ADC1), so firmware could see the supply sag into its current limit
+  directly rather than infer it from U4. R25/R26 are I2C pull-ups, if the
+  ToF module's own are too weak down the leg. C12 sits across the motor
+  pair at TB4, for EMI or relay arcing. J5 breaks out GPIO1, GPIO8,
+  GPIO11–14, +3V3 and GND: once the devkit sits in its headers its own pins
+  can't be reached. R24 is the one fitted, as a wire link between the
+  buck's output and +5V: lifted, U5 can be proven alone before anything
+  else sees its output, or +5V fed from a bench supply. Routing these
+  costs one +3V3 via, beside J5; every placement tried left one.
 - *Footprints match what is fitted.* U2–U4 are on `_Socket` footprints,
   whose courtyards are the socket bodies, so DRC keeps neighbours clear of
   the socket rather than the bare DIP. C5 is on the 10mm/5mm footprint of

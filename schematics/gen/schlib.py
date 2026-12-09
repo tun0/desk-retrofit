@@ -375,7 +375,7 @@ class Schematic:
     # -- placement ----------------------------------------------------------
     def place(self, sym, ref, value, x, y, ref_at=None, val_at=None,
               hide_ref=False, hide_val=False, mirror=None, angle=0, unit=1,
-              justify=None, footprint=None, on_board=True):
+              justify=None, footprint=None, on_board=True, dnp=False):
         """mirror: None, "x" (flip vertically) or "y" (flip horizontally) -
         lets a two-pin part be wired straight instead of routed back
         across itself when its fixed pin layout is backwards for a
@@ -392,7 +392,8 @@ class Schematic:
         capacitor). on_board: False marks a part that exists in this
         design but isn't actually populated on this board - the OEM leg/
         handset hardware and the wall supply, all physically elsewhere -
-        so "Update PCB from Schematic" doesn't try to place it."""
+        so "Update PCB from Schematic" doesn't try to place it. dnp: on the
+        board but left unpopulated (an insurance footprint)."""
         x, y = _snap(x), _snap(y)
         self.used[sym.name] = sym
         self.placed.setdefault(ref, {})[unit] = (sym, x, y, mirror, angle)
@@ -426,7 +427,7 @@ class Schematic:
              f'{mirror_clause} '
              f"(unit {unit})",
              f"    (in_bom yes) (on_board {'yes' if on_board else 'no'})"
-             " (dnp no)",
+             f" (dnp {'yes' if dnp else 'no'})",
              f'    (uuid "{uid("i")}")',
              f'    (property "Reference" "{esc(ref)}" '
              f"(at {rx:.2f} {ry:.2f} {text_angle}) {rf})",

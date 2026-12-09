@@ -13,7 +13,7 @@ from symbols import (Schematic, GNDS, RAILS, _rail, R_, C_, CP_, DH,  # noqa: E4
                      TVS, NMOS, NMOS_SGD, L_, MOT, LIM, RLY, BUCK, MCU, GPIO_PIN,
                      MCU_5V, MCU_GND, MCU_3V3, MONO, AND2,
                      BJT_NPN, BJT_PNP, ACS, CONN, PSU, AC_FLAG, ROCKER, TERM2,
-                     JP4)
+                     JP4, HDR8)
 
 s = Schematic("desk", "Slangerup desk retrofit - in-line drive",
               "Box owns the winding; unplug it to revert", paper="A1")
@@ -1255,8 +1255,14 @@ s.label("SW", u1_out[0] + 1.27, u1_out[1])
 s.wire(l1_b, (l1_b[0], u1_fb[1]))
 s.junction((l1_b[0], u1_fb[1]))
 s.junction(c2_hi)
-s.wire(c2_hi, (c2_hi[0], c2_hi[1] - 3.81))
-tap(c2_hi[0], c2_hi[1] - 3.81, V5)
+# R24: a link (a wire, or 0R) between the buck's own output node and the
+# +5V rail. Lifted, U5 can be proven on its own before the devkit and the
+# logic see it, or +5V fed from a bench supply.
+s.label("5V_BUCK", c2_hi[0] + 5.08, c2_hi[1])
+s.place(R_, "R24", "0R link", c2_hi[0], c2_hi[1] - 7.62)
+s.wire(c2_hi, s.pin("R24", "2"))
+r24_top = s.pin("R24", "1")
+tap(r24_top[0], r24_top[1], V5)
 
 c2_lo = s.pin("C5", "2")
 s.wire(c2_lo, (c2_lo[0], GND_Y))
@@ -1494,6 +1500,59 @@ for pin_, net, dx in ((j4_1, "HND_A", -2.54), (j4_2, "HND_B", -2.54),
     s.wire(pin_, (pin_[0] + dx, pin_[1]))
     s.glabel(net, pin_[0] + dx, pin_[1], angle=180 if dx < 0 else 0)
     s.junction(pin_)
+
+# ========================================================== insurance ====
+# Unpopulated footprints (dnp) so that a later discovery is a solder job,
+# not a new board. R24 (the +5V link, in SUPPLY) is the one fitted.
+G = 1.27
+s.note("INSURANCE (unpopulated)", 50 * G, 176 * G, 2.8)
+# Spare GPIOs off U1, by label like the drive lines. GPIO7 carries VSENSE.
+# GPIO1, not GPIO6: GPIO6's stub would run under R15's text.
+SPARE = {7: "VSENSE", 1: "GPIO1", 8: "GPIO8", 11: "GPIO11", 12: "GPIO12",
+         13: "GPIO13", 14: "GPIO14"}
+for g, name in SPARE.items():
+    p = s.pin("U1", GPIO_PIN[g])
+    side = 1 if p[0] > 90 else -1
+    x = p[0] + side * STUB_LEN
+    s.wire(p, (x, p[1]))
+    s.glabel(name, x, p[1], angle=0 if side > 0 else 180)
+# VSENSE: VSW / 11 into ADC1 (29V -> 2.6V), to see the supply sag into its
+# current limit directly. At D4's ~50V clamp the pin's clamp diode takes
+# ~10uA through R22.
+s.place(R_, "R22", "100k", 55 * G, 186 * G, dnp=True)
+s.place(R_, "R23", "10k", 55 * G, 194 * G, dnp=True)
+s.place(C_, "C11", "100n", 62 * G, 193 * G, dnp=True)
+tap(55 * G, 183 * G, VS)
+s.wire(s.pin("R22", "2"), (55 * G, 190 * G), s.pin("R23", "1"))
+s.wire((55 * G, 190 * G), (62 * G, 190 * G), (68 * G, 190 * G))
+s.junction((55 * G, 190 * G))
+s.junction((62 * G, 190 * G))
+s.glabel("VSENSE", 68 * G, 190 * G)
+gnd_tap(*s.pin("R23", "2"))
+gnd_tap(*s.pin("C11", "2"))
+# I2C pull-ups, for a ToF module whose own are too weak down a long cable.
+for ref, x, net in (("R25", 80 * G, "SDA"), ("R26", 90 * G, "SCL")):
+    s.place(R_, ref, "4k7", x, 186 * G, dnp=True)
+    tap(*s.pin(ref, "1"), V3)
+    bot = s.pin(ref, "2")
+    s.wire(bot, (bot[0] + 5.08, bot[1]))
+    s.label(net, bot[0] + 5.08, bot[1])
+# C12 across the motor pair at TB4: room for an EMI cap (or RC) if the
+# brushed motor's noise or relay arcing shows up on the bench.
+s.place(C_, "C12", "100n 100V", 115 * G, 190 * G, dnp=True,
+        footprint="Capacitor_THT:C_Disc_D5.0mm_W2.5mm_P5.00mm")
+for pin_, net in (("1", "MOT_1"), ("2", "MOT_2")):
+    pp = s.pin("C12", pin_)
+    s.wire(pp, (pp[0] - 5.08, pp[1]))
+    s.glabel(net, pp[0] - 5.08, pp[1], angle=180)
+# J5: the spare GPIOs, 3V3 and GND on a header.
+s.place(HDR8, "J5", "spare GPIO", 140 * G, 190 * G, dnp=True,
+        ref_at=(144 * G, 186 * G), val_at=(144 * G, 188 * G), justify="left")
+for i, net in enumerate(("GPIO1", "GPIO8", "GPIO11", "GPIO12", "GPIO13",
+                         "GPIO14", "+3V3", "GND"), start=1):
+    pp = s.pin("J5", str(i))
+    s.wire(pp, (pp[0] - 5.08, pp[1]))
+    s.glabel(net, pp[0] - 5.08, pp[1], angle=180)
 
 notes = [
     "SIMPLE IN-LINE DRIVE.  The box sits in the 4-core cable and owns the winding permanently.",

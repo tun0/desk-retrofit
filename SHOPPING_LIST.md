@@ -6,6 +6,8 @@ Board revision 2 reuses every part of the assembled revision-1 board (README §5
 
 ## Resistors (THT, 1/4W unless noted)
 
+- [ ] R24: a wire link (a resistor lead offcut), or a 0Ω resistor — the +5V link.
+
 - [x] 10k — qty 4 (R8, R9, R1, R10)
 - [x] 20k — qty 1 (R2)
 - [x] 100k — qty 3 (R7, R5, R6) — R5/R6 are 5k6 in board revision 2, see below
@@ -119,3 +121,4 @@ Dummy motor load and direction indicator for bring-up. Not settled: depends on h
 - PSU1, M1, SW1/SW2, D5/D6 — inside the existing motor housing/leg
 - SW3/SW4 — the handset's rockers; J3/J4 — the existing cable connectors at the motor housing and handset
 - Phase 2 parts (VL53L1X carrier + bracket) — not started
+- Insurance footprints, left empty: R22/R23 (100k/10k) and C11 (100n) for VSENSE, R25/R26 (4k7) I2C pull-ups, C12 (100n 100V) across the motor, J5 (1x8 pin header). Values only if a bench finding calls for them (README §6.5).

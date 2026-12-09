@@ -93,12 +93,30 @@ hand.
     can wait for bench step 4 if need be.
   - At an end stop the current should fall to ~0 (the limit switch's
     diode blocks), which the 0.10 A end-stop threshold relies on.
+- [ ] Meter the transistors in hand: revision 1 never ran, so their
+  pinouts are claimed, not proven. Diode mode, one of each type (each
+  2N7000 batch). Hold a TO-92 flat face toward you, leads down: pins
+  1-2-3 left to right; the board's flat-side silkscreen faces the same
+  way. Expected:
+  - BC337 (Q1) and BC327 (Q2): C-B-E. The base is the pin that conducts
+    to both others (NPN: red on base; PNP: black on base, ~0.6–0.7 V).
+    B-E reads a few mV above B-C. An hFE socket settles C against E: a
+    swapped pair reads only ~5–20.
+  - 2N7000 (Q3, Q4): S-G-D. Short all three legs first (a charged gate
+    turns it on); then red on S, black on D gives ~0.7 V (body diode),
+    reversed OL; the gate is OL to both. Some vendors' parts differ.
+  - IRLZ44N (Q5), printed face toward you, leads down: G-D-S, tab = D.
+    Red on S (right), black on D (middle) ~0.5 V; tab beeps to the middle.
 - [ ] Order from `make fab` (in schematics/gen/: copper, mask, silkscreen,
   outline and drill, zipped in `schematics/fab/`), not the milling
   `make gerbers` or the board's saved plot settings (no mask, no outline).
 
 ### Assembly, before first power
 
+- [ ] Leave R24 (the +5V link) out at first and power the board from the
+  bench supply: with R24 out only U5 sees it, and 5V_BUCK should sit at
+  ~5 V (a light load such as 100 Ω across C5 helps). Then fit R24 (a wire
+  link). Leave the DNP insurance footprints empty.
 - [ ] Inspect after assembly (loupe, then a meter's continuity beep on each
   pair named). Worst first, each puts 29V on +5V: U5 pins 1/2 (VSW and
   the switch node, 0.6mm by the package) and U5 pin 4 (FB) soldered

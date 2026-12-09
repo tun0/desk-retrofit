@@ -77,6 +77,20 @@ substitute for `gen/sch.py`, which is the actual source of truth.
 | D5 | bypass | SW1 bypass diode |
 | D6 | bypass | SW2 bypass diode |
 | M1 | 2R5 winding | motor |
+| R24 | 0R link | wire link between the buck's output (5V_BUCK) and +5V; lift it to prove U5 alone or feed +5V from a bench supply |
+
+Insurance footprints, on the board but not populated (DNP), so a later
+finding is a solder job rather than a new board (README 6.5):
+
+| Ref | Value | Function |
+|---|---|---|
+| R22 | 100k | VSENSE divider, top, from VSW |
+| R23 | 10k | VSENSE divider, bottom; VSW / 11 into GPIO7 (ADC1) |
+| C11 | 100n | VSENSE filter |
+| R25 | 4k7 | SDA pull-up to +3V3, for a ToF module whose own are too weak |
+| R26 | 4k7 | SCL pull-up to +3V3 |
+| C12 | 100n 100V | across MOT_1/MOT_2 at TB4, for motor EMI or relay arcing |
+| J5 | spare GPIO | 1x8 header: GPIO1, GPIO8, GPIO11–14, +3V3, GND |
 
 ## Power
 
@@ -89,23 +103,25 @@ each:
 
 - **VIN**: TB5.1, J2.3, J3.3, PSU1.6, D8.2 — the supply as delivered, up to
   the reverse-polarity diode D8.
-- **VSW**: D8.1, D4.1, C4.1, C10.1, U5.1, D1.1, K1.12, K2.12 — the supply rail
+- **VSW**: D8.1, D4.1, C4.1, C10.1, U5.1, D1.1, K1.12, K2.12, R22.1 — the supply rail
   after D8: the input protection and buck input, and the
   motor side (the two relays' NC contacts and D1's cathode), all one net.
 - **SW**: U5.2, D7.1, L1.1 — the buck's switch node. Not a supply rail.
-- **+5V**: C2.1, C5.1, C6.1, C7.1, C9.1, D2.1, D3.1, D9.1, D10.1, K1.A2,
-  K2.A2, L1.2, Q1.1, R7.1, U1.21, U2.16, U2.3, U3.14, U4.8, U5.4 — regulated 5V, after L1.
-  U5's FB (pin 4) senses this side
-- **+3V3**: R5.1, R6.1, TB2.1, TB6.1, U1.2 (plus J1.3, J4.3, SW3.1,
+- **5V_BUCK**: C5.1, D9.1, L1.2, R24.2, U5.4 — the buck's own output, after
+  L1. U5's FB (pin 4) senses this side.
+- **+5V**: C2.1, C6.1, C7.1, C9.1, D2.1, D3.1, D10.1, K1.A2, K2.A2, Q1.1,
+  R7.1, R24.1, U1.21, U2.16, U2.3, U3.14, U4.8 — regulated 5V, through the
+  R24 link from 5V_BUCK
+- **+3V3**: R5.1, R6.1, R25.1, R26.1, J5.7, TB2.1, TB6.1, U1.2 (plus J1.3, J4.3, SW3.1,
   SW4.1 off-board, along the handset cable) — from the ESP32 board's own
   regulator (two physical 3V3 pins, joined on the devkit itself; only
   pin 2 is wired here, pin 1 stays open to keep copper off the antenna), not
   generated on this board; only fed out to the handset (via TB2/J1/J4) and
   the rocker pull-ups, and to TB6 for a future ToF sensor (README 8.1)
 - **GND**: C1.1, C2.2, C3.2, C4.2, C5.2, C6.2, C7.2, C8.2, C9.2, C10.2, D4.2,
-  D7.2, D9.2,
+  C11.2, D7.2, D9.2, J5.8,
   Q2.1, Q3.1, Q4.1, Q5.3, R2.2, R8.2, R9.2, R10.2, R12.2, R13.2, R18.2,
-  R19.2, R20.2, TB2.2, TB5.2, TB6.2, U1.22, U1.23, U1.24, U2.1,
+  R19.2, R20.2, R23.2, TB2.2, TB5.2, TB6.2, U1.22, U1.23, U1.24, U2.1,
   U2.6, U2.8, U2.9, U2.10, U2.11, U2.14, U3.7, U3.12, U3.13, U4.5, U5.3,
   U5.5 (plus PSU1.3, J1–J4 pin 4,
   SW3.3, SW4.3 off-board)
@@ -133,8 +149,8 @@ J3/J4's Mini-Fit pins. J1/J2 in the schematic are the plugs on those
 pigtails. Real
 part: Kicad's `Screw_Terminal_01x02`, 2-position, 2.54mm pitch.
 
-- **TB4** (motor pair): 1=`MOT_2` (U4.1, U4.2 - IP+, both leads),
-  2=`MOT_1` (K1.11); silkscreen "M2 M1". TB4's order is free (pigtail,
+- **TB4** (motor pair): 1=`MOT_2` (U4.1, U4.2 - IP+, both leads; C12.2),
+  2=`MOT_1` (K1.11; C12.1); silkscreen "M2 M1". TB4's order is free (pigtail,
   wired by the label; this order routes without a via); J2/J3's is not:
   `MOT_n` is circuit n, which is Molex pin n.
 - **TB5** (supply pair): 1=`VIN` (→ D8 → `VSW`), 2=GND.
@@ -173,18 +189,22 @@ reset pull-up, GPIO40/MTDO is driven high in USB download boot).
 | 5 | GPIO5 | /DIR_A_IO | R15 → `DIR_A`: R8.1, U3.2 (gate A input) |
 | 38 | GPIO41 | /DIR_B_IO | R16 → `DIR_B`: R9.1, U3.5 (gate B input) |
 | 39 | GPIO42 | /PWM_IO | R17 → `PWM`: R10.1, U3.10 (gate C input) |
-| 12 | GPIO8 | - | unconnected (spare) |
+| 12 | GPIO8 | GPIO8 | J5.2 (spare) |
+| 41 | GPIO1 | GPIO1 | J5.1 (spare, ADC1) |
+| 7 | GPIO7 | VSENSE | R22.2, R23.1, C11.1 (VSW / 11, ADC1; DNP) |
+| 17 | GPIO11 | GPIO11 | J5.3 (spare) |
+| 20 | GPIO14 | GPIO14 | J5.6 (spare) |
 | 4 | GPIO4 | /KICK_IO | R14 → `KICK`: U2.2 (monostable B, rising-edge trigger input), R12.1 |
 | 40 | GPIO2 | ISENSE | R1.2, R2.1 (divider midpoint), C8.1 |
-| 18 | GPIO12 | - | unconnected (spare) |
-| 19 | GPIO13 | - | unconnected (spare) |
-| 35 | GPIO38 | SDA | TB3.2 (ToF prep, Phase 2 not started), see README 8.1 |
-| 27 | GPIO21 | SCL | TB3.1 (ToF prep, Phase 2 not started), see README 8.1 |
+| 18 | GPIO12 | GPIO12 | J5.4 (spare) |
+| 19 | GPIO13 | GPIO13 | J5.5 (spare) |
+| 35 | GPIO38 | SDA | TB3.2, R25.2 (ToF prep, Phase 2 not started), see README 8.1 |
+| 27 | GPIO21 | SCL | TB3.1, R26.2 (ToF prep, Phase 2 not started), see README 8.1 |
 | 37 | GPIO40 | - | unconnected; not for a drive line (MTDO, driven high in USB download boot) |
 | 15 | GPIO9 | SW_A | R3.1 |
 | 16 | GPIO10 | SW_B | R4.1 |
 
-This table matches `sch.py`'s `SIGNAL_GPIO` and `desk.yaml`. The other ~30 pins on this real part (GPIO6/7, most of the JTAG/UART
+This table matches `sch.py`'s `SIGNAL_GPIO` and `desk.yaml`. The other ~30 pins on this real part (GPIO6, most of the JTAG/UART
 pins, etc.) are unconnected - normal for a full-featured real MCU symbol
 where a given design only uses a fraction of the breakout, not a sign of
 anything missing. `CHIP_PU` (pin 3, the board's own EN) is also left

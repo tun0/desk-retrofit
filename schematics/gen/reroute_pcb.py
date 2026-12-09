@@ -96,7 +96,7 @@ SW_NODE_NETS = ("/SW",)
 POWER_CLEARANCE_MM = 0.5
 # The buck output feeds the devkit, relays and logic (~0.5A) and was the
 # signal default 0.3mm end to end; 0.8mm still enters the DIP pin rows.
-SUPPLY_NETS = ("+5V",)
+SUPPLY_NETS = ("+5V", "/5V_BUCK")
 SUPPLY_TRACK_WIDTH_MM = 0.8
 # A 0.8/0.4mm signal via is marginal for 1.8A; power-net layer changes get
 # their own larger padstack (0.6mm plated barrel, roughly 3A).
