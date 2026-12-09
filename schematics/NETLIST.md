@@ -131,8 +131,9 @@ J3/J4's Mini-Fit pins. J1/J2 in the schematic are the plugs on those
 pigtails. Real
 part: Kicad's `Screw_Terminal_01x02`, 2-position, 2.54mm pitch.
 
-- **TB4** (motor pair): 1=`MOT_1` (K1.11), 2=`MOT_2` (also U4.1, U4.2 -
-  IP+, both leads). TB4's order is free (pigtail); J2/J3's is not:
+- **TB4** (motor pair): 1=`MOT_2` (U4.1, U4.2 - IP+, both leads),
+  2=`MOT_1` (K1.11); silkscreen "M2 M1". TB4's order is free (pigtail,
+  wired by the label; this order routes without a via); J2/J3's is not:
   `MOT_n` is circuit n, which is Molex pin n.
 - **TB5** (supply pair): 1=`VIN` (→ D8 → `VSW`), 2=GND.
   Mirrored (pins face right, toward the SUPPLY chain) rather than left
@@ -240,11 +241,11 @@ low (drive lines safe) before the MCU boots.
   drain → K2's coil (`A1`/D3 node); source → GND.
 - **K1** (relay, UP): coil A2 → +5V, coil A1 → Q3 drain + D2 anode (D2
   cathode → +5V, flyback). Contacts: 12 (NC) → `VSW`; 14 (NO) → `MRET`; 11 (COM) → TB4
-  pin 1 (`MOT_1`, pigtails on to the motor housing connector J3).
+  pin 2 (`MOT_1`, pigtails on to the motor housing connector J3).
 - **K2** (relay, DOWN): same pattern - coil via Q4/D3; 12 (NC) → `VSW`; 14
   (NO) → `MRET`; 11 (COM) → U4 pin 3 (IP-).
 - **U4** (ACS712ELCTR-05B, current sensor): VCC (pin 8)/GND (pin 5) →
-  +5V/GND. IP- (pins 3/4) ← K2.11 (net `K2_COM`). IP+ (pins 1/2) → TB4 pin 2 (`MOT_2`) — U4 sits in series in K2's leg only; K1's
+  +5V/GND. IP- (pins 3/4) ← K2.11 (net `K2_COM`). IP+ (pins 1/2) → TB4 pin 1 (`MOT_2`) — U4 sits in series in K2's leg only; K1's
   leg (`MOT_1`) bypasses it directly. Which of IP+/IP- faces which side
   is arbitrary (README 4.4 - either leg works, direction isn't used) and
   was picked for routing. VIOUT (pin 7) → R1.1. FILTER (pin 6) →

@@ -26,10 +26,10 @@ Working list of what's outstanding. Not a durable doc like `README.md` /
   migrated relays, logic ICs, MCU, connectors, passives and power flags to
   real KiCad library parts.
 
-## From HANDOFF.md — not yet applied
+## From HANDOFF.md
 
-Came out of a separate claude.ai session; ground rules and full detail are in
-that file. Titles only, for a quick glance:
+Came out of a separate claude.ai session. The file itself is removed (it
+described the first design; git history has it). Titles only:
 
 - [x] 1. Replace 2N7002 with 2N7000 (through-hole). Done — `sch.py` Q2/Q3
   now `2N7000`; added the missing BOM row (README §6).
@@ -56,8 +56,10 @@ that file. Titles only, for a quick glance:
   was still `IRLB8721` (30V) on the 29-30V rail, not `IRLZ44N` (55V) as
   the earlier session intended — genuinely hadn't survived into the repo.
   Fixed now (`sch.py`, README §6.2/§5 item 9).
-- [ ] (see "Not yet decided" section at the end of HANDOFF.md too — stale
+- [x] (see "Not yet decided" section at the end of HANDOFF.md too — stale
   on item 6, see above; items 3 and 5's Mouser question still genuinely open)
+  Closed with the file's removal: item 3 lives on as APPENDIX §1.6's
+  proposal, item 5's Mouser question in README §6.6.
 
 ## Known gaps (already tracked in CLAUDE.md "Open work")
 
@@ -121,18 +123,21 @@ that file. Titles only, for a quick glance:
   is ±300mV with a stated budget (±150mV could lock an in-tolerance board
   out); three failed ADC reads fault; a Home Assistant move stops only when
   no API client is left; `make fab` writes separate PTH/NPTH drill files.
-- [ ] Inspect before first power: no bridge between U5 pins 1 and 2
-  (VSW and the switch node, 0.6mm apart by the package; D9 is the
-  backstop), U5 pin 4 (FB) soldered (open, U5 drives its 4–7A current
-  limit into +5V), and none at the ~0.5–0.6mm 29V-to-29V and 29V-to-GND
-  spots the 1mm rule doesn't cover: MOT_2's track past U4.3/U4.4 (K2_COM)
-  and TB4.1 (MOT_1), K2_COM's track past U4.2 (MOT_2), VIN past TB5.2, a
-  GND track past D1.2 (MRET), D1.1 and C4.1 (VSW) and R13.2 next to a VSW
-  track, the MRET track past Q5.3, and U5's pins 2/3 (0.6mm, package). The
-  GND pour also sits 0.5mm from every 29V pad; the MRET ones matter most
-  (K1.14, K2.14, D1.2, Q5.2): a bridge to GND there bypasses Q5, so the
-  move runs at full voltage with no soft start or cap. Elsewhere a bridge
-  bypasses U4 or D8 rather than reaching logic.
+- [ ] Inspect after assembly, before first power (loupe, then a meter's
+  continuity beep on each pair named). Worst first, each puts 29V on
+  +5V: U5 pins 1/2 (VSW and the switch node, 0.6mm by the package), a VSW
+  track 0.5mm from D7.1 (switch node, D7's solder side), and U5 pin 4 (FB)
+  soldered (open, U5 drives its 4–7A current limit into +5V); D9 is the
+  backstop. Then MRET to GND or VSW, which bypasses Q5 (full voltage, no
+  soft start or cap): the GND pour sits 0.5mm from every MRET pad (K1.14,
+  K2.14, D1.2, Q5.2), the MRET track 0.5mm from Q5.3, and a VSW track 0.5mm
+  from K2.14. The rest bypass U4 or D8, or short the supply into its
+  limit: MOT_2's track past U4.3/U4.4 (K2_COM), K2_COM's track past U4.2,
+  MOT_1's track past U4.5 (GND), VIN past TB5.2, VSW past D8.2 (VIN), GND
+  tracks past D1.1 and C4.1 (VSW), and TB4's/TB5's own pads (0.54mm). And
+  +5V next to pins wired straight to the ESP32 (5V on a 3.3V pin): a +5V
+  track 0.2mm from the ISENSE track for ~16mm and from K2.A2, and 0.3mm
+  from R14.1 (KICK_IO).
 - [ ] Unpowered, sockets empty: no continuity from `/WDOG` (U3.1/4/9) or
   U3's outputs (U3.3/6/8) to KICK, DIR_A, DIR_B or PWM, on either side of
   R14–R17. One bridge there bypasses the watchdog.
@@ -150,7 +155,8 @@ that file. Titles only, for a quick glance:
   moved to the handset side as 5k6 (README §4.3).
 - [ ] Check Q5's 1.1mm holes against the IRLZ44N's lead size before
   ordering: TO-220 leads are up to ~0.9×0.5mm, so a 1.1mm hole is tight
-  for a plated drill tolerance.
+  for a plated drill tolerance. An oval drill along the pad's 2.6mm axis
+  fits the lead's diagonal and keeps the 1.04mm gate-to-drain gap.
 - [ ] Consider a small cap or TVS on HND_A/HND_B at TB1: the handset cable
   is ~2m of unshielded wire into a GPIO, with only R3/R4 (1k) in series.
 - [ ] Accepted, recheck if EMI or WiFi range is poor: GND pour comes
@@ -283,7 +289,8 @@ that file. Titles only, for a quick glance:
   formula puts trt near 9.7 ms at 100k/2.2 µF, about the 10 ms kick
   period. If it holds for a cap this large, every other kick is ignored:
   still safe (U2 times out ~100 ms after the last accepted kick), but
-  the 40 ms late-tick rule then has ~8 ms margin, not ~60.
+  the 40 ms late-tick rule then has ~50 ms margin, not ~60 (the last
+  accepted kick is at most one kick period older than the last written).
 - [ ] At bring-up, measure 3V3 at the devkit during WiFi transmit with the
   motor running: the clone's Schottky plus the AMS1117's dropout leave
   little margin on a low-tolerance buck.

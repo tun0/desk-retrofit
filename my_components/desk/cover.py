@@ -98,7 +98,9 @@ CONFIG_SCHEMA = (
             # full duty - see desk_cover.cpp RUNNING and README §7.2.
             # Bounded by the supply's limit; 0 would fault every tick.
             cv.Optional(CONF_STALL_A, default=1.7): cv.float_range(min=0.5, max=1.8),
-            cv.Optional(CONF_STALL_MS, default=300): cv.int_range(min=50),
+            # A blocked ramp sits at the cap for stall_ms + ramp_up_ms before
+            # it faults: C4's ripple rating allows seconds, not tens of them.
+            cv.Optional(CONF_STALL_MS, default=300): cv.int_range(min=50, max=2000),
         }
     ).extend(cv.COMPONENT_SCHEMA)
 )

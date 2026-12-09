@@ -394,7 +394,7 @@ void DeskCover::setup_adc_() {
 
   adc_oneshot_chan_cfg_t chan_cfg = {};
   chan_cfg.bitwidth = ADC_BITWIDTH_DEFAULT;
-  chan_cfg.atten = ADC_ATTEN_DB_12;  // ~0-3.3V full scale
+  chan_cfg.atten = ADC_ATTEN_DB_12;  // ~0-2.9V usable (S3 datasheet)
   if (adc_oneshot_config_channel(this->adc_unit_, this->adc_ch_, &chan_cfg) != ESP_OK) {
     ESP_LOGE(TAG, "adc_oneshot_config_channel failed");
     return;
@@ -462,7 +462,8 @@ float DeskCover::read_current_() {
     mv = static_cast<int>(esp_adc_cal_raw_to_voltage(raw, &this->adc_cal_));
 #endif
   } else {
-    // Uncalibrated fallback: 12-bit reading over a ~3.3V full-scale span.
+    // Uncalibrated fallback: 12-bit reading taken as a 3.3V span (the S3's
+    // real span at 12 dB is nearer 3.1V, so this reads a few % high).
     // Less accurate than the calibrated path, but keeps the loop running
     // rather than faulting on a chip without eFuse calibration data.
     mv = static_cast<int>(raw * 3300.0f / 4095.0f);

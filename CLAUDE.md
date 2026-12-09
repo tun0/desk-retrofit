@@ -79,7 +79,7 @@ desk and which come from the PSU label or the JYSK manual (README §1–§2).
 | Winding | 2.5 Ω, single motor, shaft to second leg | measured |
 | Travel | 500 mm, ~25 mm/s | manual |
 | Duty cycle | 10% at half load, or 2 min continuous | manual |
-| End stops | diode-bypassed limit switches, in the leg, passive | measured |
+| End stops | diode-bypassed limit switches, passive; in the leg | diodes measured, position inferred |
 | Connector | Molex Mini-Fit Jr., 4.20 mm, 4 circuit dual row | measured |
 
 ## Layout

@@ -6,6 +6,7 @@ esphome:
 
 esp32:
   board: esp32-s3-devkitc-1  # verify against the exact N16R8 variant received
+  flash_size: 16MB           # N16R8: 16 MB flash (ESPHome defaults to 4 MB)
   framework:
     type: esp-idf
     advanced:

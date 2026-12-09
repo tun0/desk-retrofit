@@ -222,7 +222,8 @@ bypass diode passes only the escape direction, which is up.
 
 ## 2. Measurements and what each proved
 
-Every measurement below was taken with mains disconnected unless noted.
+Every measurement below was taken with mains disconnected unless noted
+(§2.1's supply voltage, measured powered, is the exception).
 
 ### 2.1 Which pair is which
 
@@ -890,7 +891,7 @@ only partially enhanced, and at 20 kHz that's how you cook a part that
 would otherwise dissipate under 0.1 W. This design drives Q5 from a
 discrete BC337/BC327 push-pull (not an IC — see `schematics/gen/symbols.py`),
 fed 5 V through the AND gate output, with R21 (10 Ω) in series at its
-output: an emitter follower driving Q5's ~3 nF gate down a long track can
+output: an emitter follower driving Q5's ~1.7 nF gate (48 nC max) down a long track can
 ring, and the resistor damps it (and is the place to tune it on the
 bench). R13 (10k) bleeds the gate. Avoid the ubiquitous IRF520 "MOSFET
 trigger" modules — that FET isn't logic-level at all.
@@ -1005,8 +1006,9 @@ against TI's own datasheet: TO-220-5 and TO-263-5 share an identical pin
 table, so this was a footprint-only change, no rewiring.
 
 ACS712 (`ACS712ELCTR-05B`, §4.4) is SOIC-8, not through-hole itself: it
-sits on a generic SOIC-8-to-DIP-8 adapter (0.3"/7.62mm rows) in a socket,
-which keeps the board through-hole. (The pin-identical ACS724xLCTR-05AB is
+sits on a generic SOIC-8-to-DIP-8 adapter (0.3"/7.62mm rows), soldered
+into the board (a socket would carry the motor current, below), which
+keeps the board through-hole. (The pin-identical ACS724xLCTR-05AB is
 nearly unsourceable as a bare chip; the ACS712ELCTR-05B is stocked.) A bare
 chip needs the two parts a carrier board would provide, per Allegro's
 application circuit: a VCC bypass (C2, 100n) and a FILTER cap (C3, 47n,
@@ -1232,7 +1234,7 @@ Pure YAML cannot do this safely. Three reasons, all in the safety path:
 - Relay sequencing is a small state machine with real timing constraints.
 - `adc` sensors poll on the order of seconds. Useless for collision detection.
 
-What ESPHome earns: OTA, logging, web server and Home Assistant
+What ESPHome earns: OTA, logging and Home Assistant
 integration. Inheriting `cover::Cover` makes the desk a first-class HA
 entity with open/close/stop and no glue. Position comes with phase 2 (§7.3).
 
@@ -1289,7 +1291,7 @@ runs through it until then.
 If the zero drifts more than ±300 mV from 2500 mV, the firmware faults
 instead of following it. The budget: the rail ±125 mV, U4's own offset
 ~±40 mV, a 1% R1/R2 ratio ~±50 mV (5% parts would need a wider window) and
-the ADC ~±30 mV, ~245 mV in all; a tighter window would lock an
+the ADC ±50 mV (S3 datasheet, 12 dB), ~265 mV in all; a tighter window would lock an
 in-tolerance board out of every move. Three failed ADC reads in a row
 (15 ms) also fault: a failed read returns the last value, and a frozen
 current would blind the cap and the stall and limit rules. Past that point the
@@ -1394,8 +1396,9 @@ begins, and no move starts until the OTA ends. This covers the `esphome`
 OTA platform, which reports the start before it erases; `web_server` OTA
 reports it only after its own erase has begun, so it isn't enabled.
 `on_shutdown()` stops the
-motor and waits until an `IDLE` tick has released the relays before any
-reboot.
+motor and waits until an `IDLE` tick has released the relays before
+ESPHome's own reboots (OTA, API or safe-mode restart). A crash, task-watchdog
+reset or brownout skips it; the relays then drop at once.
 
 **Config is checked against the board.** Relay and kick pins must be on-chip GPIOs
 (the kick is written inside a critical section, where an I/O expander's bus
@@ -1409,7 +1412,8 @@ loads C4), the ramp up at least 200 ms (faster, its duty steps are too
 coarse for the current cap) and the ramp down at least 50 ms; `settle_ms`
 is 50–500 ms (a reboot blocks ESPHome's loop for up to 4× it and an OTA
 start for up to `ramp_down_ms` + 4× it, 4 s at the ceilings, against its
-5 s task watchdog), `stall_current` 0.5–1.8 A. `current_pin` is an ADC1
+5 s task watchdog), `stall_current` 0.5–1.8 A, `stall_ms` 50–2000 ms (a
+blocked ramp sits at the cap for `stall_ms` + `ramp_up_ms`). `current_pin` is an ADC1
 GPIO, neither inverted nor pulled, and a pin schema, so ESPHome's pin-reuse
 check covers it. `RAMPING` is bounded by `max_run_ms`
 like `RUNNING`. The API is encrypted and OTA needs a
@@ -1419,7 +1423,9 @@ refused: without current sensing the ramp has no cap.
 **Remote moves stop when the link drops.** A move started from Home
 Assistant has no hold-to-run, so `desk.yaml` stops it when no
 state-subscribed API client (Home Assistant) is left, whatever log viewers
-stay connected, or when WiFi drops
+stay connected, or when WiFi drops. A host that vanishes without
+closing its connection is only noticed after the API's keepalive times
+out, so such a move can run on to the end stop or `max_run_ms`
 (`stop_move()`, which unlike a cover stop does not clear a fault). A move a held rocker drives carries on. Both rockers
 held stops the desk, like the stock wiring, instead of the last press
 reversing it.
