@@ -12,6 +12,7 @@
 #endif
 
 #include "esp_idf_version.h"
+#include "esp_timer.h"
 #if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 0, 0)
 #include "esp_adc/adc_oneshot.h"
 #include "esp_adc/adc_cali.h"
@@ -54,6 +55,9 @@ class DeskCover : public cover::Cover,
 
   cover::CoverTraits get_traits() override;
   void control(const cover::CoverCall &call) override;
+  // Ends a move without the fault clear a cover stop also carries: for
+  // automations (a lost Home Assistant connection), not for the user.
+  void stop_move() { this->request_.store(0); }
 #ifdef USE_OTA_STATE_LISTENER
   void on_ota_global_state(ota::OTAState state, float progress, uint8_t error,
                            ota::OTAComponent *comp) override;
@@ -93,6 +97,9 @@ class DeskCover : public cover::Cover,
   void enter_(DeskState s);
   void fault_(const char *why);
   bool wait_idle_(uint32_t max_ms);
+  static uint32_t wall_ms_() {
+    return static_cast<uint32_t>(esp_timer_get_time() / 1000);
+  }
 
   static constexpr uint32_t TICK_HZ = 200;
   static constexpr uint32_t TICK_MS = 1000 / TICK_HZ;
@@ -115,11 +122,14 @@ class DeskCover : public cover::Cover,
   // How long after the relays release before IDLE trusts current to be 0
   // (zero tracking): a coasting motor's brake current runs through U4.
   static constexpr uint32_t ZERO_SETTLE_MS = 500;
-  // At the cap, RAMPING's duty drops at once to what a blocked motor draws
-  // stall_a_ at (stall_a_ x winding / supply, ~0.15), then 10% per tick.
-  // Stepping down gradually from above ~0.39 would pass the ~4.5 A peak:
-  // with the supply in current limit, lower duty means MORE motor current.
+  // At the cap, RAMPING's duty is cut by stall_a_ / amps, at least 10% per
+  // tick. Above PEAK_DUTY it drops at once to what a blocked motor draws
+  // stall_a_ at (stall_a_ x winding / supply, ~0.15): stepping down
+  // gradually from there would pass the ~4.5 A peak, since with the supply
+  // in current limit lower duty means MORE motor current.
+  // PEAK_DUTY = sqrt(1.8 A x winding / supply).
   static constexpr float CAP_BACKOFF = 0.9f;
+  static constexpr float PEAK_DUTY = 0.39f;
   static constexpr float WINDING_OHMS = 2.5f;
   static constexpr float SUPPLY_V = 29.0f;
   // Current this high at the end of SETTLING, with the FET still off, means
@@ -142,6 +152,7 @@ class DeskCover : public cover::Cover,
   adc1_channel_t adc_ch_{ADC1_CHANNEL_0};
 #endif
   bool adc_calibrated_{false};
+  std::atomic<bool> adc_ok_{false};  // unit and channel set up
 
   uint32_t ramp_up_ms_{500}, ramp_down_ms_{300}, settle_ms_{50};
   uint32_t max_run_ms_{35000}, stall_ms_{300};
@@ -160,6 +171,7 @@ class DeskCover : public cover::Cover,
   std::atomic<uint32_t> main_alive_ms_{0};  // loop() heartbeat
   std::atomic<bool> shutdown_{false};       // rebooting: stop, no new moves
   std::atomic<bool> ota_{false};            // OTA running: no new moves
+  std::atomic<bool> relays_released_{true};  // set by an IDLE tick
 
   std::atomic<Dir> dir_{Dir::NONE};  // read by loop() for the HA state
   float duty_{0.0f};

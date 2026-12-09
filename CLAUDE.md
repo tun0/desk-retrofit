@@ -75,7 +75,7 @@ desk and which come from the PSU label or the JYSK manual (README §1–§2).
 
 | | | Source |
 |---|---|---|
-| Supply | 29.0 V, 1.8 A, 52.2 W (current-limiting) | label; limiting per README §2 |
+| Supply | 29.0 V, 1.8 A, 52.2 W (current-limiting) | label; limiting inferred, README §2 |
 | Winding | 2.5 Ω, single motor, shaft to second leg | measured |
 | Travel | 500 mm, ~25 mm/s | manual |
 | Duty cycle | 10% at half load, or 2 min continuous | manual |
@@ -100,8 +100,8 @@ schematics/    KiCad 7 format, symbols embedded, no external libs
                                   (86x99mm, 2-layer, not yet ordered - README §6.5)
                desk.kicad_pro    <- project settings, tracked deliberately
                                   (holds real DRC rules; NOT gitignored)
-               desk.kicad_dru    <- custom DRC rules: via-to-pad and 29V-to-
-                                  logic clearances (README §6.5)
+               desk.kicad_dru    <- custom DRC rules: via-to-pad, 29V-to-logic, watchdog-
+                                  bypass and Q5-gate clearances (README §6.5)
                fp-lib-table      <- registers gen/local.pretty/ as a footprint lib
                3dmodels/         <- render-only models KiCad doesn't ship (README §6.5)
                NETLIST.md      <- connectivity reference, human-facing
@@ -134,6 +134,7 @@ schematics/    KiCad 7 format, symbols embedded, no external libs
                                       generator - neighbouring-copper spacing, not a single
                                       shape's own corners (standalone, not wired into `make`)
                  Makefile          <- `make` regenerates .kicad_sch/.pdf/.svg;
+                                      `make fab` writes the fab order's gerbers/drill zip;
                                       `make mill`/`mill-flatcam`/`verify` drive milling
 my_components/desk/   ESPHome external component (cover platform)
 desk.yaml             example ESPHome config

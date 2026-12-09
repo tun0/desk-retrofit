@@ -114,7 +114,21 @@ VIA_TO_FOREIGN_PAD_MM = 1.0
 # pad (desk.kicad_dru). Freerouting has only class-pair clearances, which
 # also hold wire to wire, so it routes to more than DRC asks.
 POWER_TO_LOGIC_MM = 1.0
+# A bridge from /WDOG or a gated output to an ungated drive line (GPIO side
+# of U3) or a supply rail bypasses the watchdog, and LEDC PWM keeps running
+# through a firmware hang (CLAUDE.md invariant 1). Keep the gated nets
+# apart from both (desk.kicad_dru). Against every net, U3's pin rows
+# become walls and the board doesn't route.
+UNGATED_NETS = ("KICK_IO", "DIR_A_IO", "DIR_B_IO", "PWM_IO",
+                "KICK", "DIR_A", "DIR_B", "PWM")
+GATED_NETS = ("/WDOG", "Net-(Q3-G)", "Net-(Q4-G)", "Net-(R11-Pad1)")
+GATE_BYPASS_MM = 0.5
+# Q5's pads are narrowed to leave a 1mm gap; no foreign track may thread it.
+FET_GATE_NETS = ("Net-(Q5-G)",)
+FET_GATE_MM = 0.6
 BOARD_MARGIN_MM = 2.0
+# See the antenna keepout below.
+ANTENNA_SIDE_STRIP_MM = 12.0
 
 # MountingHole_* footprints (H1-H4) use a single NPTH pad (no copper
 # annulus) with no keepout zone of their own - checked directly (see
@@ -223,8 +237,16 @@ for fp in b.GetFootprints():
             continue
         k = kz.GetBoundingBox()
         x0, y0, x1, y1 = k.GetLeft(), k.GetTop(), k.GetRight(), k.GetBottom()
-        side = min((x0 - edge.GetLeft(), "l"), (edge.GetRight() - x1, "r"),
-                   (y0 - edge.GetTop(), "t"), (edge.GetBottom() - y1, "b"))[1]
+        # Toward the edge the antenna points at (away from the pins), not
+        # the nearest one: with the USB end at an edge, a side edge can be
+        # nearer but runs along the antenna instead of past its tip.
+        px = sum(pd.GetPosition().x for pd in fp.Pads()) / len(fp.Pads())
+        py = sum(pd.GetPosition().y for pd in fp.Pads()) / len(fp.Pads())
+        dx, dy = k.GetCenter().x - px, k.GetCenter().y - py
+        if abs(dx) > abs(dy):
+            side = "l" if dx < 0 else "r"
+        else:
+            side = "t" if dy < 0 else "b"
         if side == "l": x0 = edge.GetLeft()
         if side == "r": x1 = edge.GetRight()
         if side == "t": y0 = edge.GetTop()
@@ -243,6 +265,15 @@ for fp in b.GetFootprints():
             mid = (rows[0] + rows[1]) // 2
             if side == "t": y1 = max(y1, mid)
             else: y0 = min(y0, mid)
+        # Sideways, a strip of pour narrower than this between the antenna
+        # and a board edge is just a ground arm alongside it: clear it too.
+        side_mm = pcbnew.FromMM({ANTENNA_SIDE_STRIP_MM})
+        if side in "lr":
+            if y0 - edge.GetTop() < side_mm: y0 = edge.GetTop()
+            if edge.GetBottom() - y1 < side_mm: y1 = edge.GetBottom()
+        else:
+            if x0 - edge.GetLeft() < side_mm: x0 = edge.GetLeft()
+            if edge.GetRight() - x1 < side_mm: x1 = edge.GetRight()
         zone = pcbnew.ZONE(b)
         layers = pcbnew.LSET()
         layers.AddLayer(pcbnew.F_Cu)
@@ -320,8 +351,19 @@ assert ok, "ExportSpecctraDSN failed"
                            CLEARANCE_MM)
     # GND is exempt from POWER_TO_LOGIC_MM, so it needs a class of its own.
     content = _split_class(content, "gnd_net", ("GND",), TRACK_WIDTH_MM, CLEARANCE_MM)
-    content = _add_class_clearance(content, "power_nets", ("kicad_default", "supply_nets"),
-                                   POWER_TO_LOGIC_MM)
+    content = _split_class(content, "ungated", UNGATED_NETS, TRACK_WIDTH_MM, CLEARANCE_MM)
+    content = _split_class(content, "gated", GATED_NETS, TRACK_WIDTH_MM, CLEARANCE_MM)
+    content = _split_class(content, "fet_gate", FET_GATE_NETS, TRACK_WIDTH_MM, CLEARANCE_MM)
+    content = _split_class(content, "rail_3v3", ("+3V3",), TRACK_WIDTH_MM, CLEARANCE_MM)
+    logic = ("kicad_default", "supply_nets", "rail_3v3", "ungated", "gated", "fet_gate")
+    content = _add_class_clearance(content, "power_nets", logic, POWER_TO_LOGIC_MM)
+    content = _add_class_clearance(content, "gated",
+                                   ("supply_nets", "rail_3v3", "ungated"),
+                                   GATE_BYPASS_MM)
+    content = _add_class_clearance(content, "fet_gate",
+                                   ("kicad_default", "supply_nets", "rail_3v3", "gnd_net",
+                                    "ungated", "gated"),
+                                   FET_GATE_MM)
     open(dsn_path, "w").write(content)
 
 

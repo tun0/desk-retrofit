@@ -5,13 +5,14 @@ PCB := ../desk.kicad_pcb
 BOARDS := $(PCB)
 GERBER_DIR := ../gerbers
 GCODE_DIR := ../gerbers/gcode
+FAB_DIR := ../fab
 FLATCAM := $(abspath ../../tools/flatcam.sh)
 MILL_TCL := mill.generated.tcl
 PCB2GCODE := $(abspath ../../tools/pcb2gcode-src/build/pcb2gcode)
 
 CHECKS := find_shorts.py find_diagonals.py find_crossings.py find_body_crossings.py find_text_overlaps.py find_wire_lengths.py
 
-.PHONY: all clean check gerbers mill mill-pcb2gcode mill-flatcam verify
+.PHONY: all clean check fab gerbers mill mill-pcb2gcode mill-flatcam verify
 .PRECIOUS: $(SCH)
 all: $(SCH) $(PDF) $(SVG)
 
@@ -36,6 +37,15 @@ $(SVG): $(SCH)
 	# the right place.
 	cd .. && kicad-cli sch export svg desk.kicad_sch
 
+
+# For the fab order (JLCPCB or similar): copper, solder mask, silkscreen,
+# outline, drill, zipped. The board's own saved plot settings lack the mask
+# and outline, so they are listed here rather than inherited.
+fab: $(PCB)
+	rm -rf $(FAB_DIR) && mkdir -p $(FAB_DIR)/gerbers
+	kicad-cli pcb export gerbers --layers F.Cu,B.Cu,F.Mask,B.Mask,F.Silkscreen,B.Silkscreen,Edge.Cuts -o $(FAB_DIR)/gerbers/ $(PCB)
+	kicad-cli pcb export drill --generate-map --map-format gerberx2 -o $(FAB_DIR)/gerbers/ $(PCB)
+	cd $(FAB_DIR)/gerbers && python3 -m zipfile -c ../desk-fab.zip *
 
 # For isolation milling: F.Cu/B.Cu (copper), Edge.Cuts (outline). Not part
 # of `all` - these are for a real milling run, not every-edit regeneration.

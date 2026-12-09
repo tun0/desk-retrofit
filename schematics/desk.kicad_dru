@@ -17,3 +17,16 @@
 (rule "logic_to_power_pad"
   (condition "A.NetClass != 'Power' && A.NetName != 'GND' && (A.Type == 'Track' || A.Type == 'Via') && B.Type == 'Pad' && B.NetClass == 'Power'")
   (constraint clearance (min 1.0mm)))
+
+# /WDOG or a gated output (U3's output side) bridged to an ungated drive
+# line or a supply rail bypasses the hardware watchdog (CLAUDE.md invariant
+# 1): a rail holds it high for good.
+(rule "gated_to_ungated_or_rail"
+  (condition "(A.NetName == 'KICK*' || A.NetName == 'DIR_A*' || A.NetName == 'DIR_B*' || A.NetName == 'PWM*' || A.NetName == '+5V' || A.NetName == '+3V3') && (B.NetName == '/WDOG' || B.NetName == 'Net-(Q3-G)' || B.NetName == 'Net-(Q4-G)' || B.NetName == 'Net-(R11-Pad1)')")
+  (constraint clearance (min 0.5mm)))
+
+# Q5's pads are narrowed to a ~1 mm gap; no other net may thread the gate's
+# side of it (GND past the drain falls under the GND exemption above).
+(rule "q5_gate_pad"
+  (condition "(A.Type == 'Track' || A.Type == 'Via') && B.Type == 'Pad' && B.NetName == 'Net-(Q5-G)' && A.Net != B.Net")
+  (constraint clearance (min 0.6mm)))

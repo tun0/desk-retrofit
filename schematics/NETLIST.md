@@ -20,8 +20,8 @@ substitute for `gen/sch.py`, which is the actual source of truth.
 | PSU1 | 29V 1.8A 52W (via motor housing) | wall supply, current-limiting |
 | D8 | SB560 | reverse-polarity protection: series Schottky, A on `VIN` (TB5.1), K on `VSW`. Same part as D1/D7 |
 | D4 | 36V bidir | TVS, input transient protection; no fuse fitted, see README 6.1 |
-| D9 | P6KE6.8CA | TVS across +5V: clamps 29V reaching the rail (U5 bridge or shorted switch) until it fails short, README 6.5 |
-| C4 | 220u 63V low-ESR | input bulk cap; 63 V clears D4's clamp, low-ESR for the motor PWM's ripple, which the firmware's current cap keeps near its rating for under a second (README 7.2) |
+| D9 | P6KE6.8CA | TVS across +5V: clamps 29V reaching the rail (U5 bridge, shorted switch or open FB) until it fails short, README 6.5 |
+| C4 | 220u 63V low-ESR | input bulk cap; 63 V clears D4's clamp, low-ESR for the motor PWM's ripple, which the firmware's current cap keeps near its rating for at most a few seconds (README 7.2) |
 | U5 | LM2576HVS-5.0 29V-5V | buck regulator, SMD (TO-263-5) - the true through-hole HV part wasn't sourceable, see README 6.5; real part is base symbol LM2596T-12, a pin-compatible non-HV placeholder for the library's own missing HV/SMD variant, see `gen/symbols.py` |
 | D7 | SB560 | buck catch diode: K on the switch node (U5.2), A on GND. Same part as D1 |
 | L1 | 330u | buck inductor, switch node (U5.2) to +5V. Power inductor, not a colour-ring choke - see README 6 |
@@ -34,15 +34,17 @@ substitute for `gen/sch.py`, which is the actual source of truth.
 | TB6 | ToF power pair | 2-position screw terminal; 1=+3V3, 2=GND for the future ToF sensor |
 | U1 | ESP32 | bare devkit, no display - see README 5/6; real part is Espressif's ESP32-S3-DevKitC symbol (vendored, see Controller section) as the closest local match |
 | R3 | 1k | HND_A to SW_A series resistor, protects GPIO9 |
-| R5 | 5k6 | HND_A pull-up to +3V3; passes ~0.6 mA through a pressed rocker, reads low up to ~1.8 kΩ of contact resistance (README 4.3) |
+| R5 | 5k6 | HND_A pull-up to +3V3; passes ~0.6 mA through a pressed rocker, reads low up to ~1.5 kΩ of contact resistance (README 4.3) |
 | R4 | 1k | HND_B to SW_B series resistor, protects GPIO10 |
 | R6 | 5k6 | HND_B pull-up to +3V3 |
 | U2 | 74HCT123 | ~100 ms (R7/C1) monostable (retriggerable watchdog timer); HCT, not HC, so the 3V3 `KICK` is a valid high at a 5V supply. Library symbol is 74LS123 (same pinout) |
 | R7 | 100k | U2 timing resistor |
 | C1 | 2u2 | U2 timing capacitor |
+| D10 | BAT85 | U2 RCext to +5V: discharges C1 into the rail, not U2, when +5V collapses (README 4.5) |
 | U3 | 74HCT08 | quad AND gate (3 used, the 4th has its inputs grounded); HCT for the same reason as U2. Library symbol is 74LS08 (same pinout) |
 | C6 | 100n | U2 VCC decoupling, at pin 16 |
 | C7 | 100n | U3 VCC decoupling, at pin 14 |
+| C9 | 100n | Q1 collector decoupling: Q5's gate-charge pulse returns locally |
 | R8 | 10k | DIR_A gate pulldown (boot-safe) |
 | R9 | 10k | DIR_B gate pulldown (boot-safe) |
 | R10 | 10k | PWM gate pulldown (boot-safe) |
@@ -89,8 +91,8 @@ each:
   after D8: the input protection and buck input, and the
   motor side (the two relays' NC contacts and D1's cathode), all one net.
 - **SW**: U5.2, D7.1, L1.1 — the buck's switch node. Not a supply rail.
-- **+5V**: C2.1, C5.1, C6.1, C7.1, D2.1, D3.1, K1.A2, K2.A2, L1.2, Q1.1,
-  R7.1, U1.21, U2.16, U2.3, U3.14, U4.8, U5.4 — regulated 5V, after L1.
+- **+5V**: C2.1, C5.1, C6.1, C7.1, C9.1, D2.1, D3.1, D9.1, D10.1, K1.A2,
+  K2.A2, L1.2, Q1.1, R7.1, U1.21, U2.16, U2.3, U3.14, U4.8, U5.4 — regulated 5V, after L1.
   U5's FB (pin 4) senses this side
 - **+3V3**: R5.1, R6.1, TB2.1, TB6.1, U1.2 (plus J1.3, J4.3, SW3.1,
   SW4.1 off-board, along the handset cable) — from the ESP32 board's own
@@ -99,7 +101,8 @@ each:
   stays open to keep copper off the antenna), not
   generated on this board; only fed out to the handset (via TB2/J1/J4) and
   the rocker pull-ups, and to TB6 for a future ToF sensor (README 8.1)
-- **GND**: C1.1, C2.2, C3.2, C4.2, C5.2, C6.2, C7.2, C8.2, C10.2, D4.2, D7.2,
+- **GND**: C1.1, C2.2, C3.2, C4.2, C5.2, C6.2, C7.2, C8.2, C9.2, C10.2, D4.2,
+  D7.2, D9.2,
   Q2.1, Q3.1, Q4.1, Q5.3, R2.2, R8.2, R9.2, R10.2, R12.2, R13.2, R18.2,
   R19.2, R20.2, TB2.2, TB5.2, TB6.2, U1.22, U1.23, U1.24, U2.1,
   U2.6, U2.8, U2.9, U2.10, U2.11, U2.14, U3.7, U3.12, U3.13, U4.5, U5.3,
@@ -193,10 +196,12 @@ clamp diodes (29V can never reach these conductors).
 ## Watchdog + gating (U2 = 74HCT123, U3 = 74HCT08)
 
 - U2 pin 2 (B, rising-edge trigger) ← `KICK` (U1.4, GPIO4); R12 (100k) to GND
-- U2 pin 1 (A) → GND, pin 3 (Clr) → +5V. Idle is A=L, B=L, so neither
-  Clr rising with +5V at power-up nor KICK falling through R12 at an
-  ESP32 reset can trigger it (README §4.5)
-- U2 pin 15 (RCext) ← R7 (100k) from +5V, and C1 (2u2) to GND; pin 14
+- U2 pin 1 (A) → GND, pin 3 (Clr) → +5V. Idle is A=L, B=L, so KICK
+  falling through R12 at an ESP32 reset cannot trigger it, nor can Clr
+  rising with +5V while KICK is low; Clr rising while KICK is high can
+  (README §4.5)
+- U2 pin 15 (RCext) ← R7 (100k) from +5V, D10 (BAT85, K to +5V) and C1
+  (2u2) to GND; pin 14
   (Cext) → GND. So C1 sits across pins 14/15, as the datasheet requires.
   Pulse width is K·R·C with K ≈ 0.45 for TI/Nexperia HCT123 at 5V, about
   100ms. The control loop toggles KICK every 5 ms tick, a rising edge

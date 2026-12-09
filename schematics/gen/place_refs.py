@@ -27,7 +27,7 @@ EDGE_GAP = 0.5     # text to board edge, mm
 SIZES = (1.0,)       # JLCPCB's minimum text height
 STROKE = 0.16        # just over JLCPCB's 0.153mm minimum line width
 # Bidirectional TVS on a diode footprint: its cathode "K" would mislead.
-NO_POLARITY = ("D4",)
+NO_POLARITY = ("D4", "D9")
 # No spot beside it reads as its own (the one to its right reads as L1's),
 # and a relay can't be mistaken for anything else once fitted: its
 # reference goes on its body, readable at assembly.
@@ -292,6 +292,8 @@ def main():
                 owner_margin[0] = 0.0
                 ok = put(fp.Reference(), fp, around(fp), unders=(False, True))
                 owner_margin[0] = OWNER_MARGIN
+                if ok:
+                    print(f"{ref}: reference only marginally nearer its own part")
                 if not ok:
                     failed.append(ref)
         # Revision mark, so this board can't be mistaken for revision 1. On

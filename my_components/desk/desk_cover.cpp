@@ -44,7 +44,7 @@ void DeskCover::task_trampoline_(void *arg) {
 
 void DeskCover::control_loop_() {
   TickType_t last = xTaskGetTickCount();
-  this->last_rise_ms_ = millis();
+  this->last_rise_ms_ = wall_ms_();
   for (;;) {
     const DeskState before = this->state_.load();
     this->tick_();
@@ -63,12 +63,19 @@ void DeskCover::control_loop_() {
     // Check and kick in one critical section: a stall landing between them
     // (a flash operation on the other core stalls this one through an IPC)
     // would pass the check and then kick after a trip.
+    // Timed by esp_timer, not millis(): that is the FreeRTOS tick count,
+    // which can lag a stall it should be measuring.
     bool late = false;
     portENTER_CRITICAL(&this->kick_mux_);
-    if (this->kick_hold_ &&
-        (before == DeskState::IDLE || before == DeskState::FAULT))
+    const bool released =
+        before == DeskState::IDLE || before == DeskState::FAULT;
+    if (this->kick_hold_ && released)
       this->kick_hold_ = false;
-    if (!this->kick_hold_ && millis() - this->last_rise_ms_ > LATE_TICK_MS &&
+    // A stall in IDLE or FAULT is harmless, and must not be blamed on the
+    // first tick of the next move when this tick's kick is a falling edge.
+    if (released)
+      this->last_rise_ms_ = wall_ms_();
+    if (!this->kick_hold_ && wall_ms_() - this->last_rise_ms_ > LATE_TICK_MS &&
         before != DeskState::IDLE && before != DeskState::FAULT) {
       late = true;
       this->kick_hold_ = true;
@@ -77,7 +84,7 @@ void DeskCover::control_loop_() {
       this->wdt_level_ = !this->wdt_level_;
       this->wdt_pin_->digital_write(this->wdt_level_);
       if (this->wdt_level_)
-        this->last_rise_ms_ = millis();
+        this->last_rise_ms_ = wall_ms_();
     }
     portEXIT_CRITICAL(&this->kick_mux_);
     if (late)
@@ -139,6 +146,7 @@ void DeskCover::tick_() {
       // The only place relays are written. Releasing here, every tick, is
       // what returns them to brake after DECAYING; it is idempotent.
       this->apply_relays_(Dir::NONE);
+      this->relays_released_.store(true);
 
       // Track the ratiometric zero (~0.3 s time constant), once current is
       // known to be 0: U4 sits in the brake loop, so a coasting motor's
@@ -162,6 +170,12 @@ void DeskCover::tick_() {
         this->request_.store(0);
         break;
       }
+      // Without current sensing the ramp has no cap (README §7.2).
+      if (req != 0 && !this->adc_ok_.load()) {
+        ESP_LOGE(TAG, "current sensing unavailable: move refused");
+        this->request_.store(0);
+        break;
+      }
       // Start only with room in the duty-cycle budget for a whole move, so
       // an accepted move is never cut short by it.
       if (req != 0 && this->run_ms_ + this->max_run_ms_ > RUN_BUDGET_MS) {
@@ -181,6 +195,7 @@ void DeskCover::tick_() {
         this->ramp_duty_ = 0.0f;
         this->ramp_peak_ = 0.0f;
         this->ramp_peak_ms_ = now;
+        this->relays_released_.store(false);
         this->apply_relays_(this->dir_);
         this->move_started_ms_ = now;
         this->over_ = false;
@@ -211,12 +226,18 @@ void DeskCover::tick_() {
       // The PWM stage acts as a buck: a blocked motor draws ~11.6 A x duty,
       // and above duty ~0.39 the supply's limit makes it 1.8 A / duty, so
       // up to ~4.5 A at 0.39 (README §7.2), 2.5x the push the stock desk
-      // ever gives. At the stall threshold the duty drops straight below
-      // that peak (CAP_BACKOFF): an obstruction meets the stock force, no
-      // more. Unfiltered, so it reacts within a tick.
-      if (std::fabs(amps) >= this->stall_a_)
-        this->ramp_duty_ = std::min(this->ramp_duty_ * CAP_BACKOFF,
-                                    this->stall_a_ * WINDING_OHMS / SUPPLY_V);
+      // ever gives. At the stall threshold, above that peak the duty drops
+      // straight to what a blocked motor draws stall_a_ at. Below it,
+      // current scales with duty, so scaling duty by stall_a_ / amps lands
+      // a blocked motor on the cap in one tick, while a moving heavy raise
+      // just over the cap loses only CAP_BACKOFF's 10%. Unfiltered, so it
+      // reacts within a tick: an obstruction meets the stock force, no more.
+      const float over = std::fabs(amps);
+      if (over >= this->stall_a_)
+        this->ramp_duty_ =
+            this->ramp_duty_ > PEAK_DUTY
+                ? this->stall_a_ * WINDING_OHMS / SUPPLY_V
+                : this->ramp_duty_ * std::min(CAP_BACKOFF, this->stall_a_ / over);
       else
         this->ramp_duty_ += static_cast<float>(TICK_MS) / this->ramp_up_ms_;
       this->set_duty_(this->ramp_duty_ >= 1.0f ? 1.0f : this->ramp_duty_);
@@ -367,7 +388,11 @@ void DeskCover::setup_adc_() {
   adc_oneshot_chan_cfg_t chan_cfg = {};
   chan_cfg.bitwidth = ADC_BITWIDTH_DEFAULT;
   chan_cfg.atten = ADC_ATTEN_DB_12;  // ~0-3.3V full scale
-  adc_oneshot_config_channel(this->adc_unit_, this->adc_ch_, &chan_cfg);
+  if (adc_oneshot_config_channel(this->adc_unit_, this->adc_ch_, &chan_cfg) != ESP_OK) {
+    ESP_LOGE(TAG, "adc_oneshot_config_channel failed");
+    return;
+  }
+  this->adc_ok_.store(true);
 
   adc_cali_curve_fitting_config_t cali_cfg = {};
   cali_cfg.unit_id = ADC_UNIT_1;
@@ -379,6 +404,7 @@ void DeskCover::setup_adc_() {
       ESP_OK;
 #else
   this->adc_ch_ = static_cast<adc1_channel_t>(ch_index);
+  this->adc_ok_.store(true);
   adc1_config_width(ADC_WIDTH_BIT_12);
   adc1_config_channel_atten(this->adc_ch_, ADC_ATTEN_DB_11);
   esp_adc_cal_characterize(ADC_UNIT_1, ADC_ATTEN_DB_11, ADC_WIDTH_BIT_12,
@@ -433,8 +459,8 @@ float DeskCover::read_current_() {
   // Undo the R1(10k)/R2(20k) divider, then the ACS712ELCTR-05B's zero
   // offset and 185mV/A sensitivity (Allegro's datasheet figure, see README
   // §4.4). The offset is VCC/2, measured in IDLE rather than assumed - see
-  // zero_mv_. Signed: the sensor is in the motor leg, so DOWN reads
-  // negative.
+  // zero_mv_. Signed by direction (the sensor is in the motor leg); which
+  // direction reads negative is not yet measured. Only magnitudes are used.
   const float sensor_mv = mv * (10.0f + 20.0f) / 20.0f;
   this->last_sensor_mv_ = sensor_mv;
   return (sensor_mv - this->zero_mv_) / 185.0f;
@@ -448,10 +474,11 @@ void DeskCover::enter_(DeskState s) {
 void DeskCover::fault_(const char *why) {
   // FET off now, no ramp. Relays are released by IDLE after DECAYING, which
   // then latches into FAULT - never in the same tick as the FET turning off.
+  // Before the log line, which can block on a full buffer.
+  this->set_duty_(0.0f);
   ESP_LOGW(TAG, "fault: %s", why);
   this->fault_reason_ = why;
   this->fault_latched_ = true;
-  this->set_duty_(0.0f);
   this->request_.store(0);
   this->enter_(DeskState::DECAYING);
 }
@@ -486,16 +513,11 @@ void DeskCover::on_shutdown() {
   this->wait_idle_(4 * this->settle_ms_);
 }
 
-// Done once IDLE has run a tick (that tick releases the relays), or in
-// FAULT, which is only ever entered from such a tick.
+// Done once an IDLE tick has released the relays (FAULT is only ever
+// entered from such a tick).
 bool DeskCover::wait_idle_(uint32_t max_ms) {
-  uint32_t idle_ticks = 0;
   for (uint32_t waited = 0; waited < max_ms; waited += TICK_MS) {
-    const DeskState st = this->state_.load();
-    if (st == DeskState::FAULT)
-      return true;
-    idle_ticks = st == DeskState::IDLE ? idle_ticks + 1 : 0;
-    if (idle_ticks >= 2)
+    if (this->relays_released_.load())
       return true;
     vTaskDelay(pdMS_TO_TICKS(TICK_MS));
   }

@@ -275,7 +275,8 @@ stops as abruptly as it starts.
 
 Locked-rotor current would be 29 V ÷ 2.5 Ω ≈ **11.6 A** — but the supply is
 rated 1.8 A. The PSU current-limits long before the winding sees anything like
-that. Practical consequences:
+that (inferred from the 1.8 A label, not yet measured on a bench load;
+TODO.md). Practical consequences:
 
 - The supply is already acting as the current limiter and, incidentally, as
   the collision protection. Jam the desk and it drops into limit and stalls
@@ -292,14 +293,14 @@ that. Practical consequences:
 ### 2.5 The as-found circuit
 
 ```
-SW3 (UP rocker, SPDT):
+SW4 (UP rocker, SPDT):
     NC ── V+
     NO ── V−
     COM ── [LIM_top ∥ D_down] ──┐
                                  │
                                 (M)
                                  │
-SW4 (DOWN rocker, SPDT):         │
+SW3 (DOWN rocker, SPDT):         │
     NC ── V+                     │
     NO ── V−                     │
     COM ── [LIM_bot ∥ D_up] ─────┘
@@ -375,7 +376,7 @@ polarity; the board itself doesn't care, the mapping lives in `desk.yaml`.
 | off | off | both winding ends on VSW → **brake** (matches OEM rest state, and is the boot state) |
 | **on** | off | MOT_1 to return, MOT_2 stays positive → **UP** |
 | off | **on** | MOT_2 to return, MOT_1 stays positive → **DOWN** |
-| on | on | both ends on MRET → coast if Q5 off, brake to ground if on |
+| on | on | both ends on MRET → the winding is shorted: **brake**, whatever Q5 does (never commanded) |
 
 No combination shorts the supply.
 
@@ -446,11 +447,23 @@ be on ADC1** — ADC2 is unusable while WiFi is active.
   grounded and Clr tied high. Idling at A=L, B=L, the truth table has no
   trigger but a kick; with B and Clr high and KICK on A instead, Clr rising
   at power-up and KICK falling through R12 at an ESP32 reset are both
-  triggers. NXP's 74HC/HCT123 datasheet does note the output may pulse once
-  at power-up regardless; R8–R10 hold the drive lines low through that, as
-  the ESP32 is still booting. This sits
+  triggers. Clr rising with B high is still a trigger, though: if +5V comes
+  up (supply applied, or a stall brownout recovering) while a USB-powered
+  ESP32 is hung with KICK, a DIR line and PWM high, U2 enables drive for
+  one ~100 ms pulse with no kick. That needs USB attached, a hang with
+  those three lines high, and a +5V rise all at once, and it is bounded to
+  one pulse per rise, so it stays documented rather than fixed (the fix,
+  KICK AC-coupled into B, adds parts to the watchdog's own path). NXP's
+  74HC/HCT123 datasheet also notes the output may pulse once at power-up;
+  R8–R10 hold the drive lines low through that, as the ESP32 is still
+  booting. This sits
   **downstream of the MCU** deliberately: LEDC PWM keeps running in hardware
   after a firmware hang, so stopping PWM in software is not a safety measure.
+  So one solder bridge must not bypass it: the board keeps the ungated drive
+  nets (GPIO side of U3, and KICK) 0.5 mm from `/WDOG` and U3's outputs
+  (§6.5), and from the +5V and +3V3 rails, which would hold `/WDOG` high
+  for good. D10 (BAT85, RCext to +5V) is NXP's recommended diode for a fast
+  VCC collapse: without it C1 discharges into U2 through RCext.
 - **Sequencing.** Relays change state only with Q5 off and current decayed
   (~50 ms). Switching contacts under a couple of amps of inductive DC is how
   relays weld, and a welded direction relay on a desk is a genuinely bad
@@ -701,7 +714,7 @@ the chosen design in §4.
       the motor PWM's ripple runs through it. On a blocked start that ripple
       reached ~2 A rms, over twice the 0.88 A rating, until the firmware
       started capping motor current at partial duty (§7.2), which holds it
-      under ~0.85 A rms for under a second.
+      under ~0.85 A rms for at most a few seconds.
     - **Sheet note corrected.** It said contacts are "cold-switched even
       in a fault" and that loss of drive is coast. On a watchdog trip the
       supply current is gone, but the relays still open onto the motor's
@@ -832,6 +845,8 @@ Rough EUR incl. BTW, Netherlands. Prices are budgeting figures, not quotes.
 | ACS712ELCTR-05B (bare) + SOIC-8→DIP-8 adapter | bidirectional, 5A — see §4.4/§6.5; its two caps (C2/C3) are on the main board. The adapter carries the full motor current: solder it in, or accept a stamped socket's contacts (a machined-pin socket won't take its square pins). Alternative: 10 mΩ shunt + INA240, similar cost | €2–5 |
 | LM2576HVS-5.0 buck | **must** be the true HV variant (60V input) — see §6.1/§6.5; SMD (TO-263-5): the THT HV part is not sourceable at hobbyist quantities | €6–9 |
 | TVS 36 V bidirectional, P6KE36CA (DO-15) | D4 — no fuse fitted, see §6.1. A 1.5KE (DO-201) does not fit the footprint | <€1 |
+| TVS 6.8 V bidirectional, P6KE6.8CA (DO-15) | D9, across +5V: clamps 29 V reaching the rail until it fails short, see §6.5 | <€1 |
+| BAT85 Schottky (DO-35) | D10, U2's timing node to +5V, see §4.5 | <€1 |
 | Passives | resistors, caps | €4–8 |
 | 6x 2-position screw terminal | 2.54mm pitch, board-side termination (TB1–TB6) — see §6.4. Degson `DG308-2.54-02P-14-00A(H)`: 6 A (UL) / 8 A (IEC), so TB4/TB5 at 1.8 A are fine. Clamping range 0.5–1 mm²; thinner pigtail wire needs a ferrule or a folded-back end | €2–4 |
 | Mini-Fit Jr. housings + terminals | 2 mating pairs, each now on a short pigtail off the board rather than a board-mount connector — see §6.4 | €3–6 |
@@ -892,8 +907,9 @@ the bare relay itself:
 - **Coil voltage** — must be 5 V; this design's coil drive assumes it, and
   a 12 V coil would draw roughly half the current for the same drive
   voltage, undersaturating the relay.
-- **Contact rating** — typically 10 A 250 VAC / 10 A 30 VDC. Your 29 V is right
-  at that DC limit; acceptable only because contacts are cold-switched
+- **Contact rating** — the SRD's 10 A / 28 VDC is its Form A (NO-only)
+  figure; Form C, as fitted, is 7 A / 28 VDC resistive, 3 A inductive. The
+  29–30 V rail is just over that; acceptable only because contacts are cold-switched
   (§Sequencing/hard invariants — relays only change state with the FET
   off and current decayed).
 - **Pinout** — EN50005/"Form C" (the real Kicad symbol this design uses,
@@ -997,9 +1013,11 @@ application circuit: a VCC bypass (C2, 100n) and a FILTER cap (C3, 47n,
 **Revision 2 layout.** An 86×99mm fab board. The size is for the 1mm
 29V-to-logic clearance (*Fab rules* below): the rule pushes logic tracks out
 of the power area, and at 70×92mm Freerouting then leaves nets under the
-devkit unrouted. The room goes in below the devkit (which can't be split):
-the right half of the power area moved 16mm right, and two strips add 7mm
-of height. Both sides stay within 100mm, JLCPCB's cheapest size tier ($4
+devkit unrouted. The devkit sits against the right edge, so its USB-C
+sockets end at the board edge; that puts its antenna mid-width, with a
+~20mm copper-free strip from the antenna to the left edge (below). The
+parts below it are spread over the full width, with a few millimetres
+between neighbours for soldering and probing. Both sides stay within 100mm, JLCPCB's cheapest size tier ($4
 for five against $7.60 at 70×104mm, quoted 2026-12-08). Design points, and
 why:
 
@@ -1011,9 +1029,12 @@ why:
   there must stay under ~9.5mm. **Inferred from typical header heights,
   not measured on the headers in hand: measure before ordering.** A
   socketed DIP is ~8mm. No copper pour under the antenna, and none from
-  its tip to the board edge or over the first header row either
-  (`reroute_pcb.py` extends the footprint's keepout), so the antenna isn't
-  ringed by ground, and no track either. That row's pins, 1 (3V3) and 44
+  its tip to the board edge it points at or over the first header row either
+  (`reroute_pcb.py` extends the footprint's keepout), and none in a strip
+  under 12mm wide between the antenna and a side edge, which would only be
+  a ground arm alongside it (here the top-left corner, so the clear area
+  runs to the top edge too). So the antenna isn't ringed by ground, and no
+  track either. That row's pins, 1 (3V3) and 44
   (GND), are left open for this: their duplicates 2 and 22 carry the rails,
   23 and 24 more ground. The rocker resistors (R3–R6) sit outside
   the devkit, leaving the space under it to U2/U3, their pull-downs and the
@@ -1047,10 +1068,23 @@ why:
   or a motor wire to GND only trips the supply's current limit, but one
   from MRET bypasses Q5, so the move runs at full voltage with no soft
   start or current cap. The firmware catches that one (current with the FET
-  still off at the end of `SETTLING` faults). U5's VSW and switch pins are
-  0.6mm apart by the package; a bridge there (or a shorted switch) would
-  put 29V on +5V, so D9 (6.8V TVS) clamps +5V until the supply's limit
-  makes it fail short, which leaves the rail at 0V. +5V is 0.8mm. The board rules sit at
+  still off at the end of `SETTLING` faults, though the relay then breaks
+  the motor current on release; a lightly loaded descent draws too little
+  to be seen). U5's VSW and switch pins are 0.6mm apart by the package; a
+  bridge there, a shorted switch or an open FB joint would put 29V on
+  +5V. D9 (6.8V TVS) clamps it at ~7–8 V until the supply's 1.8 A makes it
+  fail short (seconds, inferred), leaving +5V at 0 V. That keeps 29 V off
+  Q5's gate and the devkit's regulator; U2, U3 and U4 sit above their
+  7–8 V absolute maximum meanwhile, so replace them after D9 has shorted.
+  A fuse in U5's input would shorten that, not lower it: +5V would still
+  reach an estimated 7.5–8.5 V while a 500 mA fast fuse clears, and it
+  would cost an input capacitor after it and a blown fuse on any
+  +5V short at bring-up. +5V is 0.8mm. `/WDOG` and U3's outputs keep 0.5mm
+  from the ungated drive nets and the +5V and +3V3 rails (§4.5), since a
+  bridge to either holds the watchdog open; against every net, U3's pin
+  rows become walls and the board does not route. Nothing threads Q5's gate-side
+  pad gap (0.6mm from the gate pad); both are `desk.kicad_dru` rules the
+  router also routes to. The board rules sit at
   or above JLCPCB's (copper-to-edge 0.3, hole clearance 0.25, hole-to-hole
   0.5, via ring 0.15), so `make check` catches a regression.
   `reroute_pcb.py` routes to the project's rules. Freerouting can count a
@@ -1071,14 +1105,16 @@ why:
   cold joint, and 0.5mm spokes carry 1.8 A easily. DRC requires two per
   layer, but counts a spoke into a pour fragment that hangs off the pad
   alone, so a pad can rely on fewer (TB5's ground and Q5's source among
-  them); still ample at 1.8 A. Q2.1, U2.6 and U2.14 connect solid
-  only because on one layer their spokes
+  them); still ample at 1.8 A. Q2.1, U2.6, U2.14, C1.1, C6.2 and R12.2
+  connect solid only because on one layer their spokes
   would reach nothing but a small island, or fewer than two would fit. The
   two GND pours are stitched with vias on a 5mm grid, none inside a pad (an
   untented via in U5's tab wicks solder from the joint). C8 sits next to
-  GPIO2's pin, as the ADC's sample-and-hold reservoir. C10 (1µF ceramic)
-  sits between Q5's source and D1's cathode, so the motor PWM's fast edges
-  close their loop there rather than through C4 across the board.
+  GPIO2's pin, as the ADC's sample-and-hold reservoir. D1 lies with its
+  anode toward Q5, so Q5's drain reaches it by an 8mm track rather than
+  by way of the relay contacts, and C10 (1µF ceramic) sits at D1's
+  cathode: the motor PWM's fast edges close their loop there rather than
+  through C4 across the board.
 - *Vias 1mm from other nets' pads.* Every pad is hand-soldered, and a via
   tent can fail or come out thin; a generous joint then reaches the via.
   `desk.kicad_dru` makes DRC enforce it. Freerouting has no such rule, so
@@ -1100,7 +1136,9 @@ why:
   works it goes under the body, readable at assembly. A reference must sit
   0.5mm nearer its own part than any other, so in the resistor grid under
   the devkit most go under their bodies.
-- *Four silkscreen warnings accepted.* The wire-entry arrows of TB1/2/3/6
+- *Five silkscreen warnings accepted.* D10's cathode "K" touches U3's
+  outline, with nowhere else free beside the pad; the band marks the
+  cathode anyway. The wire-entry arrows of TB1/2/3/6
   reach ~0.2mm past the top edge. Moving the blocks in would push their
   labels into the devkit header. The arrow is cosmetic; silk past
   the outline is normally just clipped (assumed, not confirmed with the
@@ -1263,14 +1301,18 @@ PSU limit (CLAUDE.md invariant 3) does not bound it. Holding the duty is not
 enough (at a fixed 0.3 a blocked motor still climbs to ~3.5 A), and neither
 is cutting it gradually: from above 0.39, lower duty means *more* current,
 so a stepwise cut passes the peak. So when the unfiltered current reaches
-`stall_current`, `RAMPING` drops the duty at once to ~0.15 (`stall_current`
-× 2.5 Ω / 29 V, where a blocked motor draws that current), then 10% per
-tick while it stays there; `STOPPING` turns the FET off at once (a blocked
-desk needs no soft stop). An obstruction then meets the force the stock
-desk gives at its limit, plus one tick's overshoot. C4's ripple current,
-I·√(D(1−D)), stays under ~0.85 A rms at the capped current, close to its
-0.88 A rating, for the second or two a stalled ramp lasts: too briefly to
-heat it.
+`stall_current` above duty 0.39, `RAMPING` drops the duty at once to ~0.15
+(`stall_current` × 2.5 Ω / 29 V, where a blocked motor draws that current).
+Below 0.39, where current is proportional to duty, it scales the duty by
+`stall_current` / current, and by at least 10%: a blocked motor lands on
+the cap in one tick, while a moving heavy raise just over the cap keeps
+most of its duty, staying above its back-EMF where a jump to 0.15 would
+stop it. `STOPPING` turns the FET off at once (a blocked desk needs no soft
+stop). An obstruction then meets the force the stock desk gives at its
+limit, plus one tick's overshoot. C4's ripple current, I·√(D(1−D)), stays
+under ~0.85 A rms at the capped current, close to its 0.88 A rating, for
+as long as a stalled ramp lasts (up to several seconds, below): too briefly
+to heat it.
 
 **Stall detection is an interim rule.** In `RUNNING` it faults when |I|,
 low-passed over ~25 ms so a single noisy sample cannot restart the timer,
@@ -1282,15 +1324,17 @@ duty the PSU caps motor current near 1.8 A, so a stall shows as current
 blocked ramp's duty down, while a heavy raise that sits at the cap as it
 accelerates keeps gaining. An obstruction hit mid-ramp faults after that
 time; a motor blocked from the start creeps its duty up near the cap, and
-noise sets new highs, so a review's simulation put it at ~1.4 s typical and
-up to ~4 s. The extra time costs nothing, because at the cap it pushes no
+noise sets new highs, so it can take several seconds (not yet measured).
+The extra time costs nothing, because at the cap it pushes no
 harder than the stock desk. Three known weaknesses:
 - §2.4 *infers* that a loaded raise runs close to the supply limit. If it
   really sits at the limit, this rule false-trips on heavy loads.
 - The cap reacts to single unfiltered samples, so it is stricter than
-  `RUNNING`'s filtered rule: a raise loaded to within ~0.1 A of
-  `stall_current` can have noise hold its ramp below full duty until the
-  ramp rule faults it (simulated, not measured).
+  `RUNNING`'s filtered rule. A raise loaded to within ~0.1 A of
+  `stall_current` can have noise cut its duty, and above duty 0.39 one such
+  sample drops it to ~0.15, below a moving motor's back-EMF: the desk
+  stalls for a moment and must regain its earlier peak within the ramp
+  rule's time, or it faults (reasoned, not measured).
 - The 0.1 A margin is only ~5% against ADC and sensor error, and the buck
   draws its 50–100 mA from the same 1.8 A, so at full duty the motor tops
   out around 1.70–1.75 A: depending on parts the rule may never fire, or
@@ -1306,7 +1350,11 @@ edge (the only edge that retriggers U2; eight ticks; the watchdog times out at
 drive, and the next kick would restore the relay and PWM together. The check
 sits right before the kick, so a stall anywhere in the iteration shows, and
 both run in one critical section, so a stall can't land between them (a
-flash operation on the other core stalls this one through an IPC).
+flash operation on the other core stalls this one through an IPC). It is
+timed by `esp_timer`, not `millis()`, which on the ESP32 is the FreeRTOS
+tick count and can lag the stall it should measure. A stall in `IDLE` or
+`FAULT` is harmless and restarts the timing, so it isn't blamed on the
+next move's first tick.
 Unless the iteration started in `IDLE`/`FAULT` (relays already released),
 the task faults first (FET off) and holds kicks until an `IDLE` tick has
 released the relays. With no kicks the watchdog trips anyway, so drive is
@@ -1342,7 +1390,9 @@ reports it only after its own erase has begun, so it isn't enabled.
 motor and waits until an `IDLE` tick has released the relays before any
 reboot.
 
-**Config is checked against the board.** Relay and kick pins can't be
+**Config is checked against the board.** Relay and kick pins must be on-chip GPIOs
+(the kick is written inside a critical section, where an I/O expander's bus
+call can't run, and only on-chip pins have R8–R10's boot state) and can't be
 `inverted` (inverted relay pins would make `IDLE` energise both coils: no
 brake). The PWM output can't set `inverted` (on the output or its pin),
 `min_power`, `max_power` or `power_supply`: duty 0 must mean the FET is off
@@ -1350,12 +1400,21 @@ in `SETTLING`/`DECAYING`, and the stall rule assumes full duty reaches 1.
 Ramps are at most 2000 ms (a soft start, not a slow mode: partial duty
 loads C4), the ramp up at least 200 ms (faster, its duty steps are too
 coarse for the current cap) and the ramp down at least 50 ms; `settle_ms`
-is 50–500 ms (a reboot or OTA start blocks ESPHome's loop for up to 4× it,
-against its 5 s task watchdog), `stall_current` 0.5–1.8 A. `current_pin` is an ADC1
+is 50–500 ms (a reboot blocks ESPHome's loop for up to 4× it and an OTA
+start for up to `ramp_down_ms` + 4× it, 4 s at the ceilings, against its
+5 s task watchdog), `stall_current` 0.5–1.8 A. `current_pin` is an ADC1
 GPIO, neither inverted nor pulled, and a pin schema, so ESPHome's pin-reuse
 check covers it. `RAMPING` is bounded by `max_run_ms`
 like `RUNNING`. The API is encrypted and OTA needs a
-password, both from `secrets.yaml`.
+password, both from `secrets.yaml`. If the ADC fails to set up, moves are
+refused: without current sensing the ramp has no cap.
+
+**Remote moves stop when the link drops.** A move started from Home
+Assistant has no hold-to-run, so `desk.yaml` stops it when the API client
+disconnects or WiFi drops (`stop_move()`, which unlike a cover stop does
+not clear a fault). A move a held rocker drives carries on. Both rockers
+held stops the desk, like the stock wiring, instead of the last press
+reversing it.
 
 **Only a fresh press moves the desk.** The rocker sensors set
 `trigger_on_initial_state: false`. Otherwise a rocker still held through a

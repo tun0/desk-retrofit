@@ -98,12 +98,43 @@ that file. Titles only, for a quick glance:
   of stepping through the ~4.5 A peak, cuts the FET in STOPPING, faults on
   current with the FET off, re-measures the zero on fault clear, kicks in a
   critical section, and caps settle_ms at 500 ms.
-- [ ] Inspect before first power: no bridge between U5 pins 1 and 2 (VSW and
-  the switch node, 0.6mm apart by the package; D9 is the backstop), and none
-  at the ~0.5mm 29V-to-29V and 29V-to-GND spots the 1mm rule doesn't cover:
-  MOT_1 around TB4.2, K2_COM past K1.14 and U4.2, VIN past TB5.2 and D8.1,
-  MOT_1 past U4.5. A bridge there bypasses U4, D8 or the soft start rather
-  than reaching logic.
+- [x] Fifth review round: one solder bridge could bypass the watchdog
+  (`/WDOG` and U3's outputs sat 0.2–0.3mm from ungated drive nets) and a
+  GND track threaded Q5's gate-to-drain gap; both are now DRC and router
+  rules (0.5mm, 0.6mm). D10 discharges C1 into +5V; C9 decouples Q1. (A
+  fuse in U5's input was added here and dropped in round six.)
+  Firmware: the jump to duty ~0.15 at the cap happens only above 0.39,
+  `fault_()` cuts the FET before logging, output pins must be on-chip, the
+  late-tick check uses `esp_timer` and restarts after an `IDLE` stall, and
+  `wait_idle_` waits for an `IDLE` tick's release, not for loop passes.
+- [x] Sixth review round: below duty 0.39 the cap scales duty by
+  `stall_current` / current (a blocked motor lands on the cap in one tick,
+  not ~10); Q5's drain runs straight to D1 (PWM loop no longer by way of
+  both relays); `/WDOG` and U3's outputs keep 0.5mm from +5V and +3V3 too;
+  the antenna's clear area runs to the top edge; the fuse in U5's input is
+  gone (D9 alone, README §6.5).
+- [x] Seventh review round (from scratch): `make fab` exports what a fab
+  needs; the firmware refuses moves if current sensing failed to set up;
+  a move from Home Assistant stops when the API client or WiFi drops
+  (unless a rocker is held); both rockers held stops instead of reversing.
+- [ ] Inspect before first power: no bridge between U5 pins 1 and 2
+  (VSW and the switch node, 0.6mm apart by the package; D9 is the
+  backstop), U5 pin 4 (FB) soldered (open, U5 drives its 4–7A current
+  limit into +5V), and none at the ~0.5–0.6mm 29V-to-29V and 29V-to-GND
+  spots the 1mm rule doesn't cover: MOT_2's track past U4.3/U4.4 (K2_COM)
+  and TB4.1 (MOT_1), K2_COM's track past U4.2 (MOT_2), VIN past TB5.2, a
+  GND track past D1.2 (MRET), D1.1 and C4.1 (VSW) and R13.2 next to a VSW
+  track, the MRET track past Q5.3, and U5's pins 2/3 (0.6mm, package). The
+  GND pour also sits 0.5mm from every 29V pad; the MRET ones matter most
+  (K1.14, K2.14, D1.2, Q5.2): a bridge to GND there bypasses Q5, so the
+  move runs at full voltage with no soft start or cap. Elsewhere a bridge
+  bypasses U4 or D8 rather than reaching logic.
+- [ ] Unpowered, sockets empty: no continuity from `/WDOG` (U3.1/4/9) or
+  U3's outputs (U3.3/6/8) to KICK, DIR_A, DIR_B or PWM, on either side of
+  R14–R17. One bridge there bypasses the watchdog.
+- [ ] Before the first move: energise each relay alone with the FET off and
+  read ISENSE. A relay coil's field near U4 that reads over 0.3A would
+  false-trip `SETTLING`'s "current with the FET off" check on every move.
 - [ ] Bench at bring-up: ISENSE at equal current in both directions at ~50%
   duty (with K2 energised U4's leadframe sits on the switching node), and
   ISENSE during a WiFi burst with a relay on (U4's zero follows +5V).
@@ -118,13 +149,24 @@ that file. Titles only, for a quick glance:
   for a plated drill tolerance.
 - [ ] Consider a small cap or TVS on HND_A/HND_B at TB1: the handset cable
   is ~2m of unshielded wire into a GPIO, with only R3/R4 (1k) in series.
-- [ ] Accepted, recheck if EMI or WiFi range is poor: the PWM loop (Q5
-  drain to D1 by way of K2's contacts) encloses ~110mm²; GND pour comes
-  within ~5mm of the antenna on either side; MOT_1/MOT_2 run under U4.
+- [ ] Accepted, recheck if EMI or WiFi range is poor: GND pour comes
+  within ~5mm of the antenna below it; MOT_1/MOT_2 run under U4.
 - [ ] Measure the female-header-plus-devkit-pin height before ordering:
   parts under the devkit assume ~11mm (README §6.5), not measured.
 - [ ] Re-parameterise `enclosure/shell.scad` for the 86×99mm board: pcb_h,
-  the USB slot and both pigtail holes don't match this layout.
+  the USB slot and both pigtail holes don't match this layout. C4 (⌀10mm,
+  ~20mm tall) sits 0.2–0.5mm from the right edge, so the wall needs room
+  for it.
+- [ ] Order from `make fab` (in schematics/gen/: copper, mask, silkscreen,
+  outline and drill, zipped in `schematics/fab/`), not the milling
+  `make gerbers` or the board's saved plot settings (no mask, no outline).
+- [ ] Parts in hand before ordering: a 1µF ≥63V X7R disc at 2.5mm pitch
+  for C10 (5mm-pitch parts won't fit); SB560 bodies short enough to bend
+  into the 12.7mm pitch (D1, D7, D8; use 15.24mm if not); the Degson
+  terminal body against the Xinya footprint's depth. H3 takes no washer:
+  TB4's body is 0.75mm from an M3 pan head.
+- [ ] If WiFi range is poor: a ~13×13mm B.Cu GND patch beside the antenna
+  clear area (x 46–59, y 17–31) hangs off U2.1 alone; stitch or remove it.
 - [ ] Before soldering the relays: on an unpowered SRD-05VDC-SL-C, beep
   COM to the contact pin that lands on the pad in line with A1 (the coil
   pin on the Q3/Q4 drain side); it must be closed (NC). The Hongfa
@@ -158,7 +200,9 @@ that file. Titles only, for a quick glance:
 - [ ] Bench, deliberate stall: scope VSW and +5V. Confirm the ESP32 resets
   rather than running on with U2–U4 under their 4.5 V minimum, and log the
   current at full duty against `stall_current` (1.7 A; the buck's own draw
-  comes out of the same 1.8 A).
+  comes out of the same 1.8 A). Repeat with USB attached: the ESP32 then
+  stays up, U4 and U2/U3 run under their 4.5 V minimum and Q5's gate sits
+  near +5V − 0.7 V, so check what stops the desk and how warm Q5 gets.
 
 ## Firmware
 
@@ -189,7 +233,7 @@ that file. Titles only, for a quick glance:
   speed, slower under load).
 - [x] The ramp's current cap only paused the duty, and a blocked motor at a
   held partial duty still climbs toward ~4.5 A; `STOPPING` had no cap at
-  all. Both now cut the duty 10% per tick at `stall_current`, and a ramp
+  all. Both now cut the duty at `stall_current`, and a ramp
   faults once it stops gaining for `stall_ms` + `ramp_up_ms` (README §7.2).
 - [x] The current zero started at 2500 mV and converged in seconds; it is
   now seeded from 64 samples at boot.
@@ -210,10 +254,14 @@ that file. Titles only, for a quick glance:
 - [ ] Scope Q5's gate at 20 kHz: R21 (10Ω) damps the follower; change it if
   it still rings.
 - [ ] Bench the current cap: start against a blocked leg (current
-  stays at `stall_current`, then "stall during ramp" after ~0.8 s), hit an
-  obstruction mid-ramp and release the rocker just after (current falls
-  back to `stall_current` within ~50 ms, in `STOPPING` too), and a
-  heavy-load raise (no false trip).
+  stays at `stall_current`, then "stall during ramp" after at least 0.8 s,
+  longer while noise sets new highs), hit an obstruction mid-ramp and
+  release the rocker just after (current back at `stall_current` within a
+  tick, and the FET off at once in `STOPPING`), and a heavy-load raise
+  (no false trip). The cap's jump to ~0.15 above duty 0.39 is the part a
+  heavy raise could trip on (README §7.2).
+- [ ] Stop kicking with GPIO4 held high, mid-move: drive must stop within
+  ~100 ms with the PWM still running (scope Q5's gate).
 - [ ] Scope U2's Q during the watchdog bench test: TI's retrigger-time
   formula puts trt near 9.7 ms at 100k/2.2 µF, about the 10 ms kick
   period. If it holds for a cap this large, every other kick is ignored:

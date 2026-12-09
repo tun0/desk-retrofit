@@ -188,17 +188,8 @@ SIGNAL_GPIO = {"KICK": 4, "ISENSE": 2, "MODE": 8, "SW_UP": 9, "SW_DN": 10,
 # DIR_B moved GPIO40 -> GPIO41 (revision 2): in USB-OTG download boot
 # the ROM drives MTDO (GPIO40) high, which R9 cannot hold low, so K2
 # could pull in during boot. MTDI (GPIO41) stays an input there.
-# SDA/SCL moved from GPIO12/13 (physical pins 18/19) to GPIO38/41
-# (physical pins 35/38) - see conversation. Not a firmware-arbitrary
-# choice: pins 18/19 sit in a part of U2's real footprint where the PCB
-# is already at copper capacity (confirmed by both Freerouting and
-# careful manual attempts failing to route out from there at all), while
-# 35/38 sit immediately next to DIR_A/DIR_B/PWM (pins 36/37/39) - GPIOs
-# that already route successfully from that exact neighborhood. Neither
-# is strapping/PSRAM-reserved/native-USB (same constraints as before).
-# SCL then moved again, GPIO41 -> GPIO21 (board revision 2): the milling
-# constraint above no longer applies to a fab board, and GPIO21 is on
-# the same side as SDA, so TB3 wires straight to U1 instead of by label.
+# SDA/SCL are GPIO38/GPIO21: on the same side of U1, so TB3 wires
+# straight to it, and neither is strapping, PSRAM-reserved or native USB.
 PIN = {sig: GPIO_PIN[g] for sig, g in SIGNAL_GPIO.items()}
 
 OUT = {PIN["DIR_A"]: "DIR_A", PIN["DIR_B"]: "DIR_B", PIN["PWM"]: "PWM",
@@ -524,7 +515,8 @@ gnd_tap(tof_px, tof_g[1] + 3.81)
 
 # ===================================================== watchdog + gating ==
 s.note("WATCHDOG + GATING", 250, 80, 2.8)
-# U3 is the real 74LS123 now (see symbols.py) - unit 1 (A/B/Clr/Cext/
+# U2 is a 74HCT123, drawn with the library's 74LS123 symbol (see
+# symbols.py) - unit 1 (A/B/Clr/Cext/
 # RCext/Q, the half this design actually uses) kept at KICK's height
 # purely for layout tidiness now (KICK arrives via a hand-soldered
 # pigtail into JP2, not a drawn wire, so this is no longer load-bearing
@@ -547,7 +539,8 @@ s.place(MONO, "U2", "74HCT123", U2C_X, u3_y, unit=3,
 # round (KICK on A, B and Clr high) idles at A=L, B=H, where Clr rising
 # with +5V at power-up is itself a trigger, and so is KICK falling
 # through R12 when the ESP32 resets mid-kick (74HCT123 truth table):
-# WDOG high with no kick. Idling at A=L, B=L, neither fires.
+# WDOG high with no kick. Idling at A=L, B=L, neither fires (Clr rising
+# while KICK is high still does: README 4.5).
 pa = s.pin("U2", "1", unit=1)
 pb = s.pin("U2", "2", unit=1)
 pclr = s.pin("U2", "3", unit=1)
@@ -632,6 +625,19 @@ C3X = R3X - 3.81 - 5.08  # 2u from C1's pin to R7's column
 s.place(C_, "C1", "2u2", C3X, ROW_Y, angle=90, **hres_text(C3X, ROW_Y, gap=1.27))  # taller plates
 c3_l, c3_r = s.pin("C1", "1"), s.pin("C1", "2")
 s.wire(c3_r, r3_lo)
+
+# D10: if +5V collapses fast (D9 failing short), C1 would discharge into
+# RCext through U2's input structure; NXP's datasheet asks for a diode
+# from RCext to VCC for that.
+D10X = R3X + 5.08
+s.place(DH, "D10", "BAT85", D10X, ROW_Y - 3.81, angle=270,
+        **vtext(D10X, ROW_Y - 3.81, dx=2.54))
+d10_k, d10_a = s.pin("D10", "1"), s.pin("D10", "2")
+assert d10_k[1] < d10_a[1], "D10 must point up, cathode to +5V"
+s.wire(d10_a, (d10_a[0], ROW_Y))
+s.junction((d10_a[0], ROW_Y))
+s.wire(d10_k, (d10_k[0], 108.95))
+tap(d10_k[0], 108.95, V5)
 
 GNDX = c3_l[0] - 3.81  # 2u GND stub
 s.wire(c3_l, (GNDX, ROW_Y))
@@ -802,6 +808,14 @@ q5_c, q5_b, q5_e = s.pin("Q2", "1"), s.pin("Q2", "2"), s.pin("Q2", "3")
 
 s.wire(q4_c, (q4_c[0], q4_c[1] - 3.81))
 tap(q4_c[0], q4_c[1] - 3.81, V5)
+# C9 sits at Q1's collector on the board: the gate-charge pulse otherwise
+# returns through ~70mm of +5V track from C5.
+C9X = q4_c[0] - 7.62
+s.place(C_, "C9", "100n", C9X, q4_c[1] - 7.62)
+s.wire(s.pin("C9", "1"), (C9X, q4_c[1] - 12.7))
+tap(C9X, q4_c[1] - 12.7, V5)
+s.wire(s.pin("C9", "2"), (C9X, q4_c[1] - 2.54))
+gnd_tap(C9X, q4_c[1] - 2.54)
 s.wire(q5_c, (q5_c[0], q5_c[1] + 3.81))
 gnd_tap(q5_c[0], q5_c[1] + 3.81)
 
@@ -1263,7 +1277,7 @@ s.glabel("VIOUT", p_out[0] + 2.54, p_out[1])
 
 
 # ================================================================= leg ====
-# SW3/D3 (top-limit branch) and SW4/D4 (bottom-limit branch) each form a
+# SW1/D5 (top-limit branch) and SW2/D6 (bottom-limit branch) each form a
 # tight switch+diode column, halfway between M1 and J1, instead of the
 # old side-by-side ladder above/below M1. Both parts in a column are
 # horizontal (pins left/right) - M1 is left unrotated too (the "M" in
@@ -1437,7 +1451,7 @@ j4_1, j4_2, j4_3, j4_4 = (s.pin("J4", str(n)) for n in (1, 2, 3, 4))
 s.wire(up_com, (j4_1[0], up_com[1]), j4_1)
 
 # The shared contacts each branch to J4 from the midpoint of the tie
-# between SW1 and SW2 - not from either rocker's own pin - then wrap
+# between SW3 and SW4 - not from either rocker's own pin - then wrap
 # clear around UP's body (one over the top, one under the bottom) to
 # reach it, same as DOWN's COM below.
 mid_a = ((down_a[0] + up_a[0]) / 2, down_a[1])

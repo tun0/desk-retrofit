@@ -22,12 +22,32 @@ external_components:
 wifi:
   ssid: !secret wifi_ssid          # in secrets.yaml, next to this file
   password: !secret wifi_password
+  # Sooner than the API notices the client is gone (see api: below).
+  on_disconnect:
+    - if:
+        condition:
+          and:
+            - binary_sensor.is_off: rocker_up
+            - binary_sensor.is_off: rocker_down
+        then:
+          - lambda: 'id(desk1).stop_move();'
 logger:
 # Encrypted API and a password on OTA: otherwise anyone on the network can
 # move the desk or reflash it. Keys come from secrets.yaml.
 api:
   encryption:
     key: !secret home_assistant_key
+  # A move started from Home Assistant has no hold-to-run: if the link
+  # drops, nothing could stop it short of the end stop or a stall. A move a
+  # held rocker is driving carries on.
+  on_client_disconnected:
+    - if:
+        condition:
+          and:
+            - binary_sensor.is_off: rocker_up
+            - binary_sensor.is_off: rocker_down
+        then:
+          - lambda: 'id(desk1).stop_move();'
 ota:
   - platform: esphome
     password: !secret ota_password
@@ -81,8 +101,14 @@ binary_sensor:
     # A rocker still held after a stall's brownout reboot must not restart
     # the move: only a fresh press does.
     trigger_on_initial_state: false
+    # Both rockers held stops, like the stock wiring (both winding ends on
+    # V-), instead of the last press reversing the desk.
     on_press:
-      then: [cover.open: desk1]
+      then:
+        - if:
+            condition: {binary_sensor.is_on: rocker_down}
+            then: [cover.stop: desk1]
+            else: [cover.open: desk1]
     on_release:
       then: [cover.stop: desk1]
   - platform: gpio
@@ -91,6 +117,10 @@ binary_sensor:
     filters: [delayed_on_off: 20ms]
     trigger_on_initial_state: false
     on_press:
-      then: [cover.close: desk1]
+      then:
+        - if:
+            condition: {binary_sensor.is_on: rocker_up}
+            then: [cover.stop: desk1]
+            else: [cover.close: desk1]
     on_release:
       then: [cover.stop: desk1]

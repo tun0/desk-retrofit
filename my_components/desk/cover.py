@@ -52,7 +52,10 @@ def _not_inverted(value):
     return value
 
 
-OUTPUT_PIN = cv.All(pins.gpio_output_pin_schema, _not_inverted)
+# Internal GPIO only: the kick is written inside a critical section, where an
+# I/O-expander's bus call cannot run, and only on-chip pins have R8-R10's
+# hardware-defined boot state.
+OUTPUT_PIN = cv.All(pins.internal_gpio_output_pin_schema, _not_inverted)
 
 
 def _current_pin(value):
@@ -81,9 +84,9 @@ CONFIG_SCHEMA = (
             # current cap to hold (README §7.2); settle_ms is the relay
             # sequencing rule's current-decay time (README §4.5).
             # Ceilings: a ramp is a soft start, not a slow mode; C4's ripple
-            # rating assumes partial duty lasts under a second or so. A
-            # reboot or OTA start blocks ESPHome's loop for up to 4x
-            # settle_ms, against its 5 s task watchdog.
+            # rating assumes partial duty lasts seconds at most. An
+            # OTA start blocks ESPHome's loop for up to ramp_down_ms + 4x
+            # settle_ms (4 s at the ceilings), against its 5 s task watchdog.
             cv.Optional(CONF_RAMP_UP_MS, default=500): cv.int_range(min=200, max=2000),
             cv.Optional(CONF_RAMP_DOWN_MS, default=300): cv.int_range(min=50, max=2000),
             cv.Optional(CONF_SETTLE_MS, default=50): cv.int_range(min=50, max=500),

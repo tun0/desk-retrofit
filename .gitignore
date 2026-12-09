@@ -16,6 +16,8 @@ tools/pcb2gcode-src/
 # Gerbers/drill/G-code are regeneratable milling artifacts (`make gerbers`,
 # `make mill` in schematics/gen/), not tracked deliverables like desk.pdf.
 schematics/gerbers/
+# Fab order output (`make fab`), regenerated from desk.kicad_pcb.
+schematics/fab/
 schematics/gen/mill.generated.tcl
 
 # ESPHome credentials for desk.yaml (wifi_ssid, wifi_password)

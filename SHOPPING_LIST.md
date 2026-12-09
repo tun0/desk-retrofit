@@ -18,12 +18,12 @@ Board revision 2 reuses every part of the assembled revision-1 board (README §5
 - [ ] 10Ω — qty 1 (R21: Q5 series gate resistor). New value.
 - [ ] 1k — qty 2 (R3, R4: rocker series resistors, board revision 2, protecting the GPIOs). Possibly on hand from the R11 batch.
 - [x] 4k7 — qty 2 (R5, R6: rocker pull-ups, board revision 2). Superseded: R5/R6 are 5k6, see next line.
-- [ ] 5k6 — qty 2 (R5, R6: rocker pull-ups on the handset side, board revision 2; ~0.6 mA through a pressed rocker, which reads low up to ~1.8 kΩ of contact resistance). New value.
+- [ ] 5k6 — qty 2 (R5, R6: rocker pull-ups on the handset side, board revision 2; ~0.6 mA through a pressed rocker, which reads low up to ~1.5 kΩ of contact resistance). New value.
 
 ## Capacitors (THT)
 
 - [x] 220µF, ≥50V — qty 1 (C4) — superseded in board revision 2, see next line
-- [x] 220µF, ≥63V, low-ESR — qty 1 (C4, board revision 2: carries the motor PWM's ripple, held near its 0.88 A rms rating for under a second by the firmware's current cap (README §7.2), and 50 V sat at D4's clamp voltage). Covered by the TME order: Nichicon `UPW1J221MPD` ×2, 220 µF 63 V low-impedance.
+- [x] 220µF, ≥63V, low-ESR — qty 1 (C4, board revision 2: carries the motor PWM's ripple, held near its 0.88 A rms rating for at most a few seconds by the firmware's current cap (README §7.2), and 50 V sat at D4's clamp voltage). Covered by the TME order: Nichicon `UPW1J221MPD` ×2, 220 µF 63 V low-impedance.
 - [x] 220µF, ≥10V — qty 1 (C5) — superseded in board revision 2, see next line
 - [x] 470µF, ≥10V — qty 1 (C5, above the LM2576's ~234 µF stability minimum). Covered by the TME order's capacitor stock: Samwha `RD1V477M10016BB` ×3, 470 µF 35 V, 10×16 mm, 5 mm pitch (the board footprint matches). General-purpose rather than low-ESR, which the LM2576 tolerates.
 - [x] 2.2µF — qty 1 (C1). Must be X7R (or film): it sets the ~100 ms watchdog, and a Y5V/Z5U can lose most of its capacitance. Check the part in hand (TODO).
@@ -33,6 +33,7 @@ Board revision 2 reuses every part of the assembled revision-1 board (README §5
 - [x] 47nF ceramic — qty 1 (C3, board revision 2: ~2 kHz sense bandwidth instead of ~80 kHz). From the ceramic assortment already on hand ("473" present).
 - [x] 100nF (0.1µF) ceramic, ≥10V — qty 1 (C8: ADC input cap at ISENSE, board revision 2). From the ceramic assortment already on hand.
 - [ ] 1µF ceramic, ≥63V (100V), X7R, 2.5 mm lead pitch — qty 1 (C10: VSW to GND at Q5/D1, board revision 2). Body up to ~5×2.5 mm.
+- [ ] 100nF (0.1µF) ceramic, ≥10V, 5 mm pitch — qty 1 (C9: Q1 collector decoupling, board revision 2). From the ceramic assortment already on hand.
 
 ## Diodes
 
@@ -41,6 +42,11 @@ Board revision 2 reuses every part of the assembled revision-1 board (README §5
 - [ ] SB560, DO-201AD axial — qty 2 (D7 buck catch diode, D8 reverse-polarity, both new in board revision 2), plus 2 for the bench indicator below, order 5
 - [ ] TVS, 36V bidirectional, `P6KE36CA` (DO-15 axial; a 1.5KE's DO-201 body does not fit the footprint) — qty 1 (D4), order 5. 30.8 V standoff over the 30 V unloaded rail.
 - [ ] TVS, 6.8V bidirectional, `P6KE6.8CA` (DO-15 axial) — qty 1 (D9, across +5V), order 5. 5.8 V standoff over the 5.25 V maximum rail; meant to fail short if 29 V ever reaches +5V.
+- [ ] Schottky, `BAT85` (DO-35 axial) — qty 1 (D10, U2's RCext to +5V, board revision 2), order 5.
+
+## Fuse
+
+- [x] Fuse, 500 mA fast-acting (F1, U5's input). Not needed: dropped from the design (README §6.5).
 
 ## Current sensor
 
@@ -93,7 +99,7 @@ Also needed: crimp tool, wire for the two pigtails + coupler (20-22 AWG).
 
 ## PCB / CNC
 
-- [ ] PCB, revision 2: 86×99 mm, 2-layer, from a fab (JLCPCB or similar), gerbers from `schematics/desk.kicad_pcb`. Not yet ordered (see TODO.md for what to check first).
+- [ ] PCB, revision 2: 86×99 mm, 2-layer, from a fab (JLCPCB or similar), gerbers from `make fab` in `schematics/gen/`. Not yet ordered (see TODO.md for what to check first).
 - [ ] 70×100mm copper-clad blank, double-sided, 1.5mm, pre-cut to size (no separate cutout pass, see mill.tcl) — only for a single-sided milled variant, which needs its own placement (TODO.md); not for the revision-2 fab board. ASIN `B07RFRVTGB` is a 150×100mm sheet, so it needs re-sourcing at this size.
 - [ ] CNC V-bit, 1/8" shank, 15° — Genmitsu `70V15` (Amazon.nl `B07P99C2FH`) — milled variant only, as above
 - [x] End mill set, 10pcs, 0.8-3mm, 1/8" shank — Genmitsu Nano Blue Coat (Amazon.nl `B07P7LGQJ6`) — ordered; originally for the (now-removed) cutout pass, repurposed as the single bit for drilling all hole diameters via circular toolpaths (see mill.tcl) - the 6 vias that were smaller than this set's 0.8mm minimum were widened to 0.8mm in the design instead of sourcing a separate small bit
