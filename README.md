@@ -403,7 +403,9 @@ would otherwise leave the input floating, and a float can read as a press.
 They cost ~0.3 kΩ of that tolerance (~1.8 kΩ without them). The handset's
 3V3 is the devkit's rail, unprotected on purpose: a series resistor there
 would turn a cable short to GND into a held press, while a direct short just
-collapses the rail and resets the ESP32 with the drive off.
+collapses the rail and resets the ESP32 with the drive off. A pinched
+cable shorting HND_A or HND_B to GND does read as a held press, as on the
+stock desk; the travel timeout and the end stop bound it.
 Same cable, same connectors, different job.
 
 ### 4.4 Current sensing
@@ -979,12 +981,12 @@ Substitution criterion is the **package**, not just the part:
 | TVS 36 V | `P6KE36CA`, DO-15 axial (a 1.5KE's DO-201 body does not fit the footprint) |
 | Coil flyback | `1N4148`, DO-35 |
 | SRD-05VDC-SL-C relay | bare relay, TO-5-ish THT (EN50005/Form C) |
-| ACS712 | bare SOIC-8 chip on a generic SOIC-8→DIP-8 adapter, socketed |
+| ACS712 | bare SOIC-8 chip on a generic SOIC-8→DIP-8 adapter, soldered into the board (or socketed, below) |
 | ESP32-S3-DevKitC | devkit module, socketed with 0.1" pin headers |
 
-Every DIP part (U2, U3, U4) is socketed: sockets cost pennies and make a
-wrong or dead chip a swap instead of a desoldering job. U4's socket also
-carries the motor current, ~1.8 A (the firmware's current cap keeps it
+U2 and U3 are socketed: sockets cost pennies and make a wrong or dead
+chip a swap instead of a desoldering job. U4 is better soldered: a socket
+there carries the motor current, ~1.8 A (the firmware's current cap keeps it
 there; up to ~4.5 A on a blocked start without it) through two stamped contacts per
 side: solder the adapter into the 1.0mm holes instead, or accept that. A
 machined-pin socket won't take the adapter's square pins.
@@ -1012,13 +1014,12 @@ application circuit: a VCC bypass (C2, 100n) and a FILTER cap (C3, 47n,
 
 **Revision 2 layout.** An 86×99mm fab board. The size is for the 1mm
 29V-to-logic clearance (*Fab rules* below): the rule pushes logic tracks out
-of the power area, and at 70×92mm Freerouting then leaves nets under the
-devkit unrouted. The devkit sits against the right edge, so its USB-C
+of the power area, and on a smaller board Freerouting leaves nets under
+the devkit unrouted. The devkit sits against the right edge, so its USB-C
 sockets end at the board edge; that puts its antenna mid-width, with a
 ~20mm copper-free strip from the antenna to the left edge (below). The
 parts below it are spread over the full width, with a few millimetres
-between neighbours for soldering and probing. Both sides stay within 100mm, JLCPCB's cheapest size tier ($4
-for five against $7.60 at 70×104mm, quoted 2026-12-08). Design points, and
+between neighbours for soldering and probing. Both sides stay within 100mm, JLCPCB's cheapest size tier. Design points, and
 why:
 
 - *Low parts sit under the devkit.* U2, U3 (socketed DIPs), horizontal
@@ -1284,8 +1285,13 @@ tap never steps up before stopping, and a short move stops sooner.
 moving average (~0.3 s time constant), starting 0.5 s after the relays
 release: U4 sits in the brake loop, so a coasting motor's brake current
 runs through it until then.
-If the zero drifts more than ±150 mV from 2500 mV (the rail tolerance plus
-margin), the firmware faults instead of following it. Past that point the
+If the zero drifts more than ±300 mV from 2500 mV, the firmware faults
+instead of following it. The budget: the rail ±125 mV, U4's own offset
+~±40 mV, a 1% R1/R2 ratio ~±50 mV (5% parts would need a wider window) and
+the ADC ~±30 mV, ~245 mV in all; a tighter window would lock an
+in-tolerance board out of every move. Three failed ADC reads in a row
+(15 ms) also fault: a failed read returns the last value, and a frozen
+current would blind the cap and the stall and limit rules. Past that point the
 sensor or its supply is broken, and a zero that far off could hide a stall.
 The zero is also measured from 64 samples at boot and when a fault is
 cleared, so no move runs on the 2500 mV guess or on a zero just rejected. Sensitivity (185 mV/A) is ratiometric too and is
@@ -1410,9 +1416,9 @@ password, both from `secrets.yaml`. If the ADC fails to set up, moves are
 refused: without current sensing the ramp has no cap.
 
 **Remote moves stop when the link drops.** A move started from Home
-Assistant has no hold-to-run, so `desk.yaml` stops it when the API client
-disconnects or WiFi drops (`stop_move()`, which unlike a cover stop does
-not clear a fault). A move a held rocker drives carries on. Both rockers
+Assistant has no hold-to-run, so `desk.yaml` stops it when the last API
+client disconnects (a log viewer closing alone doesn't) or WiFi drops
+(`stop_move()`, which unlike a cover stop does not clear a fault). A move a held rocker drives carries on. Both rockers
 held stops the desk, like the stock wiring, instead of the last press
 reversing it.
 

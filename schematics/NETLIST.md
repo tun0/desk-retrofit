@@ -96,9 +96,8 @@ each:
   U5's FB (pin 4) senses this side
 - **+3V3**: R5.1, R6.1, TB2.1, TB6.1, U1.2 (plus J1.3, J4.3, SW3.1,
   SW4.1 off-board, along the handset cable) — from the ESP32 board's own
-  regulator (real part has two physical 3V3 pins, merged onto one net by
-  Kicad's power-symbol matching even though only pin 2 is wired; pin 1
-  stays open to keep copper off the antenna), not
+  regulator (two physical 3V3 pins, joined on the devkit itself; only
+  pin 2 is wired here, pin 1 stays open to keep copper off the antenna), not
   generated on this board; only fed out to the handset (via TB2/J1/J4) and
   the rocker pull-ups, and to TB6 for a future ToF sensor (README 8.1)
 - **GND**: C1.1, C2.2, C3.2, C4.2, C5.2, C6.2, C7.2, C8.2, C9.2, C10.2, D4.2,
@@ -155,8 +154,8 @@ signal (the Nano's exposed pins don't even overlap with the GPIOs this
 design uses).
 
 GPIO constraints: avoid strapping (GPIO 0/3/45/46), avoid this specific
-module's flash/PSRAM-reserved range (GPIO 22-37 - wider than the usual 26-32
-since this is an N16R8/octal-PSRAM part), avoid native USB (GPIO 19/20), keep
+module's flash/PSRAM-reserved range (GPIO 26-37 - wider than the usual 26-32
+since this is an N16R8/octal-PSRAM part; GPIO 22-25 don't exist on the S3), avoid native USB (GPIO 19/20), keep
 ISENSE on ADC1 (GPIO1-10; CLAUDE.md invariant 5), and keep the drive lines
 off pins the chip pulls or drives before firmware runs (GPIO39/MTCK has a
 reset pull-up, GPIO40/MTDO is driven high in USB download boot).
@@ -205,7 +204,8 @@ clamp diodes (29V can never reach these conductors).
   (Cext) → GND. So C1 sits across pins 14/15, as the datasheet requires.
   Pulse width is K·R·C with K ≈ 0.45 for TI/Nexperia HCT123 at 5V, about
   100ms. The control loop toggles KICK every 5 ms tick, a rising edge
-  (one kick) every 10 ms, so that is ample margin
+  (one kick) every 10 ms; U2's retrigger time eats into that margin
+  (TODO.md, scope U2's Q)
 - U2's second monostable is unused: pins 9/10/11 (A/B/Clr) → GND
 - U2 pin 13 (Q, watchdog output) → `WDOG` net → U3 pins 1, 4, 9 (the "A"
   input of each of the three AND gates); R18 (100k) to GND

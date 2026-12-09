@@ -122,6 +122,11 @@ class DeskCover : public cover::Cover,
   // How long after the relays release before IDLE trusts current to be 0
   // (zero tracking): a coasting motor's brake current runs through U4.
   static constexpr uint32_t ZERO_SETTLE_MS = 500;
+  // Zero tolerance budget (README §7.2): rail +/-125 mV, U4 offset ~+/-40,
+  // a 1% R1/R2 ratio +/-50, ADC ~+/-30: ~245 mV, with margin.
+  static constexpr float ZERO_RANGE_MV = 300.0f;
+  // Consecutive failed ADC reads (5 ms each) before faulting.
+  static constexpr uint8_t ADC_FAIL_TICKS = 3;
   // At the cap, RAMPING's duty is cut by stall_a_ / amps, at least 10% per
   // tick. Above PEAK_DUTY it drops at once to what a blocked motor draws
   // stall_a_ at (stall_a_ x winding / supply, ~0.15): stepping down
@@ -153,6 +158,7 @@ class DeskCover : public cover::Cover,
 #endif
   bool adc_calibrated_{false};
   std::atomic<bool> adc_ok_{false};  // unit and channel set up
+  uint8_t adc_read_fails_{0};  // control task (and setup) only
 
   uint32_t ramp_up_ms_{500}, ramp_down_ms_{300}, settle_ms_{50};
   uint32_t max_run_ms_{35000}, stall_ms_{300};

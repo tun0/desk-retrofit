@@ -126,6 +126,12 @@ void DeskCover::tick_() {
     this->fault_("shutting down");
     return;
   }
+  // Failed reads return the last value: a run of them would leave the cap
+  // and the stall and limit rules looking at a frozen current.
+  if (this->adc_read_fails_ >= ADC_FAIL_TICKS && !this->fault_latched_) {
+    this->fault_("current sensor read failed");
+    return;
+  }
   // Rocker release reaches us through ESPHome's main loop. If that has
   // stalled (a blocking API call), stop rather than run on.
   if ((state == DeskState::RAMPING || state == DeskState::RUNNING) &&
@@ -151,12 +157,13 @@ void DeskCover::tick_() {
       // Track the ratiometric zero (~0.3 s time constant), once current is
       // known to be 0: U4 sits in the brake loop, so a coasting motor's
       // brake current flows through it for a while after the release.
-      // The 5 V rail's +/-5% moves the zero +/-125 mV; outside +/-150 mV the
+      // The zero moves with the 5 V rail (+/-125 mV), U4's own offset, the
+      // R1/R2 ratio and the ADC (README §7.2); past ZERO_RANGE_MV the
       // sensor (or its supply) is broken, and a zero that far off could
       // mask a stall, so fault rather than follow it.
       if (in_state >= ZERO_SETTLE_MS)
         this->zero_mv_ += (this->last_sensor_mv_ - this->zero_mv_) / 64.0f;
-      if (!this->fault_latched_ && std::fabs(this->zero_mv_ - 2500.0f) > 150.0f) {
+      if (!this->fault_latched_ && std::fabs(this->zero_mv_ - 2500.0f) > ZERO_RANGE_MV) {
         this->zero_mv_ = 2500.0f;
         this->fault_("current sensor zero out of range");
         break;
@@ -436,16 +443,21 @@ float DeskCover::read_current_() {
   int raw = 0;
 #if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 0, 0)
   if (this->adc_unit_ == nullptr ||
-      adc_oneshot_read(this->adc_unit_, this->adc_ch_, &raw) != ESP_OK)
+      adc_oneshot_read(this->adc_unit_, this->adc_ch_, &raw) != ESP_OK) {
+    if (this->adc_read_fails_ < 255) this->adc_read_fails_++;
     return this->amps_.load();
+  }
 #else
   raw = adc1_get_raw(this->adc_ch_);
 #endif
 
-  int mv;
+  int mv = 0;
   if (this->adc_calibrated_) {
 #if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 0, 0)
-    adc_cali_raw_to_voltage(this->adc_cali_, raw, &mv);
+    if (adc_cali_raw_to_voltage(this->adc_cali_, raw, &mv) != ESP_OK) {
+      if (this->adc_read_fails_ < 255) this->adc_read_fails_++;
+      return this->amps_.load();
+    }
 #else
     mv = static_cast<int>(esp_adc_cal_raw_to_voltage(raw, &this->adc_cal_));
 #endif
@@ -455,6 +467,8 @@ float DeskCover::read_current_() {
     // rather than faulting on a chip without eFuse calibration data.
     mv = static_cast<int>(raw * 3300.0f / 4095.0f);
   }
+
+  this->adc_read_fails_ = 0;
 
   // Undo the R1(10k)/R2(20k) divider, then the ACS712ELCTR-05B's zero
   // offset and 185mV/A sensitivity (Allegro's datasheet figure, see README

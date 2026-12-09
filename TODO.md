@@ -117,6 +117,10 @@ that file. Titles only, for a quick glance:
   needs; the firmware refuses moves if current sensing failed to set up;
   a move from Home Assistant stops when the API client or WiFi drops
   (unless a rocker is held); both rockers held stops instead of reversing.
+- [x] Eighth review round (from scratch): the current-sensor zero window
+  is ±300mV with a stated budget (±150mV could lock an in-tolerance board
+  out); three failed ADC reads fault; a Home Assistant move stops only when
+  no API client is left; `make fab` writes separate PTH/NPTH drill files.
 - [ ] Inspect before first power: no bridge between U5 pins 1 and 2
   (VSW and the switch node, 0.6mm apart by the package; D9 is the
   backstop), U5 pin 4 (FB) soldered (open, U5 drives its 4–7A current
@@ -164,7 +168,14 @@ that file. Titles only, for a quick glance:
   for C10 (5mm-pitch parts won't fit); SB560 bodies short enough to bend
   into the 12.7mm pitch (D1, D7, D8; use 15.24mm if not); the Degson
   terminal body against the Xinya footprint's depth. H3 takes no washer:
-  TB4's body is 0.75mm from an M3 pan head.
+  TB4's body is 0.75mm from an M3 pan head. Also: D4/D9 (P6KE, DO-15)
+  bodies short enough for the 10.16mm pitch (~1.3mm per side to bend);
+  U4's adapter width against C2 (0.86mm clear if it is 10.16mm square);
+  Q5's 1.1mm holes against the IRLZ44N's leads, decided together with the
+  pads (a 1.2mm drill leaves a 0.15mm ring; wider pads close the 1mm
+  gate-to-drain gap).
+- [ ] Measure R1/R2 before fitting: the zero window (±300mV, README §7.2)
+  assumes their ratio within ~1%.
 - [ ] If WiFi range is poor: a ~13×13mm B.Cu GND patch beside the antenna
   clear area (x 46–59, y 17–31) hangs off U2.1 alone; stitch or remove it.
 - [ ] Before soldering the relays: on an unpowered SRD-05VDC-SL-C, beep
@@ -200,8 +211,9 @@ that file. Titles only, for a quick glance:
 - [ ] Bench, deliberate stall: scope VSW and +5V. Confirm the ESP32 resets
   rather than running on with U2–U4 under their 4.5 V minimum, and log the
   current at full duty against `stall_current` (1.7 A; the buck's own draw
-  comes out of the same 1.8 A). Repeat with USB attached: the ESP32 then
-  stays up, U4 and U2/U3 run under their 4.5 V minimum and Q5's gate sits
+  comes out of the same 1.8 A). Repeat with USB attached: USB doesn't feed
+  the board's +5V (the devkit's diode), but it keeps the ESP32 up while the
+  buck's +5V browns out, so U4 and U2/U3 run under their 4.5 V minimum and Q5's gate sits
   near +5V − 0.7 V, so check what stops the desk and how warm Q5 gets.
 
 ## Firmware
@@ -245,7 +257,7 @@ that file. Titles only, for a quick glance:
   pin-reuse check sees it), and `ramp_up_ms` is at least 200 ms.
 - [ ] Flash-test these changes (they compile cleanly on ESPHome 2026.10.2);
   bench-test the late-tick fault by blocking the task for > 40 ms mid-move.
-- [ ] Watchdog readback: R7 open, C1 shorted or leakage at U2.15 holds WDOG
+- [ ] Watchdog readback: R7 open, C1 shorted, D10 shorted or leakage at U2.15 holds WDOG
   high after the first kick, and nothing would notice. A 10k/20k divider
   from WDOG into a spare GPIO (6/7) plus a boot self-test (no kick → low,
   kick → high, stop → low within ~150 ms) would. Deferred: it only matters
@@ -260,6 +272,12 @@ that file. Titles only, for a quick glance:
   tick, and the FET off at once in `STOPPING`), and a heavy-load raise
   (no false trip). The cap's jump to ~0.15 above duty 0.39 is the part a
   heavy raise could trip on (README §7.2).
+- [ ] Bench, nuisance faults to look for: a quick release-and-reverse
+  while the desk still coasts can show >0.3A in `SETTLING` (the coasting
+  motor drives current through U4 and D1) and fault; an unloaded descent
+  may draw under the 0.10A end-stop threshold and stop as "at bottom";
+  motor tracks run under and beside U4 (MOT_1/MOT_2/K2_COM), so compare
+  ISENSE against a meter in both directions for a gain error.
 - [ ] Stop kicking with GPIO4 held high, mid-move: drive must stop within
   ~100 ms with the PWM still running (scope Q5's gate).
 - [ ] Scope U2's Q during the watchdog bench test: TI's retrigger-time

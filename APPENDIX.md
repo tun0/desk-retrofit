@@ -35,8 +35,8 @@ rather than a restoration.
 ### 1.2 Reading current correctly under PWM
 
 **Motor current and supply current differ by roughly the duty cycle.** During
-a low-duty ramp the winding can carry two or three amps while the supply
-contributes under one: the PWM stage bucks, and the difference is
+a low-duty ramp the winding carries more than the supply delivers (up to
+~4.5 A blocked, without the firmware's cap; with it, about `stall_current`): the PWM stage bucks, and the difference is
 freewheel current circulating through D1. Size the drive path on motor current; size the supply budget on
 average current.
 

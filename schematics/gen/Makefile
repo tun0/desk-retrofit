@@ -44,7 +44,7 @@ $(SVG): $(SCH)
 fab: $(PCB)
 	rm -rf $(FAB_DIR) && mkdir -p $(FAB_DIR)/gerbers
 	kicad-cli pcb export gerbers --layers F.Cu,B.Cu,F.Mask,B.Mask,F.Silkscreen,B.Silkscreen,Edge.Cuts -o $(FAB_DIR)/gerbers/ $(PCB)
-	kicad-cli pcb export drill --generate-map --map-format gerberx2 -o $(FAB_DIR)/gerbers/ $(PCB)
+	kicad-cli pcb export drill --excellon-separate-th --generate-map --map-format gerberx2 -o $(FAB_DIR)/gerbers/ $(PCB)
 	cd $(FAB_DIR)/gerbers && python3 -m zipfile -c ../desk-fab.zip *
 
 # For isolation milling: F.Cu/B.Cu (copper), Edge.Cuts (outline). Not part

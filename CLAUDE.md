@@ -44,8 +44,8 @@ them without explicit discussion.
    Every direction change routes through `SETTLING`. Relay writes are legal in
    `IDLE` only. This is enforced structurally in the state machine — keep it
    that way.
-3. **Do not fit a larger PSU.** The stock 29 V / 1.8 A supply current-limits,
-   and that limit is the desk's only collision protection. The motor's thermal
+3. **Do not fit a larger PSU.** The stock 29 V / 1.8 A supply current-limits
+   (inferred from its label, not yet measured; README §2.4), and that limit is the desk's only collision protection. The motor's thermal
    rating was chosen around it. It bounds motor current only at full duty:
    at partial duty (ramp up and ramp down) the firmware caps it (README §7.2).
 4. **Boot state is defined by hardware.** R8/R9/R10 hold the drive lines safe
