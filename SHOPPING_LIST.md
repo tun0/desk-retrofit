@@ -84,7 +84,7 @@ Board revision 2 reuses every part of the assembled revision-1 board (README §5
 
 ## Modules
 
-- [x] ESP32-S3-DevKitC — qty 1 (U1). Row spacing 25.4mm (1") — verify against the unit received.
+- [x] ESP32-S3-DevKitC — qty 1 (U1). Row spacing 25.4mm (1"): confirmed, the unit seated in revision 1's headers.
 - [x] 2× 2.54mm-pitch female header, 1×22 position (sockets U1) — covered by inventory.
 - [ ] 2× 2.54mm male-pin spacer strip, 1×22 (between the devkit and its sockets), if the measured header height leaves parts under the devkit short of clearance: README §6.5 budgets ~11 mm as 8.5 mm female header plus a 2.5 mm spacer. Measure first (TODO.md).
 

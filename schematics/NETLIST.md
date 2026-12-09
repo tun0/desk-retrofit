@@ -40,6 +40,8 @@ substitute for `gen/sch.py`, which is the actual source of truth.
 | U2 | 74HCT123 | ~100 ms (R7/C1) monostable (retriggerable watchdog timer); HCT, not HC, so the 3V3 `KICK` is a valid high at a 5V supply. Library symbol is 74LS123 (same pinout) |
 | R7 | 100k | U2 timing resistor |
 | C1 | 2u2 | U2 timing capacitor |
+| C2 | 100n | U4 VCC decoupling |
+| C3 | 47n | U4 FILTER: ~2 kHz with the chip's internal ~1.7k |
 | D10 | BAT85 | U2 RCext to +5V: discharges C1 into the rail, not U2, when +5V collapses (README 4.5) |
 | U3 | 74HCT08 | quad AND gate (3 used, the 4th has its inputs grounded); HCT for the same reason as U2. Library symbol is 74LS08 (same pinout) |
 | C6 | 100n | U2 VCC decoupling, at pin 16 |

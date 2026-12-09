@@ -177,7 +177,7 @@ tap(mcu_3v3[0], mcu_3v3[1] - 14, V3)
 # module's flash/PSRAM-reserved range (22-37 - wider than usual since
 # this is an N16R8/octal-PSRAM part), avoid native USB (19/20), keep
 # ISENSE on an ADC1-capable pin.
-SIGNAL_GPIO = {"KICK": 4, "ISENSE": 2, "MODE": 8, "SW_UP": 9, "SW_DN": 10,
+SIGNAL_GPIO = {"KICK": 4, "ISENSE": 2, "SW_A": 9, "SW_B": 10,
                "SDA": 38, "SCL": 21, "DIR_A": 5, "DIR_B": 41, "PWM": 42}
 # DIR_A moved GPIO39 -> GPIO5 (revision 2): GPIO39 is MTCK, whose ~45k
 # internal pull-up is on from reset until firmware sets the pin up
@@ -193,9 +193,9 @@ SIGNAL_GPIO = {"KICK": 4, "ISENSE": 2, "MODE": 8, "SW_UP": 9, "SW_DN": 10,
 PIN = {sig: GPIO_PIN[g] for sig, g in SIGNAL_GPIO.items()}
 
 OUT = {PIN["DIR_A"]: "DIR_A", PIN["DIR_B"]: "DIR_B", PIN["PWM"]: "PWM",
-       PIN["MODE"]: None, PIN["KICK"]: "KICK", PIN["ISENSE"]: "ISENSE",
-       PIN["SDA"]: "SDA", PIN["SCL"]: "SCL", PIN["SW_UP"]: "SW_A",
-       PIN["SW_DN"]: "SW_B"}
+       PIN["KICK"]: "KICK", PIN["ISENSE"]: "ISENSE",
+       PIN["SDA"]: "SDA", PIN["SCL"]: "SCL", PIN["SW_A"]: "SW_A",
+       PIN["SW_B"]: "SW_B"}
 pins = {k: s.pin("U1", k) for k in OUT}
 
 # Every direct breakout off U2's own body gets the SAME stub length and
@@ -209,14 +209,14 @@ pins = {k: s.pin("U1", k) for k in OUT}
 # keeps every label lined up in a single column per side instead of the
 # ragged mix that piled up as signals were added one at a time.
 #
-# KICK/DIR_A/ISENSE/SW_UP/SW_DN/SDA/SCL exit U2's RIGHT side, DIR_B/PWM
+# KICK/DIR_A/ISENSE/SW_A/SW_B/SDA/SCL exit U2's RIGHT side, DIR_B/PWM
 # its LEFT side (the real symbol's own pin layout, checked directly
 # against MCU.pins_by_unit - do not swap without rechecking). Routing a
 # "left" pin's stub off to the right - as an earlier version of this did
 # - drags the wire back across the entire 44-pin body, where it can run
 # straight through another pin's own connection point and short onto
 # whatever THAT pin carries (that's what happened to DIR_A/+5V and
-# SW_DN/+3V3 here: a short ERC didn't have geometry to flag as
+# SW_B/+3V3 here: a short ERC didn't have geometry to flag as
 # "overlapping", since it's a wire passing through a pin tip, not two
 # collinear segments). Each stub must exit on its pin's own side, and
 # each label's anchor tip must face back along the wire it terminates -
@@ -229,7 +229,7 @@ STUB_LEN = 20.32
 # wires straight to U2's own pin instead of a uniform stub+label.
 # SDA/SCL aren't in either list: TB3 is wired straight to their pins
 # (see the ToF section).
-RIGHT_SIDE = (PIN["KICK"], PIN["DIR_A"], PIN["SW_UP"], PIN["SW_DN"])
+RIGHT_SIDE = (PIN["KICK"], PIN["DIR_A"], PIN["SW_A"], PIN["SW_B"])
 LEFT_SIDE = (PIN["DIR_B"], PIN["PWM"])
 SERIES = ("KICK", "DIR_A", "DIR_B", "PWM")  # 1k each, see below
 
@@ -276,9 +276,6 @@ for num in RIGHT_SIDE:
 for num in LEFT_SIDE:
     stub(num, -1)
 
-# MODE is unused, same as most of this part's other 30-odd pins - no
-# stub or "spare" label, that only made sense when this pin was one of
-# a handful the hand-drawn box even had.
 
 # Current-sense divider (R4/R5), moved here next to U2's own ISENSE pin
 # and wired to it with a literal wire - like the original, single-board
@@ -328,7 +325,7 @@ gnd_tap(RX, gnd_y)
 # pins. JP4 and JP6 (the sense/power pigtails that used to mate with
 # those, back when U2 was a separate off-board DevKitC) are dropped for
 # the same reason: U2 is on this board directly now, so there's no cable
-# run between it and the rest of this sheet any more - SW_UP/SW_DN/
+# run between it and the rest of this sheet any more - SW_A/SW_B/
 # ISENSE and +5V/+3V3/GND already reach wherever they're needed as
 # matching global labels off U2's own pins above, the same mechanism
 # WDOG/KICK use.
@@ -338,17 +335,17 @@ gnd_tap(RX, gnd_y)
 # free gap - this is the section that actually feeds that connector,
 # so the two read as one visual unit.
 s.note("HANDSET INTERFACE", 520, 300, 2.8)
-# SW_UP/SW_DN/ISENSE arrive here as matching global labels off U2's own
+# SW_A/SW_B/ISENSE arrive here as matching global labels off U2's own
 # pins (see CONTROLLER above) - no physical pigtail connector in between
 # any more now that U2 is on this board directly (JP4, the "sense
 # pigtail" that used to sit here, is gone - see the note above). The
 # column/rows below match where JP4's own pins used to land, purely so
 # R11/R13/R14/R15/TB3/TB4 below don't have to move.
-NODEX = {PIN["SW_UP"]: 540.0, PIN["SW_DN"]: 550.0}
+NODEX = {PIN["SW_A"]: 540.0, PIN["SW_B"]: 550.0}
 SENSE_X0 = 524.51
-SENSE_Y = {PIN["SW_UP"]: 339.09, PIN["SW_DN"]: 341.63}
+SENSE_Y = {PIN["SW_A"]: 339.09, PIN["SW_B"]: 341.63}
 jpsns2_pins = {}
-for num in (PIN["SW_UP"], PIN["SW_DN"]):
+for num in (PIN["SW_A"], PIN["SW_B"]):
     y = SENSE_Y[num]
     p = (SENSE_X0, y)
     # Wire from here to NODEX is drawn below, in the R11/R14 loop - not
@@ -356,7 +353,7 @@ for num in (PIN["SW_UP"], PIN["SW_DN"]):
     s.glabel(OUT[num], SENSE_X0, y, angle=180)
     jpsns2_pins[num] = p
 # ISENSE has no business in this section at all - it was only ever here
-# because it shared JP4's physical connector with SW_UP/SW_DN, not
+# because it shared JP4's physical connector with SW_A/SW_B, not
 # because it's logically part of the handset interface. It connects
 # straight to U2 now (see CONTROLLER), so there's nothing to draw here.
 # J3 (the board-side Mini-Fit to the handset) is dropped from this sheet
@@ -367,25 +364,25 @@ for num in (PIN["SW_UP"], PIN["SW_DN"]):
 # HND_A/HND_B go there. TB4 pins point right, so +3V3/GND tap off to its
 # right instead (no README circuit-number constraint here like TB1/TB2
 # have, so sides are assigned for routing, not to match an external
-# reference). Same row as SW_UP/R11 (pin 1 shares the 2.54mm pitch too),
+# reference). Same row as SW_A/R11 (pin 1 shares the 2.54mm pitch too),
 # so no vertical nudge is needed to land it exactly.
-s.place(TERM2, "TB1", "signal pair", 584.14, jpsns2_pins[PIN["SW_UP"]][1])
+s.place(TERM2, "TB1", "signal pair", 584.14, jpsns2_pins[PIN["SW_A"]][1])
 # mirror="y": TB4's wire goes right (to +3V3/GND), not left - unmirrored,
 # its pins (and so its body) would sit on the wrong side, putting that
 # wire through TB4 itself instead of clear of it. Moved right of where
 # J3's own pin 3/4 column used to be, same reasoning as TB2.
-s.place(TERM2, "TB2", "power pair", 629.92, jpsns2_pins[PIN["SW_UP"]][1],
+s.place(TERM2, "TB2", "power pair", 629.92, jpsns2_pins[PIN["SW_A"]][1],
         mirror="y")
 PULLX = {}  # pull-up columns, between R3/R4 and TB1
-for num, rs, tref, jn in ((PIN["SW_UP"], "R3", "TB1", "1"),
-                          (PIN["SW_DN"], "R4", "TB1", "2")):
+for num, rs, tref, jn in ((PIN["SW_A"], "R3", "TB1", "1"),
+                          (PIN["SW_B"], "R4", "TB1", "2")):
     p = jpsns2_pins[num]
     nx = NODEX[num]
     s.wire(p, (nx, p[1]))
     # R4's row is below R3's, so its text goes under it, not across
     # R3's wire.
     # Both in R3's column, a straight wire on to TB1.
-    r34_x = NODEX[PIN["SW_UP"]] + 20
+    r34_x = NODEX[PIN["SW_A"]] + 20
     # 1k series, in front of the GPIO only: the pull-up sits on the
     # handset side (below), so the rocker's contact resistance divides
     # against 5k6 alone.
@@ -407,20 +404,20 @@ for num, rs, tref, jn in ((PIN["SW_UP"], "R3", "TB1", "1"),
         s.wire(r2, (r2[0], tb[1]), tb)
     PULLX[num] = r2[0] + (3.81 if rs == "R3" else 8.89)
 
-# R13/R15 share R13's row (SW_UP's) instead of each sitting on its own
-# signal's row - SW_UP/SW_DN are only 2.54mm apart, so R15 at SW_DN's
-# own height would put its body right in SW_UP's horizontal wire above.
-# R15 drops its own short stub down to SW_DN's row instead. Shifted up
+# R13/R15 share R13's row (SW_A's) instead of each sitting on its own
+# signal's row - SW_A/SW_B are only 2.54mm apart, so R15 at SW_B's
+# own height would put its body right in SW_A's horizontal wire above.
+# R15 drops its own short stub down to SW_B's row instead. Shifted up
 # an extra 8mm from a plain -3.81 (just clearing the row below) so the
 # +3V3 tap wire above isn't stretched so much longer than the drop to
 # the row below - was a 16.83mm run up vs. under 8mm down.
-pullup_y = jpsns2_pins[PIN["SW_UP"]][1] - 3.81 - 8
+pullup_y = jpsns2_pins[PIN["SW_A"]][1] - 3.81 - 8
 # Pull-ups on the handset side of R3/R4: 5k6 passes ~0.6 mA through a
 # pressed rocker (the OEM power contacts, worn by years of 29 V / 1.8 A,
 # could read intermittently at ~0.1 mA) and reads low up to ~1.8 kOhm of
 # contact plus wiring resistance. On the GPIO side, R3/R4 added to the
 # contact's share and the limit was ~570 Ohm.
-for num, rp in ((PIN["SW_UP"], "R5"), (PIN["SW_DN"], "R6")):
+for num, rp in ((PIN["SW_A"], "R5"), (PIN["SW_B"], "R6")):
     nx = PULLX[num]
     # R5's text goes left, R6's right: side by side, they'd collide.
     side = -1 if rp == "R5" else 1
@@ -432,7 +429,7 @@ for num, rp in ((PIN["SW_UP"], "R5"), (PIN["SW_DN"], "R6")):
     # further up (smaller y still), not down past y=80: a wire from pin
     # 1 down through pin 2's own coordinate would short the resistor out
     # (pin 2 sitting exactly on that wire's path) and tie +3V3 straight
-    # onto the SW_UP/SW_DN node - which is exactly the short ERC found.
+    # onto the SW_A/SW_B node - which is exactly the short ERC found.
     rtop = s.pin(rp, "1")
     s.wire(rtop, (rtop[0], 315))
     tap(nx, 315, V3)
@@ -450,7 +447,7 @@ for num, rp in ((PIN["SW_UP"], "R5"), (PIN["SW_DN"], "R6")):
 # as TB2/J2.
 # J1 sits between TB1 and TB2 on their own row; each terminal is far
 # enough out that its pin column clears J1's labels (see pigtail_pair).
-J3X, J3Y = 606.5, jpsns2_pins[PIN["SW_UP"]][1]
+J3X, J3Y = 606.5, jpsns2_pins[PIN["SW_A"]][1]
 place_with_note(CONN, "J1", "on pigtail", J3X, J3Y,
                 "plug crimped here, mates with J4", (J3X, J3Y - 12.7),
                 on_board=False)
@@ -493,7 +490,7 @@ s.note("W2: pigtail, 4-cond, bare wire into TB1/TB2", j3p_a[0] - 6, J3Y - 17, 1.
 # INTERFACE section above the "HANDSET (unmodified)" box below it.
 NOTE_TEXT = "handset sees 3V3 only - 29V never reaches it"
 j3_cx = (s.pin("TB1", "1")[0] + s.pin("TB2", "1")[0]) / 2
-note_y = jpsns2_pins[PIN["SW_UP"]][1] + 20
+note_y = jpsns2_pins[PIN["SW_A"]][1] + 20
 s.note(NOTE_TEXT, j3_cx - len(NOTE_TEXT) * 1.7 * 0.6 / 2, note_y, 1.7)
 
 # ============================================ tof sensor prep (phase 2) ==

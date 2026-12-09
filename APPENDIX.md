@@ -53,7 +53,7 @@ over a shunt-plus-INA240, despite costing more.
 **Rail sag as a load proxy.** Because the supply current-limits rather than
 sagging gracefully, the 29 V rail collapses in a fairly binary way when demand
 exceeds 1.8 A. A resistor divider on VSW into a spare ADC gives an obvious
-"we are in current limit" flag — cheap redundancy alongside the shunt, and
+"we are in current limit" flag — cheap redundancy alongside U4, and
 useful for distinguishing a real obstruction from a sensor fault.
 
 **Back-EMF during coast.** With the FET off and the direction relay still

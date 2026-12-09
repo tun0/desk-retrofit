@@ -468,7 +468,9 @@ be on ADC1** — ADC2 is unusable while WiFi is active.
   for good. D10 (BAT85, RCext to +5V) is NXP's recommended diode for a fast
   VCC collapse: without it C1 discharges into U2 through RCext.
 - **Sequencing.** Relays change state only with Q5 off and current decayed
-  (~50 ms). Switching contacts under a couple of amps of inductive DC is how
+  (~50 ms, and the firmware also waits for U4 to read under 0.3 A before
+  energising a relay, since a coasting motor's brake current flows through
+  the NC contacts). Switching contacts under a couple of amps of inductive DC is how
   relays weld, and a welded direction relay on a desk is a genuinely bad
   failure. On a watchdog trip this holds automatically: Q5 turns off in
   microseconds while relays take milliseconds to release. Recovery needs
@@ -583,8 +585,8 @@ Recorded because several later conclusions only make sense in light of these.
     it. Flipped to `Always` and refilled; DRC unaffected (same 20
     pre-existing silkscreen warnings, nothing copper-related).
 
-This branch exists to explore manufacturing the board at a fab house
-instead of hand-milling it, after the milling investigation above (and the
+Revision 2 went to a fab house instead of being hand-milled, after the
+milling investigation above (and the
 calibration coupons in `schematics/gen/feedrate_stresstest.py` /
 `tracknet_stresstest.py`) made clear how much of the schedule and risk
 budget the milling step was consuming. Going to a fab removes that risk
@@ -596,9 +598,8 @@ can stay (or even improve, now that isolated fragments are gone), and
 component/connector placement (e.g. screw-terminal orientation) is no
 longer constrained by hand-mill registration. Main trade-off: cost and
 lead time (small-batch 2-layer boards are cheap, but typically a ~5-board
-MOQ and 1-2 weeks) replace milling's slow-but-immediate turnaround. No
-decision has been made yet - this is why it's a branch, not a change to
-the chosen design in §4.
+MOQ and 1-2 weeks) replace milling's slow-but-immediate turnaround. The
+fab board became the design (§6.5).
 
 14. **Ordered the fab board without ever checking the schematic against a
     datasheet, or the PCB against the schematic.** The first fab board was
@@ -754,8 +755,13 @@ the chosen design in §4.
       slows into the limit without the rail falling below dropout.
     - Two invariants are bent only in this fault: the relays open with
       current still flowing, but onto a rail already near 5 V; and U2/U3
-      run below their 4.5 V minimum, but Q5's gate drive collapses with
-      the same rail, so nothing they do can drive the motor.
+      run below their 4.5 V minimum. Q5's gate drive does *not* collapse
+      far enough to stop it: at ~3 V on +5V the gate still sits at
+      ~2.3–2.6 V, where a typical IRLZ44N passes the full 1.8 A. What
+      stops the motor is the ESP32 resetting (R8–R10 then pull the drive
+      lines low). With USB attached, or if its brownout detector doesn't
+      trip, Q5 can instead sit half on and dissipate watts with no
+      heatsink. Bench-tested both ways before relying on it (TODO).
     - If the PSU turns out to latch off rather than limit, the desk
       needs a power cycle after a stall, as the stock desk would.
     - Normal starts do not brown out. The PWM stage acts as a buck, so at
@@ -805,7 +811,9 @@ the chosen design in §4.
     overhang past the pin-1 end, the module taken as an 18 mm WROOM-1.
     The USB-C sockets stick out a fraction of a millimetre past the other
     end (seen on the unit), so the courtyard allows 1 mm there. The
-    previous courtyard was an estimate (antenna ~7 mm, USB ~2.5 mm).
+    previous courtyard was an estimate (antenna ~7 mm, USB ~2.5 mm). The
+    header row spacing (25.4 mm) is confirmed: the unit seated in
+    revision 1's headers.
 
     What would have caught each: `kicad-cli pcb drc --schematic-parity`
     for the header, and reading each IC's datasheet application circuit
@@ -1112,8 +1120,9 @@ why:
   connect solid only because on one layer their spokes
   would reach nothing but a small island, or fewer than two would fit. The
   two GND pours are stitched with vias on a 5mm grid, none inside a pad (an
-  untented via in U5's tab wicks solder from the joint). C8 sits next to
-  GPIO2's pin, as the ADC's sample-and-hold reservoir. D1 lies with its
+  untented via in U5's tab wicks solder from the joint). C8 sits beside
+  the devkit's top row near GPIO2's pin (~10 mm of track), as the ADC's
+  sample-and-hold reservoir. D1 lies with its
   anode toward Q5, so Q5's drain reaches it by an 8mm track rather than
   by way of the relay contacts, and C10 (1µF ceramic) sits at D1's
   cathode: the motor PWM's fast edges close their loop there rather than
@@ -1288,10 +1297,11 @@ tap never steps up before stopping, and a short move stops sooner.
 moving average (~0.3 s time constant), starting 0.5 s after the relays
 release: U4 sits in the brake loop, so a coasting motor's brake current
 runs through it until then.
-If the zero drifts more than ±300 mV from 2500 mV, the firmware faults
-instead of following it. The budget: the rail ±125 mV, U4's own offset
-~±40 mV, a 1% R1/R2 ratio ~±50 mV (5% parts would need a wider window) and
-the ADC ±50 mV (S3 datasheet, 12 dB), ~265 mV in all; a tighter window would lock an
+If the zero drifts more than ±350 mV from 2500 mV, the firmware faults
+instead of following it. The budget, at the sensor side of the divider:
+the rail ±125 mV, U4's own offset ~±40 mV, a 5% R1/R2 ratio ~±83 mV and
+the ADC's ±50 mV at the pin (S3 datasheet, 12 dB), ±75 mV here, ~323 mV
+in all; a tighter window would lock an
 in-tolerance board out of every move. Three failed ADC reads in a row
 (15 ms) also fault: a failed read returns the last value, and a frozen
 current would blind the cap and the stall and limit rules. Past that point the
@@ -1358,8 +1368,11 @@ edge (the only edge that retriggers U2; eight ticks; the watchdog times out at
 ~100 ms), the hardware may already have cut
 drive, and the next kick would restore the relay and PWM together. The check
 sits right before the kick, so a stall anywhere in the iteration shows, and
-both run in one critical section, so a stall can't land between them (a
-flash operation on the other core stalls this one through an IPC). It is
+both run in one critical section, so a stall can't land between them.
+ESPHome's main loop shares this core, so its own flash writes stall the
+task too: the safe-mode boot counter lives in RTC memory instead
+(`desk.yaml`), which leaves an OTA (below) and, once after each OTA, the
+rollback mark about a minute after boot. It is
 timed by `esp_timer`, not `millis()`, which on the ESP32 is the FreeRTOS
 tick count and can lag the stall it should measure. A stall in `IDLE` or
 `FAULT` is harmless and restarts the timing, so it isn't blamed on the
@@ -1395,6 +1408,9 @@ start of an OTA ramps the desk down and waits for `IDLE` before the erase
 begins, and no move starts until the OTA ends. This covers the `esphome`
 OTA platform, which reports the start before it erases; `web_server` OTA
 reports it only after its own erase has begun, so it isn't enabled.
+`reboot_timeout` is off for both WiFi and the API: ESPHome's default
+reboots after 15 min without either, which would stop a rocker move
+abruptly and empty the duty-cycle bucket.
 `on_shutdown()` stops the
 motor and waits until an `IDLE` tick has released the relays before
 ESPHome's own reboots (OTA, API or safe-mode restart). A crash, task-watchdog
@@ -1543,10 +1559,10 @@ the one already built.
   is now confirmed against Molex's own SD-5557-003 drawing, not just this
   file. Still worth marking the circuit 2 cavity with paint so the physical part
   carries the convention directly, rather than requiring a lookup.
-- ERC has been run (`kicad-cli sch erc`): 127 violations, all triaged as
-  either documented gaps (unused MCU pins, U2/U3 spare units, SDA/SCL
-  pending Phase 2) or artefacts of this design's power-flag/embedded-symbol
-  conventions — no structural defects found.
+- ERC (`kicad-cli sch erc`) reports documented gaps (unused MCU pins,
+  U2/U3 spare units, SDA/SCL pending Phase 2) and artefacts of this
+  design's power-flag/embedded-symbol conventions; `make check`'s own
+  checkers and board parity are the gate.
 
 ---
 

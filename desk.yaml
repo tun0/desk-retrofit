@@ -23,6 +23,9 @@ external_components:
 wifi:
   ssid: !secret wifi_ssid          # in secrets.yaml, next to this file
   password: !secret wifi_password
+  # No reboot after 15 min without WiFi: a reboot stops any move abruptly
+  # and empties the duty-cycle budget, and the rockers don't need WiFi.
+  reboot_timeout: 0s
   # Sooner than the API notices the client is gone (see api: below).
   on_disconnect:
     - if:
@@ -38,6 +41,7 @@ logger:
 api:
   encryption:
     key: !secret home_assistant_key
+  reboot_timeout: 0s               # as wifi: above
   # A move started from Home Assistant has no hold-to-run: if the link
   # drops, nothing could stop it short of the end stop or a stall. Stop
   # when no state-subscribed client (Home Assistant) is left: a log viewer
@@ -54,6 +58,10 @@ api:
             - binary_sensor.is_off: rocker_down
         then:
           - lambda: 'id(desk1).stop_move();'
+# The boot counter lives in RTC memory, not flash: a flash write stalls the
+# control task's core for tens of ms (README §7.2).
+safe_mode:
+  storage: rtc
 ota:
   - platform: esphome
     password: !secret ota_password

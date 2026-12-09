@@ -107,6 +107,12 @@ CONFIG_SCHEMA = (
 
 
 def _final_validate(config):
+    # GPIO n is ADC1 channel n-1 only on the S3 (desk_cover.cpp setup_adc_).
+    from esphome.components.esp32 import get_esp32_variant
+    from esphome.components.esp32.const import VARIANT_ESP32S3
+
+    if get_esp32_variant() != VARIANT_ESP32S3:
+        raise cv.Invalid("the desk component's ADC mapping is ESP32-S3 only")
     # set_duty_(0) must mean the FET is off, and 1 fully on (the stall rule
     # assumes full duty): inverting the output or its pin, min_power or
     # max_power would break both, and a power_supply could drop the rail

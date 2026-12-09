@@ -122,9 +122,12 @@ class DeskCover : public cover::Cover,
   // How long after the relays release before IDLE trusts current to be 0
   // (zero tracking): a coasting motor's brake current runs through U4.
   static constexpr uint32_t ZERO_SETTLE_MS = 500;
-  // Zero tolerance budget (README §7.2): rail +/-125 mV, U4 offset ~+/-40,
-  // a 1% R1/R2 ratio +/-50, ADC ~+/-30: ~245 mV, with margin.
-  static constexpr float ZERO_RANGE_MV = 300.0f;
+  // Zero tolerance budget, sensor-side (README §7.2): rail +/-125 mV, U4
+  // offset ~+/-40, a 5% R1/R2 ratio ~+/-83, ADC +/-50 at the pin = +/-75:
+  // ~323 mV.
+  static constexpr float ZERO_RANGE_MV = 350.0f;
+  // Brake current below this counts as decayed before a relay may close.
+  static constexpr float DECAYED_A = 0.3f;
   // Consecutive failed ADC reads (5 ms each) before faulting.
   static constexpr uint8_t ADC_FAIL_TICKS = 3;
   // At the cap, RAMPING's duty is cut by stall_a_ / amps, at least 10% per

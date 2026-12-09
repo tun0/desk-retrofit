@@ -34,8 +34,13 @@ void DeskCover::setup() {
   // Core 1: ESP-IDF runs the WiFi task on core 0 at a higher priority, so
   // there a WiFi burst can delay a tick. Core 1 holds ESPHome's loop task,
   // at priority 1, which this task pre-empts.
-  xTaskCreatePinnedToCore(&DeskCover::task_trampoline_, "desk_ctl", 4096,
-                          this, configMAX_PRIORITIES - 3, nullptr, 1);
+  if (xTaskCreatePinnedToCore(&DeskCover::task_trampoline_, "desk_ctl", 4096,
+                              this, configMAX_PRIORITIES - 3, nullptr,
+                              1) != pdPASS) {
+    // No task, no kicks: the hardware keeps the drive off. Say so.
+    ESP_LOGE(TAG, "control task not created");
+    this->mark_failed();
+  }
 }
 
 void DeskCover::task_trampoline_(void *arg) {
@@ -61,7 +66,7 @@ void DeskCover::control_loop_() {
     // in IDLE or FAULT has relays released, so a late kick there is safe.
     // Timed from the last rising edge: only those retrigger U2.
     // Check and kick in one critical section: a stall landing between them
-    // (a flash operation on the other core stalls this one through an IPC)
+    // (ESPHome's flash writes run on this core too and stall it)
     // would pass the check and then kick after a trip.
     // Timed by esp_timer, not millis(): that is the FreeRTOS tick count,
     // which can lag a stall it should be measuring.
@@ -193,8 +198,11 @@ void DeskCover::tick_() {
         break;
       }
       // The relays released this IDLE's first tick: let the armatures land
-      // and the brake current fall before a contact moves again.
-      if (req != 0 && in_state < this->settle_ms_)
+      // and the brake current fall before a contact moves again. Time alone
+      // is not enough: a coasting motor's brake current runs through U4, and
+      // energising a relay opens its NC contact on it (invariant 2).
+      if (req != 0 && (in_state < this->settle_ms_ + TICK_MS ||
+                       this->amps_filt_ > DECAYED_A))
         break;
       if (req != 0) {
         this->dir_ = req > 0 ? Dir::UP : Dir::DOWN;
