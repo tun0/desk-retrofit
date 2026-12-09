@@ -5,7 +5,10 @@ Working list of what's outstanding. Not a durable doc like `README.md` /
 
 ## Open work, in order
 
-### Before ordering the PCB (parts in hand)
+### Now, with the parts in hand (before ordering the PCB)
+
+All of these can be done with revision 1's salvaged parts and the stock on
+hand, except the P6KE bend check, which waits for the TME order.
 
 - [ ] Measure the female-header-plus-devkit-pin height: parts under the
   devkit assume ~11mm (README §6.5), not measured. Decides the spacer strip.
@@ -28,19 +31,20 @@ Working list of what's outstanding. Not a durable doc like `README.md` /
   an M3 pan head.
 - [ ] The J2 pigtail's gender against the handset connector: they should
   not mate.
-- [ ] Order from `make fab` (in schematics/gen/: copper, mask, silkscreen,
-  outline and drill, zipped in `schematics/fab/`), not the milling
-  `make gerbers` or the board's saved plot settings (no mask, no outline).
-
-### Assembly, before first power
-
-- [ ] Before soldering the relays: on an unpowered SRD-05VDC-SL-C, beep
+- [ ] Relays (fitted on revision 1: beep them there, or once desoldered).
+  On an unpowered SRD-05VDC-SL-C, beep
   COM to the contact pin that lands on the pad in line with A1 (the coil
   pin on the Q3/Q4 drain side); it must be closed (NC). The Hongfa
   footprint's 5-pin pattern is mirror-symmetric, so a Songle can fit with
   NC and NO swapped. That still brakes at rest (both relays then rest on
   MRET, shorting the winding), but reverses direction until `desk.yaml`'s
   `relay_up`/`relay_down` are swapped.
+- [ ] Order from `make fab` (in schematics/gen/: copper, mask, silkscreen,
+  outline and drill, zipped in `schematics/fab/`), not the milling
+  `make gerbers` or the board's saved plot settings (no mask, no outline).
+
+### Assembly, before first power
+
 - [ ] Inspect after assembly (loupe, then a meter's continuity beep on each
   pair named). Worst first, each puts 29V on +5V: U5 pins 1/2 (VSW and
   the switch node, 0.6mm by the package), a VSW track 0.5mm from D7.1
@@ -62,9 +66,8 @@ Working list of what's outstanding. Not a durable doc like `README.md` /
 
 ### Bring-up bench, in this order
 
-Steps 1 and 2 don't need the new board: the firmware runs on the bare
-devkit, and the watchdog can be breadboarded (or tried on revision 1's
-board, whose U2 needs the HCT part and the C1 rewiring first).
+Steps 1 and 2 don't need the new board either: the firmware runs on the
+bare devkit, and the watchdog can be breadboarded once the 74HCT123 arrives.
 
 - [ ] 1. Flash the firmware (it compiles cleanly on ESPHome 2026.10.2; never
   flash-tested).
