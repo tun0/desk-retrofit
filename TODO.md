@@ -107,6 +107,11 @@ hand.
     reversed OL; the gate is OL to both. Some vendors' parts differ.
   - IRLZ44N (Q5), printed face toward you, leads down: G-D-S, tab = D.
     Red on S (right), black on D (middle) ~0.5 V; tab beeps to the middle.
+- [ ] Order the parts: every open line in SHOPPING_LIST.md, most at TME
+  (ICs, C1, C10, C12, diodes, L1, R21, R5/R6). Check the "likely on hand"
+  resistors and capacitors against the assortment first, so nothing needs
+  a second order. Independent of the measurements above, so it need not
+  wait for them.
 - [ ] Order from `make fab` (in schematics/gen/: copper, mask, silkscreen,
   outline and drill, zipped in `schematics/fab/`), not the milling
   `make gerbers` or the board's saved plot settings (no mask, no outline).

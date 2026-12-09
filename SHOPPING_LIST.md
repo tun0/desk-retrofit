@@ -38,13 +38,14 @@ Board revision 2 reuses every part of the assembled revision-1 board (README §5
 - [x] 100nF (0.1µF) ceramic, ≥10V — qty 1 (C8: ADC input cap at ISENSE, board revision 2). From the ceramic assortment already on hand.
 - [ ] 1µF ceramic, ≥63V (100V), X7R, 5 mm lead pitch, straight leads — qty 1 (C10: VSW to GND at Q5/D1, board revision 2). Murata `RDER72A105K2M1H03A` (TME, in stock, 5.5×4×3.15 mm). At 2.5 mm pitch this value is reel-only at TME, hence the 5 mm footprint.
 - [ ] 100nF (0.1µF) ceramic, ≥10V — qty 1 (C11: VSENSE filter). From the ceramic assortment already on hand.
+- [ ] 10nF ceramic, 100V, X7R, 5 mm pitch — qty 1 (C12, left unfitted: an EMI cap across the motor if bring-up needs one), order 2. Murata `RDER72A103K0M1H03A` (TME, 10 in stock, 4×3.5×2.5 mm). Bought with this order because a lone part later costs more in shipping. No larger: Q5 charges it every PWM cycle (README §6.5).
 - [ ] 100nF (0.1µF) ceramic, ≥10V, 5 mm pitch — qty 1 (C9: Q1 collector decoupling, board revision 2). From the ceramic assortment already on hand.
 
 ## Diodes
 
 - [x] 1N4148, DO-35 — qty 2 (D2, D3)
 - [x] SB560, DO-201AD axial — qty 1 (D1). Salvage from revision 1.
-- [ ] SB560, DO-201AD axial — qty 2 (D7 buck catch diode, D8 reverse-polarity, both new in board revision 2), plus 2 for the bench indicator below, order 5
+- [ ] SB560, DO-201AD axial — qty 2 (D7 buck catch diode, D8 reverse-polarity, both new in board revision 2), order 5 (the rest spares)
 - [ ] TVS, 36V bidirectional, `P6KE36CA` (DO-15 axial; a 1.5KE's DO-201 body does not fit the footprint) — qty 1 (D4), order 5. 30.8 V standoff over the 30 V unloaded rail.
 - [ ] TVS, 6.8V bidirectional, `P6KE6.8CA` (DO-15 axial) — qty 1 (D9, across +5V), order 5. 5.8 V standoff over the 5.25 V maximum rail; meant to fail short if 29 V ever reaches +5V.
 - [ ] Schottky, `BAT85` (DO-35 axial) — qty 1 (D10, U2's RCext to +5V, board revision 2), order 5.
@@ -115,12 +116,12 @@ Also needed: crimp tool, wire for the two pigtails + coupler (20-22 AWG).
 
 Dummy motor load and direction indicator for bring-up. Not settled: depends on how the stall-brownout measurements are done.
 
-- [ ] Halogen G4 bulb, 12V 10W — 10-pack (Amazon.nl, ~€6). About 14 Ω hot, 1.2 Ω cold, so calibrate the real V/I curve on the RD6006 before trusting any arrangement. Four in parallel draws the supply into current limit (stall stand-in). Two in series per direction branch for the indicator.
-- [ ] SB560 — qty 2, series diode per indicator branch (two branches antiparallel across the motor terminals, so each lights for one direction only and both are dark in brake). Included in the order of 5 above.
+- [x] Not bought: the measurements and the stall test use the desk itself (TODO.md). Halogen G4 bulb, 12V 10W — 10-pack (Amazon.nl, ~€6). About 14 Ω hot, 1.2 Ω cold, so calibrate the real V/I curve on the RD6006 before trusting any arrangement. Four in parallel draws the supply into current limit (stall stand-in). Two in series per direction branch for the indicator.
+- [x] Not needed without the bulbs. SB560 — qty 2, series diode per indicator branch (two branches antiparallel across the motor terminals, so each lights for one direction only and both are dark in brake). Included in the order of 5 above.
 
 ## Not purchased (already exists / out of scope)
 
 - PSU1, M1, SW1/SW2, D5/D6 — inside the existing motor housing/leg
 - SW3/SW4 — the handset's rockers; J3/J4 — the existing cable connectors at the motor housing and handset
 - Phase 2 parts (VL53L1X carrier + bracket) — not started
-- Insurance footprints, left empty: R25/R26 (4k7) I2C pull-ups, C12 (10n 100V, no larger) across the motor, J5 (1x8 pin header). Values only if a bench finding calls for them (README §6.5).
+- Insurance footprints, left empty: R25/R26 (4k7) I2C pull-ups, C12 (bought, above, but not fitted), J5 (1x8 pin header). Values only if a bench finding calls for them (README §6.5).
