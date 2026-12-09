@@ -13,6 +13,8 @@
 
 #include "esp_idf_version.h"
 #include "esp_timer.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 0, 0)
 #include "esp_adc/adc_oneshot.h"
 #include "esp_adc/adc_cali.h"
@@ -87,6 +89,7 @@ class DeskCover : public cover::Cover,
 
  protected:
   static void task_trampoline_(void *arg);
+  TaskHandle_t task_{nullptr};
   void control_loop_();      // runs at TICK_HZ on its own core
   void tick_();              // one iteration of the state machine
   void apply_relays_(Dir d);

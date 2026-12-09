@@ -71,19 +71,23 @@ hand.
 
 - [ ] Inspect after assembly (loupe, then a meter's continuity beep on each
   pair named). Worst first, each puts 29V on +5V: U5 pins 1/2 (VSW and
-  the switch node, 0.6mm by the package), a VSW track 0.5mm from D7.1
-  (switch node, D7's solder side), and U5 pin 4 (FB) soldered (open, U5
-  drives its 4–7A current limit into +5V); D9 is the backstop. Then MRET
-  to GND or VSW, which bypasses Q5 (full voltage, no soft start or cap):
-  the GND pour sits 0.5mm from every MRET pad (K1.14, K2.14, D1.2, Q5.2),
-  the MRET track 0.5mm from Q5.3, and a VSW track 0.5mm from K2.14. The
-  rest bypass U4 or D8, or short the supply into its limit: MOT_2's track
-  past U4.3/U4.4 (K2_COM), K2_COM's track past U4.2, MOT_1's track past
-  U4.5 (GND), VIN past TB5.2, VSW past D8.2 (VIN), GND tracks past D1.1
-  and C4.1 (VSW), and TB4's/TB5's own pads (0.54mm). And +5V next to pins
-  wired straight to the ESP32 (5V on a 3.3V pin): a +5V track 0.2mm from
-  the ISENSE track for ~16mm and from K2.A2, and 0.3mm from R14.1
-  (KICK_IO).
+  the switch node, 0.6mm by the package) and U5 pin 4 (FB) soldered
+  (open, U5 drives its 4–7A current limit into +5V); D9 is the backstop.
+  Then MRET to GND, which bypasses Q5 (full voltage, no soft start or
+  cap): the GND pour sits 0.5mm from every MRET pad (K1.14, K2.14, D1.2,
+  Q5.2), and the MRET track 0.5mm from Q5.3. The GND pour sits 0.5mm from
+  every other 29V pad too (a bridge there shorts the supply into its
+  limit or bypasses U4). The rest bypass U4 or D8: K2_COM's track past
+  U4.1/U4.2 (MOT_2) and MOT_2's track past U4.3 (K2_COM), VIN past
+  TB5.2, VSW past D8.2 (VIN), and TB4's/TB5's own pads (0.54mm). Then
+  +5V beside 3.3V copper (5V into the ESP32): a +5V track 0.26mm from a
+  +3V3 track for ~15mm (back-feeds the devkit's 3V3 rail), +3V3 0.24mm
+  from C5.1, U1.15/U1.16 (SW_A/SW_B) 0.27mm from a +5V track, KICK_IO
+  0.22mm from R7.1, and HND_B 0.21mm from L1.2.
+- [ ] Fit a new U5 from the order, not the one salvaged from revision 1:
+  that one ran with no inductor or catch diode (so in its current limit)
+  and was then hot-air reworked; one that sticks on puts 29V on +5V with
+  only D9 to stop it. Keep the salvaged one for bench experiments.
 - [ ] Unpowered, sockets empty: no continuity from `/WDOG` (U3.1/4/9) or
   U3's outputs (U3.3/6/8) to KICK, DIR_A, DIR_B or PWM, on either side of
   R14–R17. One bridge there bypasses the watchdog.
@@ -94,7 +98,8 @@ Steps 1 and 2 don't need the new board either: the firmware runs on the
 bare devkit, and the watchdog can be breadboarded once the 74HCT123 arrives.
 
 - [ ] 1. Flash the firmware (it compiles cleanly on ESPHome 2026.10.2; never
-  flash-tested).
+  flash-tested). After a few moves, reconnect the log and check the
+  "control task stack unused" line (of 4096 bytes; under ~512 means grow it).
 - [ ] 2. The watchdog on its own, before anything else is trusted: WDOG low
   with no kick, high while kicked, low again ~100 ms after the last kick.
   Scope U2's Q, and measure the timeout warm (D10's leakage shortens it
@@ -117,6 +122,11 @@ bare devkit, and the watchdog can be breadboarded once the 74HCT123 arrives.
   margin on a low-tolerance buck), and the PSU's real current limit and
   whether it limits or hiccups (switch-mode supplies often limit at
   110–150% of the label; `stall_current` and U4's ±5 A range assume 1.8 A).
+  **Gate: steps 4, 5 and 7 before the desk is attached.** Stall detection
+  rests on the PSU limit (`stall_current` 1.7 A, capped at 1.8 A in
+  `cover.py`): a lower or folding limit never trips it, leaving only the
+  travel timeout. Log the running current with the desk loaded too; near
+  1.7 A it gives nuisance faults instead.
 - [ ] 5. Current sensing: ISENSE against a meter at equal current in both
   directions at ~50% duty (motor tracks run under and beside U4, and with
   K2 energised U4's leadframe sits on the switching node), and during a

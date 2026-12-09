@@ -1026,13 +1026,13 @@ application circuit: a VCC bypass (C2, 100n) and a FILTER cap (C3, 47n,
 JLCPCB's cheapest size tier). It needs the room for two things: the 1mm
 29V-to-logic clearance (*Fab rules* below), which pushes logic tracks out
 of the power area, and assembly room: part courtyards keep at least 1mm
-apart outside the devkit and 0.5mm under it, for soldering and probing.
+apart, 1.5mm under the devkit, for soldering and probing.
 The devkit sits in the top-left corner with its antenna hanging past the
 left edge, so nothing on the board is near the antenna and no board area
 is lost to a copper-free strip. Its USB-C sockets then face into the board,
 about 58mm from the left edge, 13–15mm above it on the headers; only tall
 parts could block a plug there, so the lane in front of them holds only
-low ones (that resistor block, C8, tracks). A 4mm channel above the devkit's top header
+low ones (that resistor block and tracks). A 4mm channel above the devkit's top header
 row carries the tracks from that row to the terminal blocks. Design points, and
 why:
 
@@ -1051,7 +1051,7 @@ why:
   (GND), are left open for this: their duplicates 2 and 22 carry the rails,
   23 and 24 more ground. Under the devkit sit U2, U3, their
   own parts (C1, C6, C7, R7, D10) and DIR_A's pair (R15, R8), at least
-  1.3mm apart. The other drive-line resistors (series R14, R16, R17,
+  1.5mm apart. The other drive-line resistors (series R14, R16, R17,
   pull-downs R9, R10, R12) and R18 sit flat beside the devkit's USB end.
   R15 and R8 stay inside because DIR_A_IO comes from the far end of the
   bottom header row: routed out to the block, it crossed U3's gated PWM
@@ -1112,7 +1112,7 @@ why:
   own netclass restricted to F.Cu, so Freerouting cannot add one. D7's anode, lying flat at 12.7mm, is ~14mm
   from C4's ground; flipping D7 would only move the long leg onto /SW, and
   C4, L1, D1 and U5's tab leave no spot nearer, so that loop (~100mm²)
-  stays, acceptable at the LM2576's 52kHz. FB taps +5V at L1 rather than
+  stays, acceptable at the LM2576's 52kHz. FB taps +5V at D9, ~14mm from L1, rather than at
   C5 (the fixed-5V part's divider is internal and low-impedance; ~7mV extra
   ripple estimated). U5's tab connects solid (it carries the heat and is
   soldered with hot air). Hand-soldered ground leads go through spokes:
@@ -1125,10 +1125,10 @@ why:
   connect solid only because on one layer their spokes
   would reach nothing but a small island, or fewer than two would fit. The
   two GND pours are stitched with vias on a 5mm grid, none inside a pad (an
-  untented via in U5's tab wicks solder from the joint). C8 sits beside
-  the devkit's top row near GPIO2's pin (~10 mm of track), as the ADC's
-  sample-and-hold reservoir. D1 lies with its
-  anode toward Q5, so Q5's drain reaches it by an 8mm track rather than
+  untented via in U5's tab wicks solder from the joint). C8 sits in the
+  channel above the devkit's top row, ~4mm of track from GPIO2's pin, as
+  the ADC's sample-and-hold reservoir. D1 lies with its
+  anode toward Q5, so Q5's drain reaches it by a ~12mm track rather than
   by way of the relay contacts, and C10 (1µF ceramic) sits at D1's
   cathode: the motor PWM's fast edges close their loop there rather than
   through C4 across the board.
@@ -1154,14 +1154,11 @@ why:
   works it goes under the body, readable at assembly. A reference must sit
   0.5mm nearer its own part than any other, so in the resistor grid under
   the devkit most go under their bodies.
-- *Five silkscreen warnings accepted.* D10's cathode "K" touches U3's
-  outline, with nowhere else free beside the pad; the band marks the
-  cathode anyway. The wire-entry arrows of TB1/2/3/6
-  reach ~0.2mm past the top edge. Moving the blocks in would push their
-  labels into the devkit header. The arrow is cosmetic; silk past
-  the outline is normally just clipped (assumed, not confirmed with the
-  fab). JLCPCB publishes no silk-to-edge rule (checked
-  2026-12-07; only pad-to-silk 0.15mm and copper-to-edge 0.2mm).
+- *Two silkscreen warnings accepted.* Both are U1's outline, which runs
+  past the left edge with the overhanging antenna; silk past the outline
+  is normally just clipped (assumed, not confirmed with the fab). JLCPCB
+  publishes no silk-to-edge rule (checked 2026-12-07; only pad-to-silk
+  0.15mm and copper-to-edge 0.2mm).
 - *Tooling.* `gen/sync_pcb.py` does "Update PCB from Schematic" from the
   command line; `make check` runs `drc_check.py`, which fails on
   anything but silkscreen, schematic parity included (the check whose

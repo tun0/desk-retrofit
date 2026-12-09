@@ -87,6 +87,7 @@ desk and which come from the PSU label or the JYSK manual (README §1–§2).
 ```
 APPENDIX.md    background, rejected alternatives, phase-2 analysis
 SHOPPING_LIST.md  purchase-ready BOM, grouped by supplier
+REVIEW_BRIEF.md   brief for an independent schematic review
 enclosure/     3D-printable single open-bottom shell (OpenSCAD)
                shell.scad     <- parametric source; component_clearance is
                                   an estimate, not measured - see its own
@@ -138,6 +139,7 @@ schematics/    KiCad 7 format, symbols embedded, no external libs
                                       `make mill`/`mill-flatcam`/`verify` drive milling
 my_components/desk/   ESPHome external component (cover platform)
 desk.yaml             example ESPHome config
+tools/flatcam.sh      launcher for the local FlatCAM Evo install (`make mill-flatcam`)
 ```
 
 **Schematics are generated, not hand-edited.** Edit `schematics/gen/sch.py`

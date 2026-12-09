@@ -35,7 +35,7 @@ void DeskCover::setup() {
   // there a WiFi burst can delay a tick. Core 1 holds ESPHome's loop task,
   // at priority 1, which this task pre-empts.
   if (xTaskCreatePinnedToCore(&DeskCover::task_trampoline_, "desk_ctl", 4096,
-                              this, configMAX_PRIORITIES - 3, nullptr,
+                              this, configMAX_PRIORITIES - 3, &this->task_,
                               1) != pdPASS) {
     // No task, no kicks: the hardware keeps the drive off. Say so.
     ESP_LOGE(TAG, "control task not created");
@@ -606,6 +606,11 @@ void DeskCover::dump_config() {
   LOG_PIN("  Relay up: ", this->relay_up_);
   LOG_PIN("  Relay down: ", this->relay_down_);
   LOG_PIN("  Watchdog: ", this->wdt_pin_);
+  // Bytes never used of the 4096 (IDF counts stack in bytes); also logged
+  // again whenever a log client connects, after real moves have run.
+  if (this->task_ != nullptr)
+    ESP_LOGCONFIG(TAG, "  control task stack unused: %u bytes",
+                  static_cast<unsigned>(uxTaskGetStackHighWaterMark(this->task_)));
 }
 
 }  // namespace desk
