@@ -197,6 +197,10 @@ bare devkit, and the watchdog can be breadboarded once the 74HCT123 arrives.
   ~2.3–2.6 V at a hard stall, enough for Q5 to conduct, so only the ESP32
   resetting stops the motor) and with USB attached (USB doesn't feed the
   board's +5V, but keeps the ESP32 up while the buck's +5V browns out).
+  Also log the "Desk supply voltage" sensor against the scoped VSW, and
+  whether "stall: supply collapsed into its limit" fires before the
+  brownout on a slow stall; move `supply_fault_voltage` (20 V) if VSW
+  while running heavy sits near it.
 
 ### Later, or only if needed
 

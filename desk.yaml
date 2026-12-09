@@ -86,12 +86,14 @@ cover:
       inverted: false
     watchdog_pin: GPIO4    # KICK
     current_pin: 2         # ISENSE, ADC1_CHANNEL_1 on the S3 - ADC2 is unusable with WiFi
+    supply_pin: 7          # VSENSE, VSW / 11 (R22/R23), also ADC1
     ramp_up_ms: 500
     ramp_down_ms: 300
     settle_ms: 50
     max_run_ms: 35000
     stall_current: 1.7     # A; set from the measured PSU limit - TODO.md
     stall_ms: 300
+    supply_fault_voltage: 20  # V; check against VSW at a deliberate stall - TODO.md
 
 sensor:
   - platform: template
@@ -100,6 +102,12 @@ sensor:
     accuracy_decimals: 2
     update_interval: 1s
     lambda: 'return id(desk1).current_amps();'
+  - platform: template
+    name: "Desk supply voltage"
+    unit_of_measurement: V
+    accuracy_decimals: 1
+    update_interval: 1s
+    lambda: 'return id(desk1).supply_volts();'
 
 # The OEM rockers, read as active-low dry contacts.
 binary_sensor:

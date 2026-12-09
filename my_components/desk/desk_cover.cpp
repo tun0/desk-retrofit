@@ -110,6 +110,7 @@ void DeskCover::tick_() {
   const uint32_t in_state = now - this->state_entered_ms_;
   const float amps = this->read_current_();
   this->amps_.store(amps);
+  this->read_supply_();
   // One noisy sample must not reset the stall timer: the margin under the
   // supply limit is only ~0.1 A. Filtered signed, then the magnitude taken:
   // filtering |I| would rectify noise and zero error into a floor that can
@@ -146,6 +147,23 @@ void DeskCover::tick_() {
   if (this->adc_read_fails_ >= ADC_FAIL_TICKS && !this->fault_latched_) {
     this->fault_("current sensor read failed");
     return;
+  }
+  if (this->vsw_read_fails_ >= ADC_FAIL_TICKS && !this->fault_latched_) {
+    this->fault_("supply sensor read failed");
+    return;
+  }
+  // VSW collapsing while driving is a stall into the supply's limit
+  // (README §7.2): at full duty it drains C4 in about a millisecond, far
+  // sooner than the current rule's stall_ms, and on to a brownout. Caught
+  // here only if it falls slowly enough, as a motor slowing into the limit
+  // does; otherwise the brownout stops the desk instead (README §5).
+  if (driving && this->vsw_.load() < this->supply_fault_v_) {
+    if (++this->vsw_low_ticks_ >= SUPPLY_LOW_TICKS) {
+      this->fault_("stall: supply collapsed into its limit");
+      return;
+    }
+  } else {
+    this->vsw_low_ticks_ = 0;
   }
   // Rocker release reaches us through ESPHome's main loop. If that has
   // stalled (a blocking API call), stop rather than run on.
@@ -195,6 +213,13 @@ void DeskCover::tick_() {
       // Without current sensing the ramp has no cap (README §7.2).
       if (req != 0 && !this->adc_ok_.load()) {
         ESP_LOGE(TAG, "current sensing unavailable: move refused");
+        this->request_.store(0);
+        break;
+      }
+      // No motor supply (USB alone on the bench, or VSENSE broken): a move
+      // would ramp to full with no current and read that as a limit switch.
+      if (req != 0 && !(this->vsw_.load() >= this->supply_fault_v_)) {
+        ESP_LOGE(TAG, "supply at %.1f V: move refused", this->vsw_.load());
         this->request_.store(0);
         break;
       }
@@ -437,6 +462,28 @@ void DeskCover::setup_adc_() {
   this->adc_calibrated_ = true;
 #endif
 
+  // VSENSE on the same unit and attenuation: 29 V / 11 = 2.6 V at the pin.
+  if (this->vsw_gpio_ >= 1 && this->vsw_gpio_ <= 10 &&
+      this->vsw_gpio_ != this->adc_channel_) {
+#if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 0, 0)
+    this->vsw_ch_ = static_cast<adc_channel_t>(this->vsw_gpio_ - 1);
+    if (adc_oneshot_config_channel(this->adc_unit_, this->vsw_ch_, &chan_cfg) == ESP_OK) {
+      this->vsw_ok_ = true;
+      adc_cali_curve_fitting_config_t vsw_cali_cfg = cali_cfg;
+      vsw_cali_cfg.chan = this->vsw_ch_;
+      this->vsw_calibrated_ = adc_cali_create_scheme_curve_fitting(
+                                  &vsw_cali_cfg, &this->vsw_cali_) == ESP_OK;
+    }
+#else
+    this->vsw_ch_ = static_cast<adc1_channel_t>(this->vsw_gpio_ - 1);
+    adc1_config_channel_atten(this->vsw_ch_, ADC_ATTEN_DB_11);
+    this->vsw_ok_ = true;
+    this->vsw_calibrated_ = true;
+#endif
+  }
+  if (!this->vsw_ok_)
+    ESP_LOGE(TAG, "supply sensing unavailable: moves will be refused");
+
   if (!this->adc_calibrated_)
     ESP_LOGW(TAG, "ADC calibration unavailable - falling back to an "
                   "uncalibrated raw-count estimate");
@@ -459,43 +506,60 @@ void DeskCover::seed_zero_() {
   this->zero_mv_ = sum / 8.0f;
 }
 
-float DeskCover::read_current_() {
-  // Averaged: one S3 ADC sample is a few mV noisy (1 mV at the pin is
-  // ~8 mA), and single samples drive the ramp cap and the end-stop filter.
+// Pin millivolts on the current (vsw false) or supply channel. Averaged: one
+// S3 ADC sample is a few mV noisy (1 mV at ISENSE is ~8 mA), and single
+// samples drive the ramp cap and the end-stop filter.
+bool DeskCover::read_mv_(bool vsw, int &mv) {
   int sum = 0;
   for (int i = 0; i < ADC_AVG; i++) {
     int one = 0;
 #if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 0, 0)
     if (this->adc_unit_ == nullptr ||
-        adc_oneshot_read(this->adc_unit_, this->adc_ch_, &one) != ESP_OK) {
-      if (this->adc_read_fails_ < 255) this->adc_read_fails_++;
-      return this->amps_.load();
-    }
+        adc_oneshot_read(this->adc_unit_, vsw ? this->vsw_ch_ : this->adc_ch_,
+                         &one) != ESP_OK)
+      return false;
 #else
-    one = adc1_get_raw(this->adc_ch_);
+    one = adc1_get_raw(vsw ? this->vsw_ch_ : this->adc_ch_);
 #endif
     sum += one;
   }
   const int raw = (sum + ADC_AVG / 2) / ADC_AVG;
 
-  int mv = 0;
-  if (this->adc_calibrated_) {
+  if (vsw ? this->vsw_calibrated_ : this->adc_calibrated_) {
 #if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 0, 0)
-    if (adc_cali_raw_to_voltage(this->adc_cali_, raw, &mv) != ESP_OK) {
-      if (this->adc_read_fails_ < 255) this->adc_read_fails_++;
-      return this->amps_.load();
-    }
+    return adc_cali_raw_to_voltage(vsw ? this->vsw_cali_ : this->adc_cali_,
+                                   raw, &mv) == ESP_OK;
 #else
     mv = static_cast<int>(esp_adc_cal_raw_to_voltage(raw, &this->adc_cal_));
+    return true;
 #endif
-  } else {
-    // Uncalibrated fallback: 12-bit reading taken as a 3.3V span (the S3's
-    // real span at 12 dB is nearer 3.1V, so this reads a few % high).
-    // Less accurate than the calibrated path, but keeps the loop running
-    // rather than faulting on a chip without eFuse calibration data.
-    mv = static_cast<int>(raw * 3300.0f / 4095.0f);
   }
+  // Uncalibrated fallback: 12-bit reading taken as a 3.3V span (the S3's
+  // real span at 12 dB is nearer 3.1V, so this reads a few % high).
+  // Less accurate than the calibrated path, but keeps the loop running
+  // rather than faulting on a chip without eFuse calibration data.
+  mv = static_cast<int>(raw * 3300.0f / 4095.0f);
+  return true;
+}
 
+void DeskCover::read_supply_() {
+  if (!this->vsw_ok_)
+    return;  // vsw_ stays NaN: every move is refused
+  int mv = 0;
+  if (!this->read_mv_(true, mv)) {
+    if (this->vsw_read_fails_ < 255) this->vsw_read_fails_++;
+    return;
+  }
+  this->vsw_read_fails_ = 0;
+  this->vsw_.store(mv * (100.0f + 10.0f) / 10.0f / 1000.0f);  // R22/R23
+}
+
+float DeskCover::read_current_() {
+  int mv = 0;
+  if (!this->read_mv_(false, mv)) {
+    if (this->adc_read_fails_ < 255) this->adc_read_fails_++;
+    return this->amps_.load();
+  }
   this->adc_read_fails_ = 0;
 
   // Undo the R1(10k)/R2(20k) divider, then the ACS712ELCTR-05B's zero
@@ -628,6 +692,8 @@ void DeskCover::dump_config() {
                 static_cast<unsigned>(REST_PER_RUN));
   ESP_LOGCONFIG(TAG, "  stall at %.2f A held %u ms", this->stall_a_,
                 static_cast<unsigned>(this->stall_ms_));
+  ESP_LOGCONFIG(TAG, "  supply fault below %.1f V (GPIO%u)",
+                this->supply_fault_v_, static_cast<unsigned>(this->vsw_gpio_));
   LOG_PIN("  Relay up: ", this->relay_up_);
   LOG_PIN("  Relay down: ", this->relay_down_);
   LOG_PIN("  Watchdog: ", this->wdt_pin_);

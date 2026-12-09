@@ -1387,6 +1387,23 @@ Both get settled by the current traces in §8.2. Those traces are also the
 prerequisite for the dI/dt-against-baseline detector that APPENDIX §1.1
 recommends, which is what should eventually replace this rule.
 
+**The supply voltage backs up the stall rule.** VSENSE (R22/R23, VSW / 11
+on GPIO7) is read every tick like the current. In any driving state, VSW
+under `supply_fault_voltage` (20 V) for two ticks faults: the supply has
+gone into its limit, which at full duty means a stall, and unlike the
+current it does not depend on U4, whose ratiometric zero sags with +5V
+as the rail collapses. It catches a motor slowing into the limit, and a
+hard stall whenever the ESP32 stays up through it (USB attached, or its
+brownout detector not tripping), which is exactly when §5 has Q5 sitting
+half on. Otherwise a hard stall drains C4 in about a millisecond and
+browns the board out first (§5), which stops the desk anyway. 20 V sits above U5's ~7 V dropout
+and well below the ~29 V a running desk holds; the deliberate-stall bench
+test (TODO) checks it. `IDLE` also refuses a move with VSW under the
+threshold: with no motor supply (USB alone on the bench) a move would ramp
+to full with no current and read that as a limit switch. A failed VSENSE
+read faults like a failed current read; a channel that never set up
+refuses every move.
+
 **A late tick faults.** If more than 40 ms passed since the last rising kick
 edge (the only edge that retriggers U2; eight ticks; the watchdog times out at
 ~100 ms), the hardware may already have cut
@@ -1453,8 +1470,9 @@ coarse for the current cap) and the ramp down at least 50 ms; `settle_ms`
 is 50–500 ms (a reboot blocks ESPHome's loop for up to 4× it and an OTA
 start for up to `ramp_down_ms` + 4× it, 4 s at the ceilings, against its
 5 s task watchdog), `stall_current` 0.5–1.8 A, `stall_ms` 50–2000 ms (a
-blocked ramp sits at the cap for `stall_ms` + `ramp_up_ms`). `current_pin` is an ADC1
-GPIO, neither inverted nor pulled, and a pin schema, so ESPHome's pin-reuse
+blocked ramp sits at the cap for `stall_ms` + `ramp_up_ms`),
+`supply_fault_voltage` 8–26 V. `current_pin` and `supply_pin` are ADC1
+GPIOs, neither inverted nor pulled, and a pin schema, so ESPHome's pin-reuse
 check covers it. `RAMPING` is bounded by `max_run_ms`
 like `RUNNING`. The API is encrypted and OTA needs a
 password, both from `secrets.yaml`. If the ADC fails to set up, moves are

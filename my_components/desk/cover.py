@@ -34,6 +34,8 @@ CONF_RELAY_UP = "relay_up"
 CONF_RELAY_DOWN = "relay_down"
 CONF_WATCHDOG_PIN = "watchdog_pin"
 CONF_CURRENT_PIN = "current_pin"
+CONF_SUPPLY_PIN = "supply_pin"
+CONF_SUPPLY_FAULT_V = "supply_fault_voltage"
 CONF_RAMP_UP_MS = "ramp_up_ms"
 CONF_RAMP_DOWN_MS = "ramp_down_ms"
 CONF_SETTLE_MS = "settle_ms"
@@ -58,7 +60,7 @@ def _not_inverted(value):
 OUTPUT_PIN = cv.All(pins.internal_gpio_output_pin_schema, _not_inverted)
 
 
-def _current_pin(value):
+def _adc1_pin(value):
     # A pin schema rather than a bare number, so ESPHome's pin-reuse check
     # sees it. ADC1 only (GPIO1-10 on the S3): ADC2 is unusable with WiFi on.
     conf = pins.internal_gpio_input_pin_schema(value)
@@ -67,7 +69,7 @@ def _current_pin(value):
     if conf.get(CONF_INVERTED) or conf[CONF_MODE].get(CONF_PULLUP) or conf[
         CONF_MODE
     ].get(CONF_PULLDOWN):
-        raise cv.Invalid("must not be inverted or pulled: it reads U4's output")
+        raise cv.Invalid("must not be inverted or pulled: it reads an analog voltage")
     return conf
 
 CONFIG_SCHEMA = (
@@ -78,7 +80,8 @@ CONFIG_SCHEMA = (
             cv.Required(CONF_RELAY_UP): OUTPUT_PIN,
             cv.Required(CONF_RELAY_DOWN): OUTPUT_PIN,
             cv.Required(CONF_WATCHDOG_PIN): OUTPUT_PIN,
-            cv.Required(CONF_CURRENT_PIN): _current_pin,
+            cv.Required(CONF_CURRENT_PIN): _adc1_pin,
+            cv.Required(CONF_SUPPLY_PIN): _adc1_pin,
             # motion
             # Floors: a faster ramp up takes duty steps too coarse for the
             # current cap to hold (README §7.2); settle_ms is the relay
@@ -103,6 +106,10 @@ CONFIG_SCHEMA = (
             # A blocked ramp sits at the cap for stall_ms + ramp_up_ms before
             # it faults: C4's ripple rating allows seconds, not tens of them.
             cv.Optional(CONF_STALL_MS, default=300): cv.int_range(min=50, max=2000),
+            # VSW below this while driving is a stall into the supply's
+            # limit (README §7.2). Above U5's ~7 V dropout so the firmware
+            # still runs to see it; below the ~29 V a running desk holds.
+            cv.Optional(CONF_SUPPLY_FAULT_V, default=20.0): cv.float_range(min=8.0, max=26.0),
         }
     ).extend(cv.COMPONENT_SCHEMA)
 )
@@ -154,6 +161,8 @@ async def to_code(config):
         cg.add(setter(pin))
 
     cg.add(var.set_current_channel(config[CONF_CURRENT_PIN][CONF_NUMBER]))
+    cg.add(var.set_supply_channel(config[CONF_SUPPLY_PIN][CONF_NUMBER]))
+    cg.add(var.set_supply_fault_v(config[CONF_SUPPLY_FAULT_V]))
     # Lets the desk stop before an OTA's flash erase stalls the control task.
     if "ota" in CORE.loaded_integrations:
         ota.request_ota_state_listeners()

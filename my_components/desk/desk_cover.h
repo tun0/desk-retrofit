@@ -1,6 +1,7 @@
 #pragma once
 
 #include <atomic>
+#include <cmath>
 
 #include "esphome/core/component.h"
 #include "esphome/core/hal.h"
@@ -70,6 +71,8 @@ class DeskCover : public cover::Cover,
   void set_relay_down(GPIOPin *p) { this->relay_down_ = p; }
   void set_watchdog_pin(GPIOPin *p) { this->wdt_pin_ = p; }
   void set_current_channel(uint8_t ch) { this->adc_channel_ = ch; }
+  void set_supply_channel(uint8_t gpio) { this->vsw_gpio_ = gpio; }
+  void set_supply_fault_v(float v) { this->supply_fault_v_ = v; }
   void set_ramp_ms(uint32_t up, uint32_t down) {
     this->ramp_up_ms_ = up;
     this->ramp_down_ms_ = down;
@@ -83,6 +86,7 @@ class DeskCover : public cover::Cover,
 
   // Telemetry for the YAML side (sensors, display, logging).
   float current_amps() const { return this->amps_.load(); }
+  float supply_volts() const { return this->vsw_.load(); }
   uint8_t state_id() const {
     return static_cast<uint8_t>(this->state_.load());
   }
@@ -97,6 +101,8 @@ class DeskCover : public cover::Cover,
   void setup_adc_();
   void seed_zero_();
   float read_current_();
+  void read_supply_();
+  bool read_mv_(bool vsw, int &mv);
   void enter_(DeskState s);
   void fault_(const char *why);
   bool wait_idle_(uint32_t max_ms);
@@ -130,6 +136,10 @@ class DeskCover : public cover::Cover,
   // offset ~+/-40, a 5% R1/R2 ratio ~+/-83, ADC +/-50 at the pin = +/-75:
   // ~323 mV.
   static constexpr float ZERO_RANGE_MV = 350.0f;
+  // Consecutive ticks with VSW under supply_fault_v_ before a driving
+  // state faults: debounces one noisy sample, still well inside the ~1 ms
+  // it takes a hard stall to drain C4.
+  static constexpr uint8_t SUPPLY_LOW_TICKS = 2;
   // Brake current below this counts as decayed before a relay may close.
   static constexpr float DECAYED_A = 0.3f;
   // Consecutive failed ADC reads (5 ms each) before faulting.
@@ -164,6 +174,19 @@ class DeskCover : public cover::Cover,
   adc1_channel_t adc_ch_{ADC1_CHANNEL_0};
 #endif
   bool adc_calibrated_{false};
+  // VSENSE: VSW / 11 (R22/R23) on a second ADC1 channel.
+  uint8_t vsw_gpio_{0};
+  float supply_fault_v_{20.0f};
+#if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 0, 0)
+  adc_cali_handle_t vsw_cali_{nullptr};
+  adc_channel_t vsw_ch_{ADC_CHANNEL_0};
+#else
+  adc1_channel_t vsw_ch_{ADC1_CHANNEL_0};
+#endif
+  bool vsw_calibrated_{false};
+  bool vsw_ok_{false};          // channel set up (setup only, then read-only)
+  uint8_t vsw_read_fails_{0};   // control task only
+  uint8_t vsw_low_ticks_{0};    // control task only
   std::atomic<bool> adc_ok_{false};  // unit and channel set up
   uint8_t adc_read_fails_{0};  // control task (and setup) only
 
@@ -174,6 +197,7 @@ class DeskCover : public cover::Cover,
   // Written by the control task, read by the ESPHome loop.
   std::atomic<DeskState> state_{DeskState::IDLE};
   std::atomic<float> amps_{0.0f};
+  std::atomic<float> vsw_{NAN};  // supply after D8, volts
   // The only position knowledge phase 1 has: the bottom limit switch.
   // Dead reckoning was dropped as too unreliable - README §7.3.
   std::atomic<bool> at_bottom_{false};
