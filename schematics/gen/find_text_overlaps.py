@@ -19,12 +19,17 @@ AREA = (12.5, 828.5, 12.5, 581.5)
 TITLE = (720.0, 550.0)
 
 TOKEN = re.compile(r'<g class="stroked-text"><desc>(.*?)</desc>'
-                   r'|<path d="([^"]*)"|(</g>)', re.S)
+                   r'|<path\b[^>]*?\sd="([^"]*)"|(</g>)', re.S)
 
 
 def _points(d):
-    return [tuple(map(float, p)) for p in
-            re.findall(r"[ML]\s*([-\d.]+)\s+([-\d.]+)", d)]
+    # Wires come as "M x y L x y"; symbol bodies as "M x,y x,y ... Z"
+    # (closed: Z joins back to the first point).
+    pts = [tuple(map(float, p)) for p in
+           re.findall(r"(-?\d+\.?\d*)[\s,]+(-?\d+\.?\d*)", d)]
+    if pts and d.rstrip().endswith("Z"):
+        pts.append(pts[0])
+    return pts
 
 
 def _in_area(x, y):

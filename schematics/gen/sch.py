@@ -224,46 +224,57 @@ pins = {k: s.pin("U1", k) for k in OUT}
 # (the mirror of its left-side default), matching a stub that arrives
 # from the right. Without it the wire runs into the label's flat back
 # edge instead of its point.
-STUB_LEN = 20.0
+STUB_LEN = 20.32
 # ISENSE isn't in this list - see the current-sense divider below, which
 # wires straight to U2's own pin instead of a uniform stub+label.
 # SDA/SCL aren't in either list: TB3 is wired straight to their pins
 # (see the ToF section).
 RIGHT_SIDE = (PIN["KICK"], PIN["DIR_A"], PIN["SW_UP"], PIN["SW_DN"])
 LEFT_SIDE = (PIN["DIR_B"], PIN["PWM"])
-# KICK and the drive lines reach U2/U3 through a 1k each (see the SERIES
-# block below), so their stubs carry the GPIO-side net, "<name>_IO".
-SERIES = ("KICK", "DIR_A", "DIR_B", "PWM")
+SERIES = ("KICK", "DIR_A", "DIR_B", "PWM")  # 1k each, see below
+
+# KICK and the drive lines get their 1k inline on the stub: GPIO side
+# named "<name>_IO" by a local label next to the pin, U2/U3 side by the
+# glabel. With USB alone the devkit's GPIOs still drive while this
+# board's +5V is dead: straight into U2/U3 that pushes current through
+# their input clamp diodes (74HCT123/08: +/-20 mA abs max) and half-powers
+# +5V. 1k limits it to ~3 mA; HCT inputs draw nothing, so the levels don't
+# move (DIR/PWM: 3.0V across the 10k pull-downs, above VIH 2.0V).
+# KICK/DIR_A and DIR_B/PWM sit on adjacent pins, so each pair's text goes
+# on its outer side, ref and value on one row.
+SERIES_REF = {"KICK": "R14", "DIR_A": "R15", "DIR_B": "R16", "PWM": "R17"}
+OUTER_UP = {PIN["KICK"]: True, PIN["DIR_A"]: False,
+            PIN["DIR_B"]: True, PIN["PWM"]: False}
 
 
-def stub_name(num):
-    return OUT[num] + "_IO" if OUT[num] in SERIES else OUT[num]
+def stub(num, side):
+    p = pins[num]
+    x = p[0] + side * STUB_LEN
+    angle = 0 if side > 0 else 180
+    name = OUT[num]
+    if name not in SERIES:
+        s.wire(p, (x, p[1]))
+        s.glabel(name, x, p[1], angle=angle)
+        return
+    ref = SERIES_REF[name]
+    rx = p[0] + side * 15.24
+    ty = p[1] + (-2.54 if OUTER_UP[num] else 2.54)
+    # Pin 1 on the GPIO side on both sides of U1, as on the board.
+    s.place(R_, ref, "1k", rx, p[1], angle=90 if side > 0 else 270,
+            ref_at=(rx - 2.54, ty), val_at=(rx + 2.54, ty), justify="")
+    near, far = sorted((s.pin(ref, "1"), s.pin(ref, "2")),
+                       key=lambda q: abs(q[0] - p[0]))
+    s.wire(p, near)
+    s.label(name + "_IO", p[0] + side * 1.27 if side > 0 else near[0] + 1.27,
+            p[1])
+    s.wire(far, (x, p[1]))
+    s.glabel(name, x, p[1], angle=angle)
 
 
 for num in RIGHT_SIDE:
-    p = pins[num]
-    x = p[0] + STUB_LEN
-    s.wire(p, (x, p[1]))
-    s.glabel(stub_name(num), x, p[1])
+    stub(num, 1)
 for num in LEFT_SIDE:
-    p = pins[num]
-    x = p[0] - STUB_LEN
-    s.wire(p, (x, p[1]))
-    s.glabel(stub_name(num), x, p[1], angle=180)
-
-# With the devkit on USB alone, this board's +5V is unpowered but the
-# GPIOs still drive: straight into U2/U3 that pushes current through their
-# input clamp diodes (74HCT123/08: +/-20 mA abs max) and half-powers +5V.
-# 1k limits it to ~3 mA; HCT inputs draw nothing, so the levels don't move
-# (DIR/PWM: 3.0V across the 10k pull-downs, above VIH 2.0V).
-s.note("series 1k: USB-only power can't back-feed U2/U3", 104.14, 220.98, 1.5)
-for i, (name, ref) in enumerate(zip(SERIES, ("R14", "R15", "R16", "R17"))):
-    y = 228.6 + i * 10.16
-    s.glabel(name + "_IO", 109.22, y, angle=180)
-    s.place(R_, ref, "1k", 120.65, y, angle=90, **hres_text(120.65, y))
-    s.wire((109.22, y), s.pin(ref, "1"))
-    s.wire(s.pin(ref, "2"), (132.08, y))
-    s.glabel(name, 132.08, y)
+    stub(num, -1)
 
 # MODE is unused, same as most of this part's other 30-odd pins - no
 # stub or "spare" label, that only made sense when this pin was one of
@@ -371,7 +382,6 @@ for num, rs, tref, jn in ((PIN["SW_UP"], "R3", "TB1", "1"),
     p = jpsns2_pins[num]
     nx = NODEX[num]
     s.wire(p, (nx, p[1]))
-    s.junction((nx, p[1]))
     # R4's row is below R3's, so its text goes under it, not across
     # R3's wire.
     # Both in R3's column, a straight wire on to TB1.
@@ -629,7 +639,7 @@ s.wire(c3_r, r3_lo)
 # D10: if +5V collapses fast (D9 failing short), C1 would discharge into
 # RCext through U2's input structure; NXP's datasheet asks for a diode
 # from RCext to VCC for that.
-D10X = R3X + 5.08
+D10X = R3X + 7.62  # clear of R7's ref and value
 s.place(DH, "D10", "BAT85", D10X, ROW_Y - 3.81, angle=270,
         **vtext(D10X, ROW_Y - 3.81, dx=2.54))
 d10_k, d10_a = s.pin("D10", "1"), s.pin("D10", "2")
@@ -810,7 +820,7 @@ s.wire(q4_c, (q4_c[0], q4_c[1] - 3.81))
 tap(q4_c[0], q4_c[1] - 3.81, V5)
 # C9 sits at Q1's collector on the board: the gate-charge pulse otherwise
 # returns through ~70mm of +5V track from C5.
-C9X = q4_c[0] - 7.62
+C9X = q4_c[0] - 10.16  # its text clear of Q1's +5V
 s.place(C_, "C9", "100n", C9X, q4_c[1] - 7.62)
 s.wire(s.pin("C9", "1"), (C9X, q4_c[1] - 12.7))
 tap(C9X, q4_c[1] - 12.7, V5)
@@ -1151,7 +1161,7 @@ D1X = j2_vsw[0] + GAP
 # angle=270: TVS's real symbol has horizontal pins natively (see
 # symbols.py) - rotated here so pin 1 lands on the SY rail and pin 2
 # drops straight to GND_Y, same shunt-to-ground topology as before.
-s.place(TVS, "D4", "36V bidir", D1X, SY + 3.81, angle=270,
+s.place(TVS, "D4", "P6KE36CA", D1X, SY + 3.81, angle=270,
         **vtext(D1X, SY + 3.81))
 # D8: series Schottky, reverse-polarity protection. TB5 is a pigtail
 # terminal, so a swapped supply pair would otherwise put -29 V on every

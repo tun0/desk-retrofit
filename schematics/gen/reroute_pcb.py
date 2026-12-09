@@ -119,7 +119,7 @@ POWER_TO_LOGIC_MM = 1.0
 # through a firmware hang (CLAUDE.md invariant 1). Keep the gated nets
 # apart from both (desk.kicad_dru). Against every net, U3's pin rows
 # become walls and the board doesn't route.
-UNGATED_NETS = ("KICK_IO", "DIR_A_IO", "DIR_B_IO", "PWM_IO",
+UNGATED_NETS = ("/KICK_IO", "/DIR_A_IO", "/DIR_B_IO", "/PWM_IO",
                 "KICK", "DIR_A", "DIR_B", "PWM")
 GATED_NETS = ("/WDOG", "Net-(Q3-G)", "Net-(Q4-G)", "Net-(R11-Pad1)")
 GATE_BYPASS_MM = 0.5

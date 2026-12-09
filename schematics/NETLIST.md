@@ -19,7 +19,7 @@ substitute for `gen/sch.py`, which is the actual source of truth.
 |---|---|---|
 | PSU1 | 29V 1.8A 52W (via motor housing) | wall supply, current-limiting |
 | D8 | SB560 | reverse-polarity protection: series Schottky, A on `VIN` (TB5.1), K on `VSW`. Same part as D1/D7 |
-| D4 | 36V bidir | TVS, input transient protection; no fuse fitted, see README 6.1 |
+| D4 | P6KE36CA | TVS (36V bidirectional), input transient protection; no fuse fitted, see README 6.1 |
 | D9 | P6KE6.8CA | TVS across +5V: clamps 29V reaching the rail (U5 bridge, shorted switch or open FB) until it fails short, README 6.5 |
 | C4 | 220u 63V low-ESR | input bulk cap; 63 V clears D4's clamp, low-ESR for the motor PWM's ripple, which the firmware's current cap keeps near its rating for at most a few seconds (README 7.2) |
 | U5 | LM2576HVS-5.0 29V-5V | buck regulator, SMD (TO-263-5) - the true through-hole HV part wasn't sourceable, see README 6.5; real part is base symbol LM2596T-12, a pin-compatible non-HV placeholder for the library's own missing HV/SMD variant, see `gen/symbols.py` |
@@ -168,11 +168,11 @@ reset pull-up, GPIO40/MTDO is driven high in USB download boot).
 | 44 | (GND) | - | open: keeps copper off the antenna (README §6.5) |
 | 2 | (3V3) | +3V3 | source for TB2/handset feed |
 | 1 | (3V3) | - | open: keeps copper off the antenna (README §6.5) |
-| 5 | GPIO5 | DIR_A_IO | R15 → `DIR_A`: R8.1, U3.2 (gate A input) |
-| 38 | GPIO41 | DIR_B_IO | R16 → `DIR_B`: R9.1, U3.5 (gate B input) |
-| 39 | GPIO42 | PWM_IO | R17 → `PWM`: R10.1, U3.10 (gate C input) |
+| 5 | GPIO5 | /DIR_A_IO | R15 → `DIR_A`: R8.1, U3.2 (gate A input) |
+| 38 | GPIO41 | /DIR_B_IO | R16 → `DIR_B`: R9.1, U3.5 (gate B input) |
+| 39 | GPIO42 | /PWM_IO | R17 → `PWM`: R10.1, U3.10 (gate C input) |
 | 12 | GPIO8 | - | unconnected (spare) |
-| 4 | GPIO4 | KICK_IO | R14 → `KICK`: U2.2 (monostable B, rising-edge trigger input), R12.1 |
+| 4 | GPIO4 | /KICK_IO | R14 → `KICK`: U2.2 (monostable B, rising-edge trigger input), R12.1 |
 | 40 | GPIO2 | ISENSE | R1.2, R2.1 (divider midpoint), C8.1 |
 | 18 | GPIO12 | - | unconnected (spare) |
 | 19 | GPIO13 | - | unconnected (spare) |

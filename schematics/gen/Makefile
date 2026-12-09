@@ -10,7 +10,7 @@ FLATCAM := $(abspath ../../tools/flatcam.sh)
 MILL_TCL := mill.generated.tcl
 PCB2GCODE := $(abspath ../../tools/pcb2gcode-src/build/pcb2gcode)
 
-CHECKS := find_shorts.py find_diagonals.py find_crossings.py find_body_crossings.py find_text_overlaps.py find_wire_lengths.py
+CHECKS := find_shorts.py find_diagonals.py find_crossings.py find_body_crossings.py find_text_overlaps.py find_wire_lengths.py find_junctions.py
 
 .PHONY: all clean check fab gerbers mill mill-pcb2gcode mill-flatcam verify
 .PRECIOUS: $(SCH)
