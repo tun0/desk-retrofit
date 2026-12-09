@@ -1125,8 +1125,9 @@ why:
   logic rule above it gets as a class-pair clearance.
 - *Terminal labels and revision mark.* Six identical blocks, and 29V on
   TB1/TB2/TB3/TB6 kills the board, so each block says what its pins carry,
-  left to right as seen from the top ("+29V GND", "M1 M2", "GND 3V3",
-  "SDA SCL", "HB HA"), centred on its own pins. The 2mm between the top
+  left to right as seen from the top ("+29V GND", "M2 M1", "GND 3V3",
+  "SDA SCL", "HB HA"), centred on its own pins. TB4 reads M2 M1 because
+  that order routes without a via; the pigtail follows the label. The 2mm between the top
   row and the devkit header is there for those labels. A label (or a
   terminal block's reference) may displace a GND stitching via. "desk-retrofit
   rev 2" on the back silkscreen tells this board from the first one (on
@@ -1416,8 +1417,9 @@ password, both from `secrets.yaml`. If the ADC fails to set up, moves are
 refused: without current sensing the ramp has no cap.
 
 **Remote moves stop when the link drops.** A move started from Home
-Assistant has no hold-to-run, so `desk.yaml` stops it when the last API
-client disconnects (a log viewer closing alone doesn't) or WiFi drops
+Assistant has no hold-to-run, so `desk.yaml` stops it when no
+state-subscribed API client (Home Assistant) is left, whatever log viewers
+stay connected, or when WiFi drops
 (`stop_move()`, which unlike a cover stop does not clear a fault). A move a held rocker drives carries on. Both rockers
 held stops the desk, like the stock wiring, instead of the last press
 reversing it.

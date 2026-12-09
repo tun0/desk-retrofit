@@ -38,14 +38,17 @@ api:
   encryption:
     key: !secret home_assistant_key
   # A move started from Home Assistant has no hold-to-run: if the link
-  # drops, nothing could stop it short of the end stop or a stall. Only
-  # when no client is left (a log viewer closing doesn't count), and a move
+  # drops, nothing could stop it short of the end stop or a stall. Stop
+  # when no state-subscribed client (Home Assistant) is left: a log viewer
+  # closing doesn't stop it, and one left open doesn't keep it going. A move
   # a held rocker is driving carries on.
   on_client_disconnected:
     - if:
         condition:
           and:
-            - not: api.connected
+            - not:
+                api.connected:
+                  state_subscription_only: true
             - binary_sensor.is_off: rocker_up
             - binary_sensor.is_off: rocker_down
         then:

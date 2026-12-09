@@ -1061,7 +1061,9 @@ ip_plus = s.pin("U4", "1")
 # change: same reasoning J2 always had for sitting here (above and to
 # the right of U5, ample room, MOT_1/MOT_2 each get their own column on
 # the way up).
-s.place(TERM2, "TB4", "motor pair", 559.74, 119.05)
+# Mirrored about pin 1, so one pitch lower to keep the body where it was.
+s.place(TERM2, "TB4", "motor pair", 559.74, 119.05 + 2.54, mirror="x",
+        ref_at=(559.74, 116.84), val_at=(559.74, 124.46))
 # mirror="y": TB2's wire goes right (into the SUPPLY chain), not left -
 # unmirrored, its pins (and so its body) would sit on the wrong side,
 # putting that wire through TB2 itself instead of clear of it. Moved
@@ -1070,9 +1072,10 @@ s.place(TERM2, "TB4", "motor pair", 559.74, 119.05)
 # no longer one physical part, no reason to sit that close.
 s.place(TERM2, "TB5", "supply pair", 605.07, 119.05, mirror="y")
 # MOT_n is circuit n (README 1.6, which matches Molex's own numbering
-# and so the plug's pin numbers). The pigtail runs top pin to top pin,
-# so TB4 (freely swappable) follows.
-j2_mota, j2_motb = s.pin("TB4", "2"), s.pin("TB4", "1")
+# and so the plug's pin numbers). TB4's order is free (the pigtail is
+# wired by its silkscreen label): MOT_2 on pin 1 saves the board's only
+# signal via.
+j2_mota, j2_motb = s.pin("TB4", "1"), s.pin("TB4", "2")  # mirrored: pin 1 below
 j2_vsw, j2_gnd = s.pin("TB5", "1"), s.pin("TB5", "2")
 s.wire(pk1, (pk1[0], j2_motb[1]), j2_motb)
 s.wire(ip_plus, (ip_plus[0], j2_mota[1]), j2_mota)
