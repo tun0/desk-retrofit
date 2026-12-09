@@ -234,6 +234,7 @@ def main():
         # What each terminal block carries, before any reference claims the
         # space: six identical blocks, and 29V on the wrong one kills the
         # board. Pins in left-to-right order seen from the top.
+        stacked = {}
         for ref, label in LABELS.items():
             fp = byref[ref]
             pins = sorted(pad_nets[ref])
@@ -254,6 +255,17 @@ def main():
                 failed.append(f"{ref} label")
                 continue
             drop_under(bbox_geom(lbl.GetBoundingBox()), ref)
+            # The reference goes on the label's far side from the block,
+            # centred like it, so the row reads block / pins / name.
+            lb = lbl.GetBoundingBox()
+            below = mm(lb.GetCenter().y) > mm(cy.GetCenter().y)
+            ly = mm(lb.GetBottom()) if below else mm(lb.GetTop())
+
+            def ref_cands(size, px=px, ly=ly, below=below):
+                h = 0.85 * size + 0.3
+                y = ly + h if below else ly - h
+                return [(px + dx, y, 0) for dx in (0, -0.5, 0.5, -1.0, 1.0)]
+            stacked[ref] = ref_cands
         # Most constrained first: count each part's beside-the-body spots on
         # an empty board, so a part with few options picks before its
         # neighbours take them. Ties go to the bigger part.
@@ -282,7 +294,11 @@ def main():
                 if not put(fp.Reference(), fp, around(fp), unders=(True,)):
                     failed.append(ref)
                 continue
-            ok = ref not in LABELS and put(fp.Reference(), fp, around(fp), unders=(False,))
+            ok = False
+            if ref in stacked and put(fp.Reference(), fp, stacked[ref], obs=fixed, unders=(False,)):
+                ok = True
+                drop_under(bbox_geom(fp.Reference().GetBoundingBox()), ref)
+            ok = ok or (ref not in LABELS and put(fp.Reference(), fp, around(fp), unders=(False,)))
             if not ok and put(fp.Reference(), fp, around(fp), obs=fixed, unders=(False,)):
                 ok = True
                 drop_under(bbox_geom(fp.Reference().GetBoundingBox()), ref)

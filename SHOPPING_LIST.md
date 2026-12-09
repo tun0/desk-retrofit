@@ -27,6 +27,7 @@ Board revision 2 reuses every part of the assembled revision-1 board (README §5
 - [x] 220µF, ≥10V — qty 1 (C5) — superseded in board revision 2, see next line
 - [x] 470µF, ≥10V — qty 1 (C5, above the LM2576's ~234 µF stability minimum). Covered by the TME order's capacitor stock: Samwha `RD1V477M10016BB` ×3, 470 µF 35 V, 10×16 mm, 5 mm pitch (the board footprint matches). General-purpose rather than low-ESR, which the LM2576 tolerates.
 - [x] 2.2µF — qty 1 (C1). Must be X7R (or film): it sets the ~100 ms watchdog, and a Y5V/Z5U can lose most of its capacitance. Check the part in hand (TODO).
+- [ ] 2.2µF ceramic, X7R, ≥10V, 5 mm pitch, body ≤3.5 mm thick — qty 1 (C1). The part on hand turned out to be a 2.2µF 50V aluminium electrolytic: too tall for under the devkit, polarised, and its leakage lengthens the watchdog timeout.
 - [x] 100nF (0.1µF), ≥10V — qty 1 (C2)
 - [x] 100nF (0.1µF) ceramic, ≥10V — qty 2 (C6, C7: U2/U3 decoupling, board revision 2). From the AliExpress ceramic assortment already on hand, same as C2/C3 — nothing to order.
 - [x] 1nF — qty 1 (C3) — superseded in board revision 2, see next line
@@ -86,7 +87,7 @@ Board revision 2 reuses every part of the assembled revision-1 board (README §5
 
 - [x] ESP32-S3-DevKitC — qty 1 (U1). Row spacing 25.4mm (1"): confirmed, the unit seated in revision 1's headers.
 - [x] 2× 2.54mm-pitch female header, 1×22 position (sockets U1) — covered by inventory.
-- [ ] 2× 2.54mm male-pin spacer strip, 1×22 (between the devkit and its sockets), if the measured header height leaves parts under the devkit short of clearance: README §6.5 budgets ~11 mm as 8.5 mm female header plus a 2.5 mm spacer. Measure first (TODO.md).
+- [x] 2× 2.54mm male-pin spacer strip, 1×22 (between the devkit and its sockets), if the measured header height leaves parts under the devkit short of clearance: README §6.5 budgets ~11 mm as 8.5 mm female header plus a 2.5 mm spacer. Measure first (TODO.md). Not needed: the headers in hand give 11.2 mm.
 
 ## Connectors (Molex Mini-Fit Jr., 4-circuit)
 
@@ -99,7 +100,7 @@ Also needed: crimp tool, wire for the two pigtails + coupler (20-22 AWG).
 
 ## PCB / CNC
 
-- [ ] PCB, revision 2: 86×99 mm, 2-layer, from a fab (JLCPCB or similar), gerbers from `make fab` in `schematics/gen/`. Not yet ordered (see TODO.md for what to check first).
+- [ ] PCB, revision 2: 100×100 mm, 2-layer, from a fab (JLCPCB or similar), gerbers from `make fab` in `schematics/gen/`. Not yet ordered (see TODO.md for what to check first).
 - [ ] 70×100mm copper-clad blank, double-sided, 1.5mm, pre-cut to size (no separate cutout pass, see mill.tcl) — only for a single-sided milled variant, which needs its own placement (TODO.md); not for the revision-2 fab board. ASIN `B07RFRVTGB` is a 150×100mm sheet, so it needs re-sourcing at this size.
 - [ ] CNC V-bit, 1/8" shank, 15° — Genmitsu `70V15` (Amazon.nl `B07P99C2FH`) — milled variant only, as above
 - [x] End mill set, 10pcs, 0.8-3mm, 1/8" shank — Genmitsu Nano Blue Coat (Amazon.nl `B07P7LGQJ6`) — ordered; originally for the (now-removed) cutout pass, repurposed as the single bit for drilling all hole diameters via circular toolpaths (see mill.tcl) - the 6 vias that were smaller than this set's 0.8mm minimum were widened to 0.8mm in the design instead of sourcing a separate small bit

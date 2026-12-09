@@ -861,7 +861,7 @@ Rough EUR incl. BTW, Netherlands. Prices are budgeting figures, not quotes.
 | Passives | resistors, caps | €4–8 |
 | 6x 2-position screw terminal | 2.54mm pitch, board-side termination (TB1–TB6) — see §6.4. Degson `DG308-2.54-02P-14-00A(H)`: 6 A (UL) / 8 A (IEC), so TB4/TB5 at 1.8 A are fine. Clamping range 0.5–1 mm²; thinner pigtail wire needs a ferrule or a folded-back end | €2–4 |
 | Mini-Fit Jr. housings + terminals | 2 mating pairs, each now on a short pigtail off the board rather than a board-mount connector — see §6.4 | €3–6 |
-| PCB, 86×99mm 2-layer, from a fab (revision 2) | laid out, not yet ordered — see §6.5 | €5–10 |
+| PCB, 100×100mm 2-layer, from a fab (revision 2) | laid out, not yet ordered — see §6.5 | €5–10 |
 | **Total** | | **€25–100** |
 
 Phase 2 adds ~€15–25 for a VL53L1X carrier and bracket. Sourcing detail
@@ -973,7 +973,7 @@ never needing a crimp tool during board assembly or rework.
 
 ### 6.5 This design is deliberately all through-hole
 
-A hand-soldered 2-layer fab PCB (`schematics/desk.kicad_pcb`), 86×99mm,
+A hand-soldered 2-layer fab PCB (`schematics/desk.kicad_pcb`), 100×100mm,
 laid out but not yet ordered (see "Revision 2 layout" below).
 Through-hole only, because there is no reflow equipment.
 Every substitution should preserve that, not just match electrically.
@@ -1022,36 +1022,38 @@ chip needs the two parts a carrier board would provide, per Allegro's
 application circuit: a VCC bypass (C2, 100n) and a FILTER cap (C3, 47n,
 ~2 kHz with the internal ~1.7k) - see NETLIST.md.
 
-**Revision 2 layout.** An 86×99mm fab board. The size is for the 1mm
-29V-to-logic clearance (*Fab rules* below): the rule pushes logic tracks out
-of the power area, and on a smaller board Freerouting leaves nets under
-the devkit unrouted. The devkit sits against the right edge, so its USB-C
-sockets end at the board edge; that puts its antenna mid-width, with a
-~20mm copper-free strip from the antenna to the left edge (below). The
-parts below it are spread over the full width, with a few millimetres
-between neighbours for soldering and probing. Both sides stay within 100mm, JLCPCB's cheapest size tier. Design points, and
+**Revision 2 layout.** A 100×100mm fab board (99.9mm a side, inside
+JLCPCB's cheapest size tier). It needs the room for two things: the 1mm
+29V-to-logic clearance (*Fab rules* below), which pushes logic tracks out
+of the power area, and assembly room: part courtyards keep at least 1mm
+apart outside the devkit and 0.5mm under it, for soldering and probing.
+The devkit sits in the top-left corner with its antenna hanging past the
+left edge, so nothing on the board is near the antenna and no board area
+is lost to a copper-free strip. Its USB-C sockets then face into the board,
+about 58mm from the left edge, 13–15mm above it on the headers; only tall
+parts could block a plug there, so the lane in front of them holds only
+low ones (that resistor block, C8, tracks). A 4mm channel above the devkit's top header
+row carries the tracks from that row to the terminal blocks. Design points, and
 why:
 
 - *Low parts sit under the devkit.* U2, U3 (socketed DIPs), horizontal
   resistors and ceramic discs sit between its header rows. The devkit
   footprint's courtyard covers only the two header strips and the antenna
-  end, so DRC allows this. Height budget: ~11mm from board to devkit
-  underside (8.5mm female header plus a 2.5mm male-pin spacer), so parts
-  there must stay under ~9.5mm. **Inferred from typical header heights,
-  not measured on the headers in hand: measure before ordering.** A
-  socketed DIP is ~8mm. No copper pour under the antenna, and none from
+  end, so DRC allows this. Height budget: 11.2mm from board to devkit
+  underside, measured on the female headers in hand (no spacer), so parts
+  there must stay under ~10mm. A socketed U2/U3 measures under 8mm. No copper pour under the antenna, and none from
   its tip to the board edge it points at or over the first header row either
   (`reroute_pcb.py` extends the footprint's keepout), and none in a strip
   under 12mm wide between the antenna and a side edge, which would only be
-  a ground arm alongside it (here the top-left corner, so the clear area
-  runs to the top edge too). So the antenna isn't ringed by ground, and no
-  track either. That row's pins, 1 (3V3) and 44
+  a ground arm alongside it. With the antenna past the left edge, that
+  leaves a ~3mm strip along the left edge, over the first header row, up to
+  the top edge. That row's pins, 1 (3V3) and 44
   (GND), are left open for this: their duplicates 2 and 22 carry the rails,
-  23 and 24 more ground. The rocker resistors (R3–R6) sit outside
-  the devkit, leaving the space under it to U2/U3, their pull-downs and the
-  series resistors R14–R17 next to U3. R12, KICK's pull-down, sits beside
-  R14 at KICK's far end: in the middle, between U2 and U3, the router
-  found no path to it once vias had to keep 1mm from other pads.
+  23 and 24 more ground. Only U2, U3 and their
+  own parts (C1, C6, C7, R7, D10) sit under the devkit, at least 1.5mm
+  apart. The drive-line resistors (series R14–R17, pull-downs R8–R10 and
+  R12) and R18 sit flat in three rows beside the devkit's USB end, where
+  they are easy to reach.
 - *Two-lead parts lie flat*, so every diode's band stays visible at
   assembly: 7.62mm pitch for resistors and 1N4148s, 12.70mm for SB560s,
   10.16mm for the TVS.
@@ -1103,8 +1105,8 @@ why:
   `--allow-unrouted`, `make check` (DRC) decides whether anything is left.
 - *Buck and ground.* D7's cathode sits next to U5's pins (TI's layout
   guidance), C4 as near as the parts around it allow, and /SW is 1.0mm on F.Cu only: a via in the switch node
-  is inductance in the fast-edge loop. Freerouting tends to add one, so
-  check after every re-route. D7's anode, lying flat at 12.7mm, is ~14mm
+  is inductance in the fast-edge loop. `reroute_pcb.py` gives /SW its
+  own netclass restricted to F.Cu, so Freerouting cannot add one. D7's anode, lying flat at 12.7mm, is ~14mm
   from C4's ground; flipping D7 would only move the long leg onto /SW, and
   C4, L1, D1 and U5's tab leave no spot nearer, so that loop (~100mm²)
   stays, acceptable at the LM2576's 52kHz. FB taps +5V at L1 rather than
@@ -1574,7 +1576,7 @@ the one already built.
 | `CLAUDE.md` | Project context for Claude Code |
 | `SHOPPING_LIST.md` | Purchase-ready BOM, grouped by supplier — see §6 for the narrative version |
 | `schematics/desk.kicad_sch` / `.pdf` / `.svg` | **The chosen schematic design** |
-| `schematics/desk.kicad_pcb` | **The chosen PCB layout** — 86×99mm, 2-layer, for a fab; laid out, not yet ordered (§6.5) |
+| `schematics/desk.kicad_pcb` | **The chosen PCB layout** — 100×100mm, 2-layer, for a fab; laid out, not yet ordered (§6.5) |
 | `schematics/NETLIST.md` | Connectivity reference, generated + annotated |
 | `schematics/gen/` | Generator and its dependencies — see `CLAUDE.md` |
 | `enclosure/shell.scad` / `.stl` | 3D-printable enclosure (single open-bottom shell) — component clearance is an estimate, see the file's own header comment |

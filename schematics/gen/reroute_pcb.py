@@ -86,6 +86,8 @@ POWER_TRACK_WIDTH_MM = 1.0
 # /SW: the buck's switch node carries the inductor current in fast edges;
 # TI's layout guidance wants it short and wide.
 POWER_NETS = ("VIN", "VSW", "/MRET", "MOT_1", "MOT_2", "/K2_COM", "/SW")
+# A via in /SW is inductance in that loop: it is routed on F.Cu only.
+SW_NODE_NETS = ("/SW",)
 # These nets sit at up to 30V; a solder bridge at the 0.2mm signal
 # clearance would put that on +5V and take out the ESP32, U2, U3 and U4.
 # desk.kicad_pro's "Power" netclass (what DRC checks) is 0.5mm, the most
@@ -345,8 +347,11 @@ assert ok, "ExportSpecctraDSN failed"
     content = content.replace("(width 200)", f"(width {int(TRACK_WIDTH_MM * 1000)})")
     content = content.replace("(clearance 200)", f"(clearance {int(CLEARANCE_MM * 1000)})")
     content = _add_power_via(content, f"Via[0-1]_{via_pad_um}:{via_drill_um}_um")
-    content = _split_class(content, "power_nets", POWER_NETS, POWER_TRACK_WIDTH_MM,
-                           POWER_CLEARANCE_MM, via=_power_via_name())
+    content = _split_class(content, "power_nets",
+                           tuple(n for n in POWER_NETS if n not in SW_NODE_NETS),
+                           POWER_TRACK_WIDTH_MM, POWER_CLEARANCE_MM, via=_power_via_name())
+    content = _split_class(content, "sw_node", SW_NODE_NETS, POWER_TRACK_WIDTH_MM,
+                           POWER_CLEARANCE_MM, via=_power_via_name(), layer="F.Cu")
     content = _split_class(content, "supply_nets", SUPPLY_NETS, SUPPLY_TRACK_WIDTH_MM,
                            CLEARANCE_MM)
     # GND is exempt from POWER_TO_LOGIC_MM, so it needs a class of its own.
@@ -357,6 +362,7 @@ assert ok, "ExportSpecctraDSN failed"
     content = _split_class(content, "rail_3v3", ("+3V3",), TRACK_WIDTH_MM, CLEARANCE_MM)
     logic = ("kicad_default", "supply_nets", "rail_3v3", "ungated", "gated", "fet_gate")
     content = _add_class_clearance(content, "power_nets", logic, POWER_TO_LOGIC_MM)
+    content = _add_class_clearance(content, "sw_node", logic, POWER_TO_LOGIC_MM)
     content = _add_class_clearance(content, "gated",
                                    ("supply_nets", "rail_3v3", "ungated"),
                                    GATE_BYPASS_MM)
@@ -404,8 +410,16 @@ def _find_matching_paren(content, open_pos):
     sys.exit("unbalanced parens scanning DSN class block")
 
 
+# Freerouting places vias a little closer than the inflated padstack
+# implies (0.978mm against U5's GND pad, diagonally), so inflate by this much more.
+VIA_INFLATE_MARGIN_MM = 0.1
+
+
 def _routed_via_um(pad_mm, clearance_mm):
-    return int((pad_mm + 2 * max(0.0, VIA_TO_FOREIGN_PAD_MM - clearance_mm)) * 1000)
+    extra = max(0.0, VIA_TO_FOREIGN_PAD_MM - clearance_mm)
+    if extra:
+        extra += VIA_INFLATE_MARGIN_MM
+    return int((pad_mm + 2 * extra) * 1000)
 
 
 def _power_via_name():
@@ -430,7 +444,7 @@ def _add_power_via(content, signal_via):
         f"    )\n    ") + content[i:]
 
 
-def _split_class(content, name, nets, width_mm, clearance_mm, via=None):
+def _split_class(content, name, nets, width_mm, clearance_mm, via=None, layer=None):
     # Pull `nets` out of kicad_default's member list into their own class
     # with its own (rule (width ...)) - a class-level rule is what
     # Freerouting actually routes to; patching the global width after
@@ -455,7 +469,9 @@ def _split_class(content, name, nets, width_mm, clearance_mm, via=None):
     block = block.replace(f"(class kicad_default{members}(circuit",
                           f"(class kicad_default{trimmed}(circuit", 1)
 
-    circuit = f'      (circuit\n        (use_via "{via}")\n      )\n' if via else ""
+    uses = (f'        (use_via "{via}")\n' if via else "") + \
+        (f"        (use_layer {layer})\n" if layer else "")
+    circuit = f"      (circuit\n{uses}      )\n" if uses else ""
     new_class = (
         f"\n    (class {name} {' '.join(_dsn_token(n) for n in nets)}\n"
         f"{circuit}"
@@ -637,7 +653,8 @@ def clear_of_holes(x, y):
 # 1mm clear of any other net's pad (desk.kicad_dru): a generous hand-
 # soldered joint can reach a via whose tent failed.
 pads = [pd for fp in b.GetFootprints() for pd in fp.Pads()]
-foreign_r = pcbnew.FromMM({VIA_PAD_MM}) / 2 + pcbnew.FromMM(1.0)
+# +0.05: HitTest measured a via 0.997mm from a round pad as clear.
+foreign_r = pcbnew.FromMM({VIA_PAD_MM}) / 2 + pcbnew.FromMM(1.05)
 def clear_of_pads(x, y):
     p = pcbnew.VECTOR2I(int(x), int(y))
     return not any(pd.HitTest(p, int(pad_r if pd.GetNetCode() == gnd else foreign_r))

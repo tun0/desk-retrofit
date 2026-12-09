@@ -8,30 +8,51 @@ Working list of what's outstanding. Not a durable doc like `README.md` /
 ### Now, with the parts in hand (before ordering the PCB)
 
 All of these can be done with revision 1's salvaged parts and the stock on
-hand, except the P6KE bend check, which waits for the TME order.
+hand.
 
-- [ ] Measure the female-header-plus-devkit-pin height: parts under the
+- [x] Measure the female-header-plus-devkit-pin height: parts under the
   devkit assume ~11mm (README §6.5), not measured. Decides the spacer strip.
-- [ ] Lead bends: SB560 bodies short enough for the 12.7mm pitch (D1, D7,
-  D8; use 15.24mm if not); D4/D9 (P6KE, DO-15) for the 10.16mm pitch
-  (~1.3mm per side to bend).
-- [ ] Q5's 1.1mm holes against the IRLZ44N's leads: TO-220 leads are up to
+  Measured: 11.2mm board to devkit underside on the headers in hand; a
+  socketed U2/U3 is under 8mm. No spacer strip.
+- [x] Lead bends: SB560 bodies short enough to lie flat on the 12.7mm
+  pitch (D1, D7, D8; use 15.24mm if not). Done: revision 1's D1 lies flat
+  on the same 12.7mm footprint.
+- [x] Lead bends: D4/D9 (P6KE, DO-15) for the 10.16mm pitch (~1.3mm per
+  side to bend), once they arrive from TME. Derived, not measured: a
+  maximum JEDEC DO-15 body (7.6mm) leaves ~1.3mm per side for a ≤0.86mm
+  lead, relatively more room than the SB560 that lies flat on revision 1
+  (1.6mm for a ~1.3mm lead); 10.16mm is KiCad's standard DO-15 pitch.
+- [x] Q5's 1.1mm holes against the IRLZ44N's leads: TO-220 leads are up to
   ~0.9×0.5mm, tight for a plated drill tolerance. An oval drill along the
   pad's 2.6mm axis fits the lead's diagonal and keeps the 1.04mm
   gate-to-drain gap; a 1.2mm round drill leaves a 0.15mm ring, and wider
   pads close that gap.
-- [ ] C1 (2u2): an X7R ceramic (a Y5V/Z5U can lose most of its capacitance,
+  Done: revision 1 fitted this IRLZ44N in KiCad's stock TO-220 footprint,
+  which has the same 1.1mm drills.
+- [x] C1 (2u2): an X7R ceramic (a Y5V/Z5U can lose most of its capacitance,
   shortening the ~100 ms watchdog to 20–50 ms), seated under ~9.5mm, and
   its body thickness (a 2.2µF disc can be 3–4mm) against U3's socket and
   C6: its courtyard clears the socket by 0.09mm.
-- [ ] U4's adapter width against C2 (0.86mm clear if it is 10.16mm square).
-- [ ] Terminal blocks: the Degson body against the Xinya footprint's depth,
+  Checked: the part on hand is a 2.2µF 50V aluminium electrolytic (~11mm
+  tall, polarised, leaky), so it doesn't qualify; an X7R ceramic is on
+  SHOPPING_LIST.
+- [x] U4's adapter width against C2 (0.86mm clear if it is 10.16mm square).
+  Measured ~11.6mm square: ~0.1mm from C2's body, and flush with the left
+  board edge.
+- [x] Board change: move C2 and C3 1.27mm right (clear of the 11.6mm
+  adapter), then re-route; batch with any other board changes. Done in the
+  100×100mm re-place: the adapter now has ~1.9mm to C2's body and ~2mm to
+  the left edge.
+- [x] Terminal blocks: the Degson body against the Xinya footprint's depth,
   and the wire entry facing the board edge (all six put the footprint's
-  chamfered side outward). H3 takes no washer: TB4's body is 0.75mm from
-  an M3 pan head.
-- [ ] The J2 pigtail's gender against the handset connector: they should
-  not mate.
-- [ ] Relays (fitted on revision 1: beep them there, or once desoldered).
+  chamfered side outward). H3 takes a 7mm washer: TB4's body is ~2.2mm
+  from its rim. Checked: the Degson blocks sit inside revision 1's
+  outline of the same footprint, wire entry on the marked side.
+- [x] The J2 pigtail's gender against the handset connector: they should
+  not mate. Settled by construction: J1/J2 are the two halves of the
+  handset extension cord, so J2 has the handset connector's gender and J1
+  the motor housing's; only J1-into-J2 mates, and that carries no power.
+- [x] Relays (fitted on revision 1: beep them there, or once desoldered).
   On an unpowered SRD-05VDC-SL-C, beep
   COM to the contact pin that lands on the pad in line with A1 (the coil
   pin on the Q3/Q4 drain side); it must be closed (NC). The Hongfa
@@ -39,6 +60,9 @@ hand, except the P6KE bend check, which waits for the TME order.
   NC and NO swapped. That still brakes at rest (both relays then rest on
   MRET, shorting the winding), but reverses direction until `desk.yaml`'s
   `relay_up`/`relay_down` are swapped.
+  Checked on revision 1's K1 (same Hongfa footprint): COM closes to the
+  contact on the VSW pad (pad 12, nearer the board edge there), open to
+  the one toward K2 (pad 14, MRET). The footprint's NC/NO match the Songle.
 - [ ] Order from `make fab` (in schematics/gen/: copper, mask, silkscreen,
   outline and drill, zipped in `schematics/fab/`), not the milling
   `make gerbers` or the board's saved plot settings (no mask, no outline).
@@ -119,14 +143,20 @@ bare devkit, and the watchdog can be breadboarded once the 74HCT123 arrives.
 
 ### Later, or only if needed
 
-- [ ] Re-parameterise `enclosure/shell.scad` for the 86×99mm board: pcb_h,
-  the USB slot and both pigtail holes don't match this layout. C4 (⌀10mm,
-  ~20mm tall) sits 0.2–0.5mm from the right edge, so the wall needs room
-  for it.
-- [ ] If WiFi range is poor: a ~13×13mm B.Cu GND patch beside the antenna
+- [ ] Re-parameterise `enclosure/shell.scad` for the 100×100mm board: pcb_w,
+  pcb_h, the mounting holes (H1 is mid-left edge, at y 51.6), the USB
+  access and both pigtail holes don't match this layout. The devkit's
+  antenna hangs ~6.5mm past the left edge (top-left, ~13mm up on the
+  headers), so the shell needs room there, and the USB-C sockets face
+  into the board ~58mm from the left edge: a lid opening or a right-angle
+  adapter reaches them. C4 (⌀10mm, ~20mm tall) sits ~1.4mm from the right
+  edge.
+- [x] If WiFi range is poor: a ~13×13mm B.Cu GND patch beside the antenna
   clear area (x 46–59, y 17–31) hangs off U2.1 alone, stitch or remove
-  it; GND pour also comes within ~5mm of the antenna below it. If EMI
-  shows: MOT_1/MOT_2 run under U4.
+  it; GND pour also comes within ~5mm of the antenna below it. Superseded:
+  the antenna now hangs past the board edge, with no copper beside it.
+- [ ] If EMI shows: MOT_1/MOT_2 run past U4, along the left
+  edge.
 - [ ] Only if handset ESD shows up: a small cap or TVS on HND_A/HND_B at
   TB1 (~2m of unshielded wire into a GPIO, only R3/R4 (1k) in series).
 - [ ] Watchdog readback (deferred): R7 open, C1 shorted, D10 shorted or
