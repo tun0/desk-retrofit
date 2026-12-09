@@ -63,19 +63,36 @@ hand.
   Checked on revision 1's K1 (same Hongfa footprint): COM closes to the
   contact on the VSW pad (pad 12, nearer the board edge there), open to
   the one toward K2 (pad 14, MRET). The footprint's NC/NO match the Songle.
-- [ ] The stock PSU's real current limit, on a load (an electronic load,
-  or power resistors stepped down past 16Ω, which is 1.8 A at 29 V): where it limits, and whether it
-  holds, folds back or hiccups (switch-mode supplies often limit at
-  110–150% of the label). Stall detection rests on it: the buck draws
-  ~0.1 A of the same supply, so on the 1.8 A label the motor gets ~1.71 A
-  at the limit, against `stall_current` 1.7 A. Set `stall_current` to the
-  measured limit minus ~0.1 A (buck) minus ~0.1 A (sensing tolerance).
-  `cover.py` caps it at 1.8 A and `PEAK_DUTY` assumes 1.8 A: revisit both if
-  the limit is well above the label.
-- [ ] The stock desk's running current, loaded, raising: a meter in series
-  with the motor on the stock drive. At ≥ ~1.6 A the cap and stall
-  thresholds have no room under the supply limit, and the approach needs
-  rethinking rather than tuning (README §7.2).
+- [ ] Measure on the stock desk, through the handset extension cord: cut
+  it near the middle (both halves become the J1/J2 pigtails anyway) and
+  rejoin it with Wago connectors. Meter in series on **black (supply +)**,
+  10 A input (the stock desk starts with no soft start, which would blow a
+  mA-range fuse); on the stock desk supply current is motor current, and
+  black's polarity doesn't flip with direction. Voltage across black/red
+  (the PSU under load) and yellow/white (what the motor gets). Min/max mode
+  if the meter has it.
+  - Running current, raising with the desk's normal load, steady,
+    mid-travel; lowering too. **This one decides before ordering:** at
+    ≥ ~1.6 A the cap and stall thresholds have no room under the supply
+    limit, and the approach needs rethinking rather than tuning (README
+    §7.2), possibly with a VSW sense input on the board.
+  - Stall: a wooden post (a 2x2 is plenty) standing on a leg's foot bar,
+    right beside the column, under the top bar; a little longer than that
+    gap at the desk's lowest position, ends cut square, taped or zip-tied
+    to the column. The load stays inside the leg and nothing touches the
+    floor, so it can't slip. Lower slowly, hold the rocker 1–2 s once it
+    bears, hands clear. The PSU's limit caps the force, but not low:
+    roughly what lifts the rated 40 kg plus the ~20 kg top and frame,
+    with the desk's own weight added when lowering, so ~70–100 kg on the
+    post (inferred). A 38 mm square softwood post buckles near 35 kN. The current is the real
+    limit; the supply voltage shows whether it holds, folds back or
+    hiccups. Set `stall_current` to that limit minus ~0.1 A (U5's draw
+    from the same supply) minus ~0.1 A (sensing tolerance). `cover.py`
+    caps it at 1.8 A and `PEAK_DUTY` assumes 1.8 A: revisit both if the
+    limit is well above the label. Only firmware depends on this, so it
+    can wait for bench step 4 if need be.
+  - At an end stop the current should fall to ~0 (the limit switch's
+    diode blocks), which the 0.10 A end-stop threshold relies on.
 - [ ] Order from `make fab` (in schematics/gen/: copper, mask, silkscreen,
   outline and drill, zipped in `schematics/fab/`), not the milling
   `make gerbers` or the board's saved plot settings (no mask, no outline).
