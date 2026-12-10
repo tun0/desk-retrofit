@@ -112,16 +112,17 @@ each:
 - **+5V**: C2.1, C6.1, C7.1, C9.1, D2.1, D3.1, D10.1, K1.A2, K2.A2, Q1.1,
   J5.9, R7.1, R24.1, U1.21, U2.16, U2.3, U3.14, U4.8 — regulated 5V, through the
   R24 link from 5V_BUCK
-- **+3V3**: R5.1, R6.1, R25.1, R26.1, J5.7, TB2.1, TB6.1, U1.2 (plus J1.3, J4.3, SW3.1,
+- **+3V3**: R5.1, R6.1, R25.1, R26.1, J5.7, TB2.1, TB6.1, U1.1, U1.2 (plus J1.3, J4.3, SW3.1,
   SW4.1 off-board, along the handset cable) — from the ESP32 board's own
-  regulator (two physical 3V3 pins, joined on the devkit itself; only
-  pin 2 is wired here, pin 1 stays open to keep copper off the antenna), not
+  regulator (two physical 3V3 pins, joined on the devkit itself; pin 1
+  gets no copper here, keeping it off the antenna; the footprint's jumper
+  pad group ties it to pin 2), not
   generated on this board; only fed out to the handset (via TB2/J1/J4) and
   the rocker pull-ups, and to TB6 for a future ToF sensor (README 8.1)
 - **GND**: C1.1, C2.2, C3.2, C4.2, C5.2, C6.2, C7.2, C8.2, C9.2, C10.2, D4.2,
   C11.2, D7.2, D9.2, J5.8,
   Q2.1, Q3.1, Q4.1, Q5.3, R2.2, R8.2, R9.2, R10.2, R12.2, R13.2, R18.2,
-  R19.2, R20.2, R23.2, TB2.2, TB5.2, TB6.2, U1.22, U1.23, U1.24, U2.1,
+  R19.2, R20.2, R23.2, TB2.2, TB5.2, TB6.2, U1.22, U1.23, U1.24, U1.44, U2.1,
   U2.6, U2.8, U2.9, U2.10, U2.11, U2.14, U3.7, U3.12, U3.13, U4.5, U5.3,
   U5.5 (plus PSU1.3, J1–J4 pin 4,
   SW3.3, SW4.3 off-board)
@@ -183,9 +184,9 @@ reset pull-up, GPIO40/MTDO is driven high in USB download boot).
 |---|---|---|---|
 | 21 | (5V) | +5V | supply |
 | 22/23/24 | (GND) | GND | ground |
-| 44 | (GND) | - | open: keeps copper off the antenna (README §6.5) |
+| 44 | (GND) | GND | joined to 22 on the devkit; no copper here, keeps it off the antenna (README §6.5) |
 | 2 | (3V3) | +3V3 | source for TB2/handset feed |
-| 1 | (3V3) | - | open: keeps copper off the antenna (README §6.5) |
+| 1 | (3V3) | +3V3 | joined to 2 on the devkit; no copper here, keeps it off the antenna (README §6.5) |
 | 5 | GPIO5 | /DIR_A_IO | R15 → `DIR_A`: R8.1, U3.2 (gate A input) |
 | 38 | GPIO41 | /DIR_B_IO | R16 → `DIR_B`: R9.1, U3.5 (gate B input) |
 | 39 | GPIO42 | /PWM_IO | R17 → `PWM`: R10.1, U3.10 (gate C input) |

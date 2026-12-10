@@ -230,8 +230,8 @@ for i, hpos in enumerate(mounting_holes):
 # The devkit footprint's antenna keepout covers only the module's own
 # outline; past its tip the pour (and its stitching vias) would wrap the
 # antenna in ground. Carry the same no-copper rule out to the nearest
-# board edge, and inward over the first pin row, whose pins (3V3, GND) are
-# left open for it.
+# board edge, and inward over the first pin row, whose pins (3V3, GND) the
+# devkit joins to their duplicates (the footprint's jumper pad groups).
 edge = b.GetBoardEdgesBoundingBox()
 for fp in b.GetFootprints():
     for kz in fp.Zones():
@@ -254,7 +254,7 @@ for fp in b.GetFootprints():
         if side == "t": y0 = edge.GetTop()
         if side == "b": y1 = edge.GetBottom()
         # Inward, cover the pin row at the antenna end too, up to midway
-        # to the next row: its GND pin is left open for this.
+        # to the next row: its pins need no copper (jumper pad groups).
         if side in "lr":
             cols = sorted(set(pd.GetPosition().x for pd in fp.Pads()),
                           key=lambda c: c if side == "l" else -c)

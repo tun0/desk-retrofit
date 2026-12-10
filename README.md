@@ -1049,8 +1049,10 @@ why:
   a ground arm alongside it. With the antenna past the left edge, that
   leaves a ~3mm strip along the left edge, over the first header row, up to
   the top edge. That row's pins, 1 (3V3) and 44
-  (GND), are left open for this: their duplicates 2 and 22 carry the rails,
-  23 and 24 more ground. Under the devkit sit U2, U3, their
+  (GND), get no copper on this board: they are joined to their duplicates
+  (2; 22, 23, 24) on the devkit itself, which the footprint declares as
+  jumper pad groups, so the schematic wires them and DRC counts them as
+  connected. Under the devkit sit U2, U3, their
   own parts (C1, C6, C7, R7, D10) and DIR_A's pair (R15, R8), at least
   1.5mm apart. The other drive-line resistors (series R14, R16, R17,
   pull-downs R9, R10, R12) and R18 sit flat beside the devkit's USB end.

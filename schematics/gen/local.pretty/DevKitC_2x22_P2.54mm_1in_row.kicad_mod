@@ -63,6 +63,10 @@
 	)
 	(attr through_hole)
 	(duplicate_pad_numbers_are_jumpers no)
+	(jumper_pad_groups
+		("1" "2")
+		("22" "23" "24" "44")
+	)
 	(fp_line
 		(start 24.07 -1.33)
 		(end 24.07 54.67)

@@ -272,8 +272,8 @@ GPIO_PIN = {
     47: "28", 48: "29",
 }
 # 5V/GND/3V3 by their own real pin numbers (not GPIOs). 3V3 has 2
-# physical pins (1/2) and GND has 4 (22/23/24/44) - only one of each is
-# wired.
+# physical pins (1/2) and GND has 4 (22/23/24/44), stacked in the symbol
+# and joined on the devkit itself (the footprint's jumper pad groups).
 MCU_5V, MCU_GND, MCU_3V3 = "21", "22", "2"
 # 3V3 (pin 2) is typed power_in in the library (its duplicate, pin 1, is
 # passive) - neither satisfies ERC's "net needs a power_out somewhere"
@@ -286,20 +286,6 @@ MCU.pins_by_unit[1] = [
     p if p[0] != MCU_3V3 else (p[0], p[1], PWO, *p[3:])
     for p in MCU.pins_by_unit[1]
 ]
-# Pins 1 (3V3) and 44 (GND) sit at the antenna end of the devkit. Both
-# are left open so no copper at all comes near the antenna (README §6.5);
-# their duplicates 2 and 22 carry the rails. The library stacks each set
-# with 1 and 44 visible, so those move beside their stacks and 2 and 22
-# are shown instead.
-MCU.pins_by_unit[1] = [
-    p if p[0] not in ("1", "44") else (p[0], p[1], p[2], p[3] + 2.54, *p[4:])
-    for p in MCU.pins_by_unit[1]
-]
-for _n in ("1", "22"):
-    _i = MCU._raw.find(f'(number "{_n}"')
-    _s = MCU._raw.rfind("(pin ", 0, _i)
-    MCU._raw = (MCU._raw[:_s] + MCU._raw[_s:_i].replace("(hide yes)", "", 1)
-                + MCU._raw[_i:])
 # Real part: 74LS123 (74HC123 is a thin "extends" wrapper around this
 # same pinout in Kicad's own library - importing the base part directly
 # gets the actual pins/graphics; the instance's own Value text is still
