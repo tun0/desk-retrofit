@@ -13,7 +13,7 @@ from symbols import (Schematic, GNDS, RAILS, _rail, R_, C_, CP_, DH,  # noqa: E4
                      TVS, NMOS, NMOS_SGD, L_, MOT, LIM, RLY, BUCK, MCU, GPIO_PIN,
                      MCU_5V, MCU_GND, MCU_3V3, MONO, AND2,
                      BJT_NPN, BJT_PNP, ACS, CONN, PSU, AC_FLAG, ROCKER, TERM2,
-                     JP4, HDR8)
+                     JP4, HDR9)
 
 s = Schematic("desk", "Slangerup desk retrofit - in-line drive",
               "Box owns the winding; unplug it to revert", paper="A1")
@@ -1548,11 +1548,12 @@ for pin_, net in (("1", "MOT_1"), ("2", "MOT_2")):
     pp = s.pin("C12", pin_)
     s.wire(pp, (pp[0] - 5.08, pp[1]))
     s.glabel(net, pp[0] - 5.08, pp[1], angle=180)
-# J5: the spare GPIOs, 3V3 and GND on a header.
-s.place(HDR8, "J5", "spare GPIO", 140 * G, 190 * G, dnp=True,
+# J5: the spare GPIOs, 3V3, GND and 5V on a header. 5V last, beside GND,
+# so a slipped jumper can't put 5V on a GPIO or on 3V3.
+s.place(HDR9, "J5", "spare GPIO", 140 * G, 190 * G, dnp=True,
         ref_at=(144 * G, 186 * G), val_at=(144 * G, 188 * G), justify="left")
 for i, net in enumerate(("GPIO1", "GPIO8", "GPIO11", "GPIO12", "GPIO13",
-                         "GPIO14", "+3V3", "GND"), start=1):
+                         "GPIO14", "+3V3", "GND", "+5V"), start=1):
     pp = s.pin("J5", str(i))
     s.wire(pp, (pp[0] - 5.08, pp[1]))
     s.glabel(net, pp[0] - 5.08, pp[1], angle=180)

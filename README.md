@@ -1067,16 +1067,20 @@ why:
   own are too weak down the leg. C12 sits across the motor pair at TB4, for
   EMI or relay arcing; 10n at most, since MRET swings 0–29V at 20 kHz and
   Q5 hard-charges it every cycle (100n would add ~0.84 W in Q5). J5 breaks
-  out GPIO1, GPIO8, GPIO11–14, +3V3 and GND: once the devkit sits in its
-  headers its own pins can't be reached. Two are fitted. R24 is a wire
-  link between the buck's output and +5V: lifted, U5 can be proven alone
+  out GPIO1, GPIO8, GPIO11–14, +3V3, GND and +5V: once the devkit sits in
+  its headers its own pins can't be reached. +5V is last, beside GND, so
+  a slipped jumper can't put 5V on a GPIO or 3V3. It is for small loads
+  only: +5V is also U4's ratiometric reference, already sagging at a
+  stall. Two are fitted. R24 is a wire link between the buck's output and
+  +5V: lifted, U5 can be proven alone
   before anything else sees its output, or +5V fed from a bench supply.
   R22/R23/C11 divide VSW by 11 into GPIO7 (ADC1): at a full-duty stall
   +5V sags to ~4V, which moves U4's ratiometric zero exactly when the
   current reading matters, whereas VSW collapsing into the supply's limit
   is unmistakable. Fitted rather than left for later because R22 without
-  R23 would put 29V on GPIO7 through 100k. Routing these costs one +3V3
-  via, beside J5; every placement tried left one.
+  R23 would put 29V on GPIO7 through 100k. J5 stands between K1 and K2,
+  the only spot with room for a label beside each pin; the router needs
+  three signal vias with it there.
 - *Footprints match what is fitted.* U2–U4 are on `_Socket` footprints,
   whose courtyards are the socket bodies, so DRC keeps neighbours clear of
   the socket rather than the bare DIP. C5 is on the 10mm/5mm footprint of

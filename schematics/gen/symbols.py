@@ -451,9 +451,9 @@ JP4 = import_symbol(f"{KICAD_SYMBOLS}/Connector_Generic.kicad_sym",
 JP4.footprint = "Connector_JST:JST_XH_B4B-XH-A_1x04_P2.50mm_Vertical"
 # Spare-GPIO breakout (J5): the devkit's own pins are unreachable once it
 # sits in its sockets.
-HDR8 = import_symbol(f"{KICAD_SYMBOLS}/Connector_Generic.kicad_sym",
-                     "Conn_01x08", prefix="J")
-HDR8.footprint = "Connector_PinHeader_2.54mm:PinHeader_1x08_P2.54mm_Vertical"
+HDR9 = import_symbol(f"{KICAD_SYMBOLS}/Connector_Generic.kicad_sym",
+                     "Conn_01x09", prefix="J")
+HDR9.footprint = "Connector_PinHeader_2.54mm:PinHeader_1x09_P2.54mm_Vertical"
 # Real part: HLK-30M05 is the base symbol HLK-30M24 (and every other
 # HLK-30Mxx voltage) `extends` - same pattern as 74HC123/BC337/LM2596HV.
 # No HLK part actually matches this desk's measured 29V/52W (every

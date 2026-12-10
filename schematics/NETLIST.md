@@ -90,7 +90,7 @@ new board (README 6.5). All unpopulated (DNP) except the VSENSE divider:
 | R25 | 4k7 | SDA pull-up to +3V3, for a ToF module whose own are too weak |
 | R26 | 4k7 | SCL pull-up to +3V3 |
 | C12 | 10n 100V | across MOT_1/MOT_2 at TB4, for motor EMI or relay arcing; 10n at most (Q5 charges it every PWM cycle) |
-| J5 | spare GPIO | 1x8 header: GPIO1, GPIO8, GPIO11–14, +3V3, GND |
+| J5 | spare GPIO | 1x9 header: GPIO1, GPIO8, GPIO11–14, +3V3, GND, +5V |
 
 ## Power
 
@@ -110,7 +110,7 @@ each:
 - **5V_BUCK**: C5.1, D9.1, L1.2, R24.2, U5.4 — the buck's own output, after
   L1. U5's FB (pin 4) senses this side.
 - **+5V**: C2.1, C6.1, C7.1, C9.1, D2.1, D3.1, D10.1, K1.A2, K2.A2, Q1.1,
-  R7.1, R24.1, U1.21, U2.16, U2.3, U3.14, U4.8 — regulated 5V, through the
+  J5.9, R7.1, R24.1, U1.21, U2.16, U2.3, U3.14, U4.8 — regulated 5V, through the
   R24 link from 5V_BUCK
 - **+3V3**: R5.1, R6.1, R25.1, R26.1, J5.7, TB2.1, TB6.1, U1.2 (plus J1.3, J4.3, SW3.1,
   SW4.1 off-board, along the handset cable) — from the ESP32 board's own

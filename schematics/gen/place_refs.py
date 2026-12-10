@@ -35,7 +35,8 @@ ON_BODY = ("K2",)
 REVISION = "desk-retrofit rev 2"
 LABELS = {"TB5": "supply", "TB4": "motor", "TB2": "handset power",
           "TB6": "ToF power", "TB3": "ToF bus", "TB1": "handset rockers"}
-LABEL_NETS = {"VIN": "+29V", "+3V3": "3V3", "MOT_1": "M1", "MOT_2": "M2",
+PIN_LABELS = ("J5",)
+LABEL_NETS = {"VIN": "+29V", "+3V3": "3V3", "+5V": "5V", "MOT_1": "M1", "MOT_2": "M2",
               "/SDA": "SDA", "/SCL": "SCL", "HND_A": "HA", "HND_B": "HB"}
 
 
@@ -85,6 +86,7 @@ def main():
 
         blocked = []
         pad_nets = {}  # ref -> [(x, net)]; fp.Pads() isn't reliably iterable twice
+        pad_rows = {}  # ref -> [(y, net)]
         for fp in fps:
             if str(fp.GetFPID().GetLibItemName()).startswith("MountingHole"):
                 fp.Reference().SetVisible(False)
@@ -94,6 +96,8 @@ def main():
                 blocked.append(bbox_geom(pad.GetBoundingBox()).buffer(PAD_GAP))
                 pad_nets.setdefault(fp.GetReference(), []).append(
                     (pad.GetPosition().x, pad.GetNetname()))
+                pad_rows.setdefault(fp.GetReference(), []).append(
+                    (pad.GetPosition().y, pad.GetNetname()))
             for g in fp.GraphicalItems():
                 if g.GetLayer() != pcbnew.F_SilkS:
                     continue
@@ -266,6 +270,33 @@ def main():
                 y = ly + h if below else ly - h
                 return [(px + dx, y, 0) for dx in (0, -0.5, 0.5, -1.0, 1.0)]
             stacked[ref] = ref_cands
+        # Pin headers (upright, pins top to bottom): each pin gets its own
+        # label beside it, justified against the header, all on one side.
+        for ref in PIN_LABELS:
+            fp = byref[ref]
+            cy = fp.GetCourtyard(pcbnew.F_CrtYd).BBox()
+            l, r = mm(cy.GetLeft()), mm(cy.GetRight())
+            for side in (-1, 1):
+                mark = len(placed)
+                items = []
+                for y, net in sorted(pad_rows[ref]):
+                    lbl = text(LABEL_NETS.get(net, net).replace("GPIO", "IO"))
+                    lbl.SetHorizJustify(pcbnew.GR_TEXT_H_ALIGN_RIGHT if side < 0
+                                        else pcbnew.GR_TEXT_H_ALIGN_LEFT)
+                    items.append(lbl)
+                    x = l - 0.2 if side < 0 else r + 0.2
+                    if not put(lbl, fp, lambda size, x=x, y=mm(y): [(x, y, 0)],
+                               obs=fixed, unders=(False,)):
+                        break
+                else:
+                    for lbl in items:
+                        drop_under(bbox_geom(lbl.GetBoundingBox()), ref)
+                    break
+                del placed[mark:]
+                for lbl in items:
+                    b.Delete(lbl)
+            else:
+                failed.append(f"{ref} pin labels")
         # Most constrained first: count each part's beside-the-body spots on
         # an empty board, so a part with few options picks before its
         # neighbours take them. Ties go to the bigger part.
