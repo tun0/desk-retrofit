@@ -326,10 +326,34 @@ print(minx, miny, maxx, maxy)
     return tuple(float(v) for v in out.strip().splitlines()[-1].split())
 
 
+def jumper_pad_groups(pcb_text):
+    """{ref: [pad numbers in any jumper pad group]}, from the board text
+    (pcbnew's Python bindings don't expose the groups usably)."""
+    groups = {}
+    for m in re.finditer(r"\n\t\(footprint ", pcb_text):
+        block = pcb_text[m.start() + 2:_find_matching_paren(pcb_text, m.start() + 2)]
+        g = re.search(r"\(jumper_pad_groups\b", block)
+        ref = re.search(r'\(property "Reference" "([^"]+)"', block)
+        if g and ref:
+            gblock = block[g.start():_find_matching_paren(block, g.start())]
+            groups[ref.group(1)] = re.findall(r'"([^"]+)"', gblock)
+    return groups
+
+
 def export_and_patch_dsn(src_path, dsn_path):
+    groups = jumper_pad_groups(open(src_path).read())
     run_py(f"""
 import pcbnew
 b = pcbnew.LoadBoard({src_path!r})
+# A grouped pad under a no-tracks keepout is joined inside the part (the
+# devkit's pins 1 and 44): routing it can only fail, so Freerouting doesn't
+# see its net. This board copy is never saved; DRC counts the group.
+keepouts = [z for z in b.Zones() if z.GetIsRuleArea() and z.GetDoNotAllowTracks()]
+for ref, nums in {groups!r}.items():
+    for pad in b.FindFootprintByReference(ref).Pads():
+        if pad.GetNumber() in nums and any(
+                z.Outline().Contains(pad.GetPosition()) for z in keepouts):
+            pad.SetNetCode(0)
 ok = pcbnew.ExportSpecctraDSN(b, {dsn_path!r})
 assert ok, "ExportSpecctraDSN failed"
 """)

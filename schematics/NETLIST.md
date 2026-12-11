@@ -90,6 +90,8 @@ new board (README 6.5). All unpopulated (DNP) except the VSENSE divider:
 | R25 | 4k7 | SDA pull-up to +3V3, for a ToF module whose own are too weak |
 | R26 | 4k7 | SCL pull-up to +3V3 |
 | C12 | 10n 100V | across MOT_1/MOT_2 at TB4, for motor EMI or relay arcing; 10n at most (Q5 charges it every PWM cycle) |
+| R27 | 10k | WDOG readback divider, top, from WDOG; never without R28 |
+| R28 | 20k | WDOG readback divider, bottom; WDOG × 2/3 into GPIO6 |
 | J5 | spare GPIO | 1x9 header: GPIO1, GPIO8, GPIO11–14, +3V3, GND, +5V |
 
 ## Power
@@ -122,7 +124,7 @@ each:
 - **GND**: C1.1, C2.2, C3.2, C4.2, C5.2, C6.2, C7.2, C8.2, C9.2, C10.2, D4.2,
   C11.2, D7.2, D9.2, J5.8,
   Q2.1, Q3.1, Q4.1, Q5.3, R2.2, R8.2, R9.2, R10.2, R12.2, R13.2, R18.2,
-  R19.2, R20.2, R23.2, TB2.2, TB5.2, TB6.2, U1.22, U1.23, U1.24, U1.44, U2.1,
+  R19.2, R20.2, R23.2, R28.2, TB2.2, TB5.2, TB6.2, U1.22, U1.23, U1.24, U1.44, U2.1,
   U2.6, U2.8, U2.9, U2.10, U2.11, U2.14, U3.7, U3.12, U3.13, U4.5, U5.3,
   U5.5 (plus PSU1.3, J1–J4 pin 4,
   SW3.3, SW4.3 off-board)
@@ -192,6 +194,7 @@ reset pull-up, GPIO40/MTDO is driven high in USB download boot).
 | 39 | GPIO42 | /PWM_IO | R17 → `PWM`: R10.1, U3.10 (gate C input) |
 | 12 | GPIO8 | GPIO8 | J5.2 (spare) |
 | 41 | GPIO1 | GPIO1 | J5.1 (spare, ADC1) |
+| 6 | GPIO6 | WDOG_RB | R27.2, R28.1 (WDOG × 2/3, watchdog readback) |
 | 7 | GPIO7 | VSENSE | R22.2, R23.1, C11.1 (VSW / 11, ADC1) |
 | 17 | GPIO11 | GPIO11 | J5.3 (spare) |
 | 20 | GPIO14 | GPIO14 | J5.6 (spare) |
@@ -205,7 +208,7 @@ reset pull-up, GPIO40/MTDO is driven high in USB download boot).
 | 15 | GPIO9 | SW_A | R3.1 |
 | 16 | GPIO10 | SW_B | R4.1 |
 
-This table matches `sch.py`'s `SIGNAL_GPIO` and `desk.yaml`. The other ~30 pins on this real part (GPIO6, most of the JTAG/UART
+This table matches `sch.py`'s `SIGNAL_GPIO` and `desk.yaml`. The other ~30 pins on this real part (most of the JTAG/UART
 pins, etc.) are unconnected - normal for a full-featured real MCU symbol
 where a given design only uses a fraction of the breakout, not a sign of
 anything missing. `CHIP_PU` (pin 3, the board's own EN) is also left
@@ -232,7 +235,8 @@ clamp diodes (29V can never reach these conductors).
   (TODO.md, scope U2's Q)
 - U2's second monostable is unused: pins 9/10/11 (A/B/Clr) → GND
 - U2 pin 13 (Q, watchdog output) → `WDOG` net → U3 pins 1, 4, 9 (the "A"
-  input of each of the three AND gates); R18 (100k) to GND
+  input of each of the three AND gates); R18 (100k) to GND; R27.1 (readback
+  divider, DNP)
 - U2 pin 6 (unused half's Cext) → GND
 - U2 pin 4 (~Q) — unconnected
 - U2 pins 16/8 (VCC/GND) → +5V / GND

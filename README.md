@@ -1073,7 +1073,12 @@ why:
   its headers its own pins can't be reached. +5V is last, beside GND, so
   a slipped jumper can't put 5V on a GPIO or 3V3. It is for small loads
   only: +5V is also U4's ratiometric reference, already sagging at a
-  stall. Two are fitted. R24 is a wire link between the buck's output and
+  stall. R27/R28 divide WDOG by 3/2 into GPIO6, for a boot self-test
+  of the watchdog: R7 open, C1 shorted, or D10 shorted or leaking holds
+  WDOG high after the first kick, and nothing else would notice. Never
+  R27 without R28: 5V would reach GPIO6 through 10k. GPIO6 stays an
+  input: driven high with U2 out of its socket, it would hold WDOG up
+  through R27 against R18's 100k. Two are fitted. R24 is a wire link between the buck's output and
   +5V: lifted, U5 can be proven alone
   before anything else sees its output, or +5V fed from a bench supply.
   R22/R23/C11 divide VSW by 11 into GPIO7 (ADC1): at a full-duty stall
@@ -1145,7 +1150,7 @@ why:
   cold joint, and 0.5mm spokes carry 1.8 A easily. DRC requires two per
   layer, but counts a spoke into a pour fragment that hangs off the pad
   alone, so a pad can rely on fewer (TB5's ground and Q5's source among
-  them); still ample at 1.8 A. Q2.1, U2.6, U2.14, C1.1, C6.2 and R12.2
+  them); still ample at 1.8 A. Q2.1, U2.6, U2.14, C1.1, C6.2, R12.2 and TB2.2
   connect solid only because on one layer their spokes
   would reach nothing but a small island, or fewer than two would fit. The
   two GND pours are stitched with vias on a 5mm grid, none inside a pad (an

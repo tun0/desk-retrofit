@@ -1504,7 +1504,6 @@ for pin_, net, dx in ((j4_1, "HND_A", -2.54), (j4_2, "HND_B", -2.54),
 G = 1.27
 s.note("INSURANCE (mostly unpopulated)", 50 * G, 176 * G, 2.8)
 # Spare GPIOs off U1, by label like the drive lines. GPIO7 carries VSENSE.
-# GPIO1, not GPIO6: GPIO6's stub would run under R15's text.
 SPARE = {7: "VSENSE", 1: "GPIO1", 8: "GPIO8", 11: "GPIO11", 12: "GPIO12",
          13: "GPIO13", 14: "GPIO14"}
 for g, name in SPARE.items():
@@ -1513,6 +1512,11 @@ for g, name in SPARE.items():
     x = p[0] + side * STUB_LEN
     s.wire(p, (x, p[1]))
     s.glabel(name, x, p[1], angle=0 if side > 0 else 180)
+# GPIO6 (watchdog readback) gets a short stub and a local label: a full
+# stub would run under R15's text.
+p6 = s.pin("U1", GPIO_PIN[6])
+s.wire(p6, (p6[0] + 2.54, p6[1]))
+s.label("WDOG_RB", p6[0] + 2.54, p6[1])
 # VSENSE: VSW / 11 into ADC1 (29V -> 2.6V), to see the supply sag into its
 # current limit directly. At D4's ~50V clamp the pin's clamp diode takes
 # ~10uA through R22.
@@ -1534,6 +1538,19 @@ for ref, x, net in (("R25", 80 * G, "SDA"), ("R26", 90 * G, "SCL")):
     bot = s.pin(ref, "2")
     s.wire(bot, (bot[0] + 5.08, bot[1]))
     s.label(net, bot[0] + 5.08, bot[1])
+# WDOG readback: WDOG * 2/3 into GPIO6 (5V -> 3.3V), so a boot self-test
+# can see WDOG stuck high (R7 open, C1 or D10 shorted) - nothing else
+# would. Never R27 without R28: 5V would reach GPIO6 through 10k.
+s.place(R_, "R27", "10k", 80 * G, 204 * G, dnp=True)
+s.place(R_, "R28", "20k", 80 * G, 212 * G, dnp=True)
+wtop = s.pin("R27", "1")
+s.wire(wtop, (wtop[0], wtop[1] - 2.54))
+s.label("WDOG", wtop[0], wtop[1] - 2.54)
+s.wire(s.pin("R27", "2"), (80 * G, 208 * G), s.pin("R28", "1"))
+s.wire((80 * G, 208 * G), (86 * G, 208 * G))
+s.junction((80 * G, 208 * G))
+s.label("WDOG_RB", 82 * G, 208 * G)
+gnd_tap(*s.pin("R28", "2"))
 # C12 across the motor pair at TB4: room for an EMI cap (or RC) if the
 # brushed motor's noise or relay arcing shows up on the bench. 10n at most:
 # MRET swings 0-29V at 20 kHz, so Q5 hard-charges it every cycle

@@ -227,7 +227,7 @@ bare devkit, and the watchdog can be breadboarded once the 74HCT123 arrives.
   TB1 (~2m of unshielded wire into a GPIO, only R3/R4 (1k) in series).
 - [ ] Watchdog readback (deferred): R7 open, C1 shorted, D10 shorted or
   leakage at U2.15 holds WDOG high after the first kick, and nothing would
-  notice. A 10k/20k divider from WDOG into a spare GPIO (6/7) plus a boot
+  notice. R27/R28 (DNP footprints, 10k/20k from WDOG into GPIO6) plus a boot
   self-test (no kick → low, kick → high, stop → low within ~150 ms) would.
   It only matters if that fault coincides with a firmware hang; bench step
   2 catches the assembly-time cases.

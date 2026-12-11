@@ -124,4 +124,4 @@ Dummy motor load and direction indicator for bring-up. Not settled: depends on h
 - PSU1, M1, SW1/SW2, D5/D6 — inside the existing motor housing/leg
 - SW3/SW4 — the handset's rockers; J3/J4 — the existing cable connectors at the motor housing and handset
 - Phase 2 parts (VL53L1X carrier + bracket) — not started
-- Insurance footprints, left empty: R25/R26 (4k7) I2C pull-ups, C12 (bought, above, but not fitted), J5 (1x9 pin header). Values only if a bench finding calls for them (README §6.5).
+- Insurance footprints, left empty: R25/R26 (4k7) I2C pull-ups, R27/R28 (10k/20k) watchdog readback, C12 (bought, above, but not fitted), J5 (1x9 pin header). Values only if a bench finding calls for them (README §6.5).
