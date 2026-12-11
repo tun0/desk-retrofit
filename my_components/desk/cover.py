@@ -33,6 +33,7 @@ CONF_PWM = "pwm"
 CONF_RELAY_UP = "relay_up"
 CONF_RELAY_DOWN = "relay_down"
 CONF_WATCHDOG_PIN = "watchdog_pin"
+CONF_WATCHDOG_READBACK_PIN = "watchdog_readback_pin"
 CONF_CURRENT_PIN = "current_pin"
 CONF_SUPPLY_PIN = "supply_pin"
 CONF_SUPPLY_FAULT_V = "supply_fault_voltage"
@@ -72,6 +73,17 @@ def _adc1_pin(value):
         raise cv.Invalid("must not be inverted or pulled: it reads an analog voltage")
     return conf
 
+
+def _readback_pin(value):
+    # WDOG x 2/3 through R27/R28: a pull would shift that level.
+    conf = pins.internal_gpio_input_pin_schema(value)
+    if conf.get(CONF_INVERTED) or conf[CONF_MODE].get(CONF_PULLUP) or conf[
+        CONF_MODE
+    ].get(CONF_PULLDOWN):
+        raise cv.Invalid("must not be inverted or pulled: it reads a divided WDOG")
+    return conf
+
+
 CONFIG_SCHEMA = (
     cover.cover_schema(DeskCover).extend(
         {
@@ -80,6 +92,9 @@ CONFIG_SCHEMA = (
             cv.Required(CONF_RELAY_UP): OUTPUT_PIN,
             cv.Required(CONF_RELAY_DOWN): OUTPUT_PIN,
             cv.Required(CONF_WATCHDOG_PIN): OUTPUT_PIN,
+            # Only with R27/R28 fitted (DNP): an open pin floats, and a
+            # failed boot self-test refuses every move.
+            cv.Optional(CONF_WATCHDOG_READBACK_PIN): _readback_pin,
             cv.Required(CONF_CURRENT_PIN): _adc1_pin,
             cv.Required(CONF_SUPPLY_PIN): _adc1_pin,
             # motion
@@ -159,6 +174,10 @@ async def to_code(config):
     ):
         pin = await cg.gpio_pin_expression(config[key])
         cg.add(setter(pin))
+
+    if CONF_WATCHDOG_READBACK_PIN in config:
+        pin = await cg.gpio_pin_expression(config[CONF_WATCHDOG_READBACK_PIN])
+        cg.add(var.set_watchdog_readback_pin(pin))
 
     cg.add(var.set_current_channel(config[CONF_CURRENT_PIN][CONF_NUMBER]))
     cg.add(var.set_supply_channel(config[CONF_SUPPLY_PIN][CONF_NUMBER]))

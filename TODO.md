@@ -225,12 +225,15 @@ bare devkit, and the watchdog can be breadboarded once the 74HCT123 arrives.
   edge.
 - [ ] Only if handset ESD shows up: a small cap or TVS on HND_A/HND_B at
   TB1 (~2m of unshielded wire into a GPIO, only R3/R4 (1k) in series).
-- [ ] Watchdog readback (deferred): R7 open, C1 shorted, D10 shorted or
+- [x] Watchdog readback (deferred): R7 open, C1 shorted, D10 shorted or
   leakage at U2.15 holds WDOG high after the first kick, and nothing would
   notice. R27/R28 (DNP footprints, 10k/20k from WDOG into GPIO6) plus a boot
   self-test (no kick → low, kick → high, stop → low within ~150 ms) would.
   It only matters if that fault coincides with a firmware hang; bench step
   2 catches the assembly-time cases.
+  Done: footprints in, and the firmware runs the self-test when
+  `watchdog_readback_pin: GPIO6` is set (README §7.2). To use it, fit
+  R27/R28 and uncomment that line in `desk.yaml`; not yet run on hardware.
 - [ ] Phase 2 (position feedback, presets) not started.
 
 

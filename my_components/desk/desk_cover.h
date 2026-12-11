@@ -70,6 +70,7 @@ class DeskCover : public cover::Cover,
   void set_relay_up(GPIOPin *p) { this->relay_up_ = p; }
   void set_relay_down(GPIOPin *p) { this->relay_down_ = p; }
   void set_watchdog_pin(GPIOPin *p) { this->wdt_pin_ = p; }
+  void set_watchdog_readback_pin(GPIOPin *p) { this->wdog_rb_pin_ = p; }
   void set_current_channel(uint8_t ch) { this->adc_channel_ = ch; }
   void set_supply_channel(uint8_t gpio) { this->vsw_gpio_ = gpio; }
   void set_supply_fault_v(float v) { this->supply_fault_v_ = v; }
@@ -106,6 +107,8 @@ class DeskCover : public cover::Cover,
   void enter_(DeskState s);
   void fault_(const char *why);
   bool wait_idle_(uint32_t max_ms);
+  void wdog_self_test_();
+  int32_t wait_wdog_low_(uint32_t from_ms);
   static uint32_t wall_ms_() {
     return static_cast<uint32_t>(esp_timer_get_time() / 1000);
   }
@@ -157,11 +160,18 @@ class DeskCover : public cover::Cover,
   // Current this high at the end of SETTLING, with the FET still off, means
   // something bypasses it (an MRET-to-GND bridge): the motor already runs.
   static constexpr float FET_OFF_MAX_A = 0.3f;
+  // Boot self-test: WDOG must fall this long after the last rising kick at
+  // the latest. Nominal timeout ~100 ms (R7/C1); past this it never will.
+  static constexpr uint32_t WDOG_LOW_WITHIN_MS = 200;
+  // Shorter than this, the late-tick rule's margin is gone (TODO.md bench
+  // step 2): only warned about, a short timeout errs on the safe side.
+  static constexpr uint32_t WDOG_MIN_TIMEOUT_MS = 60;
 
   output::FloatOutput *pwm_{nullptr};
   GPIOPin *relay_up_{nullptr};
   GPIOPin *relay_down_{nullptr};
   GPIOPin *wdt_pin_{nullptr};
+  GPIOPin *wdog_rb_pin_{nullptr};  // WDOG x 2/3 (R27/R28, DNP); optional
   uint8_t adc_channel_{0};  // GPIO number (see cover.py); resolved to an
                             // ADC1 channel enum in setup_adc_(), not itself
                             // a channel index
@@ -231,6 +241,11 @@ class DeskCover : public cover::Cover,
   float run_ms_{0.0f};     // duty-cycle bucket, see RUN_BUDGET_MS
   bool fault_latched_{false};
   const char *fault_reason_{nullptr};
+  // Watchdog self-test, written once by the control task before its first
+  // tick. A failure refuses every move until reboot.
+  std::atomic<bool> wdog_failed_{false};
+  std::atomic<const char *> wdog_result_{"not run"};
+  std::atomic<uint32_t> wdog_timeout_ms_{0};
   portMUX_TYPE kick_mux_ = portMUX_INITIALIZER_UNLOCKED;
 };
 

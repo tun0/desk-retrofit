@@ -1434,6 +1434,17 @@ the task faults first (FET off) and holds kicks until an `IDLE` tick has
 released the relays. With no kicks the watchdog trips anyway, so drive is
 off on both sides until the state machine and the hardware agree.
 
+**The watchdog tests itself at boot, if R27/R28 are fitted.** With
+`watchdog_readback_pin:` set, the control task reads WDOG (× 2/3) before
+its first tick: low with no kick, high after two kicks, low again within
+200 ms of the last rising edge. Relays are released and the FET off, so the
+trip changes nothing. It catches WDOG held high for good (R7 open, C1 or
+D10 shorted or leaky, §6.5), which nothing else would notice until the hang
+the watchdog should have caught. A failure refuses every move until reboot.
+The measured timeout is logged with the config, with a warning under 60 ms
+(the late-tick rule's margin; TODO bench step 2). Without the pin the test
+is skipped: unfitted, GPIO6 floats and would fail it.
+
 **End stops and reversals.** "Limit reached" needs the ~25 ms filtered
 current under 0.10 A, so one low sample or a commutator-ripple dip can't end
 a move partway. A new move waits `settle_ms` in `IDLE` after the release, so

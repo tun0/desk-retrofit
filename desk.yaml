@@ -85,6 +85,9 @@ cover:
       number: GPIO41       # DIR_B
       inverted: false
     watchdog_pin: GPIO4    # KICK
+    # WDOG_RB: only with R27/R28 fitted (DNP). Boot self-test of the
+    # watchdog; a failure refuses moves (README §7.2).
+    # watchdog_readback_pin: GPIO6
     current_pin: 2         # ISENSE, ADC1_CHANNEL_1 on the S3 - ADC2 is unusable with WiFi
     supply_pin: 7          # VSENSE, VSW / 11 (R22/R23), also ADC1
     ramp_up_ms: 500

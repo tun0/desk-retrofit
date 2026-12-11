@@ -17,6 +17,8 @@ void DeskCover::setup() {
   this->relay_up_->setup();
   this->relay_down_->setup();
   this->wdt_pin_->setup();
+  if (this->wdog_rb_pin_ != nullptr)
+    this->wdog_rb_pin_->setup();
   this->setup_adc_();
 
   this->apply_relays_(Dir::NONE);
@@ -48,6 +50,7 @@ void DeskCover::task_trampoline_(void *arg) {
 }
 
 void DeskCover::control_loop_() {
+  this->wdog_self_test_();
   TickType_t last = xTaskGetTickCount();
   this->last_rise_ms_ = wall_ms_();
   for (;;) {
@@ -207,6 +210,13 @@ void DeskCover::tick_() {
         break;
       }
       if (req != 0 && (this->shutdown_.load() || this->ota_.load())) {
+        this->request_.store(0);
+        break;
+      }
+      // WDOG stuck high: a hang would no longer cut the drive.
+      if (req != 0 && this->wdog_failed_.load()) {
+        ESP_LOGE(TAG, "watchdog self-test failed (%s): move refused",
+                 this->wdog_result_.load());
         this->request_.store(0);
         break;
       }
@@ -578,6 +588,68 @@ float DeskCover::read_current_() {
   return (sensor_mv - this->zero_mv_) / (185.0f * vcc_zero / 2500.0f);
 }
 
+// Boot self-test of the hardware watchdog through its readback: WDOG low
+// with no kick, high once kicked, low again after the kicks stop. Catches
+// what holds WDOG high for good (R7 open, C1 or D10 shorted or leaky,
+// README §6.5), which nothing else notices until the hang it should have
+// caught. Runs before the first tick, relays released and FET off since
+// setup(), so the watchdog cutting drive here changes nothing.
+void DeskCover::wdog_self_test_() {
+  if (this->wdog_rb_pin_ == nullptr) {
+    this->wdog_result_.store("off (no readback pin)");
+    return;
+  }
+  const char *fail = nullptr;
+  // No kick yet this boot. A power-up edge may have triggered U2: allow it
+  // one timeout to fall.
+  if (this->wait_wdog_low_(wall_ms_()) < 0) {
+    fail = "WDOG high with no kick";
+  } else {
+    // Two rising edges, ending low as the loop expects.
+    for (int i = 0; i < 4; i++) {
+      this->wdt_level_ = !this->wdt_level_;
+      this->wdt_pin_->digital_write(this->wdt_level_);
+      if (this->wdt_level_)
+        this->last_rise_ms_ = wall_ms_();
+      vTaskDelay(pdMS_TO_TICKS(TICK_MS));
+    }
+    if (!this->wdog_rb_pin_->digital_read()) {
+      fail = "WDOG stayed low while kicked";
+    } else {
+      const int32_t ms = this->wait_wdog_low_(this->last_rise_ms_);
+      if (ms < 0)
+        fail = "WDOG stuck high after the kicks stopped";
+      else
+        this->wdog_timeout_ms_.store(static_cast<uint32_t>(ms));
+    }
+  }
+  if (fail != nullptr) {
+    this->wdog_result_.store(fail);
+    this->wdog_failed_.store(true);
+    ESP_LOGE(TAG, "watchdog self-test failed: %s; moves refused", fail);
+    return;
+  }
+  this->wdog_result_.store("passed");
+  ESP_LOGI(TAG, "watchdog self-test passed, timeout %u ms",
+           static_cast<unsigned>(this->wdog_timeout_ms_.load()));
+  if (this->wdog_timeout_ms_.load() < WDOG_MIN_TIMEOUT_MS)
+    ESP_LOGW(TAG, "watchdog timeout under %u ms",
+             static_cast<unsigned>(WDOG_MIN_TIMEOUT_MS));
+}
+
+// Milliseconds from from_ms until the readback reads low, or -1 if it is
+// still high WDOG_LOW_WITHIN_MS after from_ms.
+int32_t DeskCover::wait_wdog_low_(uint32_t from_ms) {
+  for (;;) {
+    const uint32_t ms = wall_ms_() - from_ms;
+    if (!this->wdog_rb_pin_->digital_read())
+      return static_cast<int32_t>(ms);
+    if (ms >= WDOG_LOW_WITHIN_MS)
+      return -1;
+    vTaskDelay(1);
+  }
+}
+
 void DeskCover::enter_(DeskState s) {
   this->state_.store(s);
   this->state_entered_ms_ = millis();
@@ -697,6 +769,11 @@ void DeskCover::dump_config() {
   LOG_PIN("  Relay up: ", this->relay_up_);
   LOG_PIN("  Relay down: ", this->relay_down_);
   LOG_PIN("  Watchdog: ", this->wdt_pin_);
+  LOG_PIN("  Watchdog readback: ", this->wdog_rb_pin_);
+  if (this->wdog_rb_pin_ != nullptr)
+    ESP_LOGCONFIG(TAG, "  watchdog self-test: %s, timeout %u ms",
+                  this->wdog_result_.load(),
+                  static_cast<unsigned>(this->wdog_timeout_ms_.load()));
   // Bytes never used of the 4096 (IDF counts stack in bytes); also logged
   // again whenever a log client connects, after real moves have run.
   if (this->task_ != nullptr)
