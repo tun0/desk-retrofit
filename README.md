@@ -1024,8 +1024,9 @@ never needing a crimp tool during board assembly or rework.
 
 A hand-soldered 2-layer fab PCB (`schematics/desk.kicad_pcb`), 100×100mm,
 laid out but not yet ordered (see "Revision 2 layout" below).
-Through-hole only, because there is no reflow equipment.
-Every substitution should preserve that, not just match electrically.
+Through-hole only, because there was no reflow equipment when the parts
+were chosen. Every substitution on this revision should preserve that, not
+just match electrically.
 Substitution criterion is the **package**, not just the part:
 
 | Part | Through-hole option |
@@ -1072,6 +1073,13 @@ corner, check alignment, solder the rest, wick any bridge, and check pads
 A bare chip needs the two parts a carrier board would provide, per Allegro's
 application circuit: a VCC bypass (C2, 100n) and a FILTER cap (C3, 47n,
 ~2 kHz with the internal ~1.7k) - see NETLIST.md.
+
+A hot-air station and a hot plate are on order (not yet used). They
+make U4 and U5 easier to solder and rework, but they are not a reason to
+re-lay out revision 2, which stays through-hole. For a future revision, SMD
+passives and logic become an option, and a smaller board with them, but
+the drive parts (IRLZ44N, SB560, the relays, the screw terminals) stay large for
+their current and heat, not their soldering.
 
 **Revision 2 layout.** A 100×100mm fab board (99.9mm a side, inside
 JLCPCB's cheapest size tier). It needs the room for two things: the 1mm
