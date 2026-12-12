@@ -117,7 +117,7 @@ Also needed: crimp tool, wire for the two pigtails + coupler (20-22 AWG).
 
 Dummy motor load and direction indicator for bring-up. Not settled.
 
-- [x] Not bought: the measurements and the stall test use the desk itself (TODO.md). Halogen G4 bulb, 12V 10W — 10-pack (Amazon.nl, ~€6). About 14 Ω hot, 1.2 Ω cold, so calibrate the real V/I curve on the RD6006 before trusting any arrangement. Four in parallel draws the supply into current limit (stall stand-in). Two in series per direction branch for the indicator.
+- [x] Not bought: the measurements and the stall test use the desk itself (TODO.md). Halogen G4 bulb, 12V 10W — 10-pack (Amazon.nl, ~€6). About 14 Ω hot, 1.2 Ω cold, so calibrate the real V/I curve on the RD6006 before trusting any arrangement. Four in parallel: a stall stand-in for the current cap (not for a supply limit: the supply holds 29 V past 3.5 A, README §2.4). Two in series per direction branch for the indicator.
 - [x] Not needed without the bulbs. SB560 — qty 2, series diode per indicator branch (two branches antiparallel across the motor terminals, so each lights for one direction only and both are dark in brake). Included in the order of 5 above.
 
 ## Not purchased (already exists / out of scope)

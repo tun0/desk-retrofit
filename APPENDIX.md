@@ -39,7 +39,7 @@ rather than a restoration.
 **Motor current and supply current differ by roughly the duty cycle.** During
 a low-duty ramp the winding carries more than the supply delivers (a
 blocked motor ~11.6 A × duty without the firmware's cap; with it, about
-`stall_current`): the PWM stage bucks, and the difference is
+`stall_current`, or `stall_current_down` lowering): the PWM stage bucks, and the difference is
 freewheel current circulating through D1. Size the drive path on motor current; size the supply budget on
 average current.
 

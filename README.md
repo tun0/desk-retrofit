@@ -1173,8 +1173,8 @@ why:
   current cap: MRET tracks keep 1.0mm from GND pads too
   (`mret_to_gnd_pad`), while MRET pads keep 0.5mm from the GND pour. The
   firmware catches a bypass as well: current during `SETTLING`, with the
-  FET still off, faults (and, over 1 A, which only a bypass reaches,
-  refuses every move until reboot), though the relay then breaks the motor
+  FET still off, faults (and, over 1 A in `SETTLING` or the `DECAYING` that
+  follows, which only a bypass reaches, refuses every move until reboot), though the relay then breaks the motor
   current on release; a lightly loaded descent
   draws too little to be seen. U5's VSW and switch pins are 0.6mm apart by the package; a
   bridge there, a shorted switch or an open FB joint would put 29V on
@@ -1265,6 +1265,8 @@ why:
   before `place_refs.py`:
   - MRET's F.Cu run from Q5.2 to D1.2, over Q5.3 at 1mm. Freerouting
     wrapped it round Q5.3 at 0.5mm; `mret_to_gnd_pad` flags that again.
+    The GND stitching via the reroute puts at (35.65, 88.65) moves up
+    0.2mm to clear it.
   - A via beside C12.1 for MOT_1, whose only layer change was otherwise
     C12's empty hole (C12 is DNP); a second MOT_2 via beside the first; a
     via beside R22.1 for VSW, which otherwise reached C4, D4 and U5 only
@@ -1272,6 +1274,9 @@ why:
     clear of Q5's gate and ground tracks.
   - VIN and VSW copper areas on both layers at D8, which dissipates
     ~2 W raising (§6.1) with otherwise only 1.35mm tracks to sink it.
+    The reroute's GND stitching vias inside the VIN area, at (50.65,
+    103.65), (55.65, 103.65) and (55.65, 108.65), are deleted: each holed
+    that copper, and reached the pour only through a narrow neck.
 - *3D models, for the render only.* KiCad 10 names models it doesn't ship
   for the Hongfa relay, the Xinya terminal block and the Vishay toroid, so
   the board overrides them per footprint: the Sanyou SRD model for K1/K2
@@ -1446,18 +1451,24 @@ long hold at the cap would be different, which the stall rule below
 prevents.
 
 **Stall detection is an interim rule.** A move faults once it has spent
-`stall_ms` in all (300 ms, 60 ticks, by default) with its filtered current
-at 90% of the cap or more. Near the cap rather than at it: after each cut
-the duty climbs back for several ticks before the next, so a blocked motor
-is at the cap about one tick in six but near it throughout. Per move
+`stall_ms` in all (300 ms, 60 ticks, by default) held by the cap: filtered
+current at 90% of it or more, or at half of it or more while the duty
+climbs back from a cut. Not just ticks at the cap: after each cut the duty
+climbs back for several ticks before the next, so a blocked motor is at
+the cap about one tick in six, and a warm winding (~3–4 Ω against the
+2.5 Ω the cut assumes) sits well under it meanwhile. A motor that was
+moving drops far below half after a cut (back-EMF), so a passing peak
+costs a tick or two. Per move
 rather than per spell: a stall in `RUNNING` overshoots to the cap within a
 tick and lands in `RAMPING`, and an obstruction that keeps giving way
 would otherwise cycle cap, ramp, full speed, cap until the travel
 timeout. A ramp whose duty has not reached a new high for `stall_ms` +
 `ramp_up_ms` (800 ms) also faults: the cap holds a blocked motor's duty
 down, while a heavy raise at the cap as it accelerates keeps gaining. A
-blocked motor faults about 300 ms after its current first nears the cap
-(reasoned, not measured). Known weaknesses:
+blocked motor faults about 300 ms after its current first nears the cap,
+at any winding resistance from 2.5 to 4 Ω (simulated, not measured). A
+raise held at the cap while it accelerates counts too, so one that takes
+300 ms to get up to speed faults. Known weaknesses:
 - The 5 A default sits ~1.5 A above the measured running current, which
   is not steady and peaked above 4 A on the meter's MAX hold (start-up
   included). The cap reacts to single unfiltered samples, so commutator
@@ -1470,20 +1481,23 @@ blocked motor faults about 300 ms after its current first nears the cap
 - How hard 5 A pushes on an obstruction is inferred from current, not
   measured as force.
 
-Both get settled by the current traces in §8.2.
-
-**A move that sees no current is not repeated blind.** A move that ends
-at a limit (current collapsed, `RUNNING`) without ever having seen 0.3 A
-ran into an end stop, or into a sensor reading 0 A whatever flows (U4
-stuck at its zero, which the zero-range check cannot see). The next move
-that way is refused until one the other way has seen current: at an end
-stop that costs nothing, and a dead sensor gets one uncapped ~0.8 s pulse
-per direction instead of one per press. For 500 ms after a fault clears,
-every request is dropped, so a worn rocker contact that flickers open
-(the stop that clears) and shut (a new move) cannot drive straight back
-into what caused the fault. Those traces are also the
+Both get settled by the current traces in §8.2. Those traces are also the
 prerequisite for the dI/dt-against-baseline detector that APPENDIX §1.1
 recommends, which is what should eventually replace this rule.
+
+**A move that sees no current is not repeated blind.** A move that ends
+at a limit (current collapsed, `RUNNING`) without ever having seen 0.4 A
+ran into an end stop, or into a sensor reading 0 A whatever flows (U4
+stuck at its zero, which the zero-range check cannot see). So does a tap
+released at half duty or more without having seen 0.4 A (reasoned: any
+connected motor draws that by then). The next move that way is refused
+until one the other way has seen current: at an end stop that costs
+nothing, and a dead sensor gets one uncapped pulse per direction instead
+of one per press. With both directions refused (a dead sensor, or the
+motor unplugged on the bench), only a reboot clears it. For 500 ms after a fault clears,
+every request is dropped (and logged), so a worn rocker contact that flickers open
+(the stop that clears) and shut (a new move) cannot drive straight back
+into what caused the fault.
 
 **The supply voltage backs up the stall rule.** VSENSE (R22/R23, VSW / 11
 on GPIO7) is read every tick like the current. In any driving state, VSW
@@ -1574,7 +1588,8 @@ output can't set `inverted` (on the output or its pin), `min_power`,
 `SETTLING`/`DECAYING`, and the stall rule assumes full duty reaches 1. It
 must be `ledc` at 15–40 kHz: a main-loop output (`slow_pwm`, `template`)
 would take `set_duty_(0)` from the control task only when the loop next
-runs, and at LEDC's 1 kHz default the period matches the winding's L/R,
+runs, and at LEDC's 1 kHz default the period is about the winding's L/R
+(0.4–1.2 ms, inferred: APPENDIX §1.2),
 so the averaged current sample lands at a random point of the ripple.
 Ramps are at most 2000 ms (a soft start, not a slow mode: partial duty
 loads C4), the ramp up at least 200 ms (faster, its duty steps are too

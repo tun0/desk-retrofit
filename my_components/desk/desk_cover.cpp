@@ -155,14 +155,13 @@ void DeskCover::tick_() {
     this->fault_("supply sensor read failed");
     return;
   }
-  // VSW collapsing while driving is a stall into the supply's limit
-  // (README §7.2): at full duty it drains C4 in about a millisecond, far
-  // sooner than the current rule's stall_ms, and on to a brownout. Caught
-  // here only if it falls slowly enough, as a motor slowing into the limit
-  // does; otherwise the brownout stops the desk instead (README §5).
+  // VSW collapsing while driving is the supply folding back or tripping
+  // (README §7.2): a stall the current cap did not stop (a supply giving up
+  // below the cap, or U4 failed). Caught here if it falls slowly enough;
+  // a hard trip browns the board out, which stops the desk anyway.
   if (driving && this->vsw_.load() < this->supply_fault_v_) {
     if (++this->vsw_low_ticks_ >= SUPPLY_LOW_TICKS) {
-      this->fault_("stall: supply collapsed into its limit");
+      this->fault_("stall: supply collapsed");
       return;
     }
   } else {
@@ -225,8 +224,16 @@ void DeskCover::tick_() {
         this->request_.store(0);
         break;
       }
-      if (req != 0 && this->fault_cleared_ &&
-          now - this->fault_cleared_ms_ < CLEAR_LOCKOUT_MS) {
+      if (this->fault_cleared_ && now - this->fault_cleared_ms_ >= CLEAR_LOCKOUT_MS)
+        this->fault_cleared_ = false;
+      if (req != 0 && this->fault_cleared_) {
+        ESP_LOGW(TAG, "fault just cleared: move ignored, press again");
+        this->request_.store(0);
+        break;
+      }
+      if (req != 0 && this->dead_end_up_ && this->dead_end_down_) {
+        ESP_LOGE(TAG, "no current either way: check the motor wiring and "
+                      "current sensor, then reboot");
         this->request_.store(0);
         break;
       }
@@ -276,6 +283,8 @@ void DeskCover::tick_() {
         this->move_started_ms_ = now;
         this->capped_ticks_ = 0;
         this->move_peak_a_ = 0.0f;
+        this->cut_from_duty_ = 0.0f;
+        this->fet_suspect_ = false;
         this->at_bottom_.store(false);
         this->enter_(DeskState::SETTLING);
       }
@@ -290,6 +299,7 @@ void DeskCover::tick_() {
       if (filt > FET_OFF_MAX_A) {
         if (filt > FET_FAILED_A)
           this->fet_failed_.store(true);
+        this->fet_suspect_ = true;
         this->fault_("current with the FET off");
         break;
       }
@@ -300,6 +310,10 @@ void DeskCover::tick_() {
 
     case DeskState::RAMPING: {
       if (req == 0 || req != static_cast<int8_t>(this->dir_.load())) {
+        // A tap that got this far with no current is a dead sensor (or a
+        // motor not connected): the limit path below never sees a tap.
+        if (this->ramp_duty_ >= TAP_DEAD_DUTY && this->move_peak_a_ < SAW_CURRENT_A)
+          this->mark_dead_end_();
         this->enter_(DeskState::STOPPING);
         break;
       }
@@ -316,12 +330,13 @@ void DeskCover::tick_() {
         this->ramp_duty_ += static_cast<float>(TICK_MS) / this->ramp_up_ms_;
       this->set_duty_(this->ramp_duty_ >= 1.0f ? 1.0f : this->ramp_duty_);
       if (this->ramp_duty_ >= 1.0f) {
+        this->ramp_duty_ = 1.0f;  // near_cap_ compares it with cut_from_duty_
         this->enter_(DeskState::RUNNING);
         break;
       }
-      // A ramp that stops gaining is an obstruction, held at the cap. Allowed
-      // its own length on top of the stall time: a heavy raise may sit at
-      // the cap while it accelerates.
+      // A ramp that stops gaining is an obstruction, held at the cap: a
+      // backstop to near_cap_, given its own length on top of the stall
+      // time.
       if (this->ramp_duty_ > this->ramp_peak_) {
         this->ramp_peak_ = this->ramp_duty_;
         this->ramp_peak_ms_ = now;
@@ -353,10 +368,8 @@ void DeskCover::tick_() {
         ESP_LOGI(TAG, "limit reached (current collapsed)");
         // Never saw current: an end stop, or a dead sensor. Either way, not
         // again this way until a move the other way has seen current.
-        if (this->move_peak_a_ < SAW_CURRENT_A) {
-          (this->dir_ == Dir::UP ? this->dead_end_up_ : this->dead_end_down_) = true;
-          ESP_LOGW(TAG, "no current seen this move");
-        }
+        if (this->move_peak_a_ < SAW_CURRENT_A)
+          this->mark_dead_end_();
         this->at_bottom_.store(this->dir_ == Dir::DOWN);
         this->request_.store(0);
         this->enter_(DeskState::STOPPING);
@@ -401,6 +414,10 @@ void DeskCover::tick_() {
       // FET is off; relays stay put until current has decayed. IDLE then
       // releases them.
       this->set_duty_(0.0f);
+      // SETTLING faults on the first tick over FET_OFF_MAX_A; a bypass that
+      // crossed it mid-sample shows its full current here.
+      if (this->fet_suspect_ && filt > FET_FAILED_A)
+        this->fet_failed_.store(true);
       if (in_state >= this->settle_ms_) {
         this->dir_ = Dir::NONE;
         this->enter_(DeskState::IDLE);
@@ -432,26 +449,41 @@ void DeskCover::tick_() {
 // to no more than the duty at which a blocked motor draws the cap.
 void DeskCover::cap_duty_(float amps) {
   const float cap = this->stall_a_();
+  // A cut while still recovering from the last keeps the original target.
+  if (this->ramp_duty_ >= this->cut_from_duty_)
+    this->cut_from_duty_ = this->ramp_duty_;
   this->ramp_duty_ = std::min(this->ramp_duty_ * std::min(CAP_BACKOFF, cap / amps),
                               cap * WINDING_OHMS / SUPPLY_V);
 }
 
 // Tracks the move's peak current, and true once it has spent stall_ms_ in
-// all near the cap (NEAR_CAP, filtered). Counted near rather than at the
+// all held by the cap (filtered): near it (NEAR_CAP), or climbing back from
+// a cut with current still above RECOVER_CAP of it. Not just ticks at the
 // cap: after each cut the duty climbs back for several ticks before the
-// next, so ticks at the cap alone undercount a blocked motor ~5x. Per move,
-// not per spell: RUNNING hands back to RAMPING, which resets its gain timer,
-// so an obstruction that keeps giving way could otherwise cycle until the
-// travel timeout.
+// next, and a winding warmer than the cut assumes (WINDING_OHMS) draws well
+// under the cap meanwhile. A motor that was moving drops far below
+// RECOVER_CAP after a cut (back-EMF), so a passing peak costs a tick or two.
+// Per move, not per spell: RUNNING hands back to RAMPING, which resets its
+// gain timer, so an obstruction that keeps giving way could otherwise cycle
+// until the travel timeout.
 bool DeskCover::near_cap_(float filt) {
   if (filt > this->move_peak_a_) {
     this->move_peak_a_ = filt;
     if (filt >= SAW_CURRENT_A)
       this->dead_end_up_ = this->dead_end_down_ = false;
   }
-  if (filt < NEAR_CAP * this->stall_a_())
+  const float cap = this->stall_a_();
+  const bool recovering = this->ramp_duty_ < this->cut_from_duty_;
+  if (!recovering)
+    this->cut_from_duty_ = 0.0f;
+  if (filt < NEAR_CAP * cap && !(recovering && filt >= RECOVER_CAP * cap))
     return false;
   return ++this->capped_ticks_ * TICK_MS >= this->stall_ms_;
+}
+
+void DeskCover::mark_dead_end_() {
+  (this->dir_ == Dir::UP ? this->dead_end_up_ : this->dead_end_down_) = true;
+  ESP_LOGW(TAG, "no current seen this move");
 }
 
 void DeskCover::apply_relays_(Dir d) {

@@ -101,6 +101,7 @@ class DeskCover : public cover::Cover,
   void tick_();              // one iteration of the state machine
   void cap_duty_(float amps);
   bool near_cap_(float filt);
+  void mark_dead_end_();
   // The cap for this move's direction: lowering draws a fraction of what
   // raising does (README §2.4), so it gets its own.
   float stall_a_() const {
@@ -177,9 +178,17 @@ class DeskCover : public cover::Cover,
   // the stall_ms budget. A blocked motor at the cap swings ~0.9-1.0 of it
   // as the duty is cut and climbs back; a move running freely sits below.
   static constexpr float NEAR_CAP = 0.9f;
+  // While the duty climbs back from a cut, current at or above this fraction
+  // of the cap also counts: a blocked motor (~cap x 2.5 ohm / R, R up to ~4
+  // ohm warm), not a moving one, whose back-EMF leaves it near zero.
+  static constexpr float RECOVER_CAP = 0.5f;
   // A move that never saw this much (filtered) current ran into nothing:
-  // an end stop, or a sensor that reads 0 A whatever flows.
-  static constexpr float SAW_CURRENT_A = 0.3f;
+  // an end stop, or a sensor that reads 0 A whatever flows. Above
+  // DECAYED_A/FET_OFF_MAX_A, so a residual reading cannot pass for a move.
+  static constexpr float SAW_CURRENT_A = 0.4f;
+  // A tap released at this duty or more with no current marks a dead end
+  // too: any connected motor draws current by then (reasoned).
+  static constexpr float TAP_DEAD_DUTY = 0.5f;
   // Requests are dropped this long after a fault clears, so a rocker
   // contact that flickers open (the clearing stop) and shut (a new move)
   // cannot drive back into what caused the fault.
@@ -254,6 +263,8 @@ class DeskCover : public cover::Cover,
   uint32_t ramp_peak_ms_{0};    // when ramp_duty_ last rose above ramp_peak_
   uint32_t capped_ticks_{0};    // ticks this move spent near the cap
   float move_peak_a_{0.0f};     // highest filtered current this move
+  float cut_from_duty_{0.0f};   // duty before the cap's last cut, 0 once regained
+  bool fet_suspect_{false};     // this move faulted for current with the FET off
   // Set by a move that ended at a "limit" having never seen current; a new
   // move that way is refused until one the other way sees current.
   bool dead_end_up_{false}, dead_end_down_{false};

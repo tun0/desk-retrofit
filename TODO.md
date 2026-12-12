@@ -134,10 +134,15 @@ hand.
   Run it right before uploading: `schematics/fab/` is gitignored, so a zip
   older than the board goes unnoticed. Check the PTH file has the 0.6mm
   power-via tool.
-- [ ] Check JLCPCB's minimum PTH annular ring against Q5's 0.2mm (1.5mm
+- [x] Check JLCPCB's minimum PTH annular ring against Q5's 0.2mm (1.5mm
   pads on a 1.1mm drill, narrowed for the 1mm gate-to-drain gap, README
   §6.5). If it is below their minimum, a 1.0mm drill still takes the
   IRLZ44N's leads (measure one first).
+  Checked (jlcpcb.com/capabilities, Dec 2026): 2-layer 1 oz PTH ring 0.18mm
+  absolute minimum, 0.25mm recommended; through-hole tolerance +0.13/-0.08mm.
+  Q5's 0.2mm passes, under the recommendation. Kept: a 1.0mm drill would
+  reach 0.25mm, but can finish at 0.92mm, under a worst-case TO-220 lead's
+  ~1.1mm diagonal. Vias (0.3mm and 0.2mm rings) are fine.
 
 ### Assembly, before first power
 
@@ -201,8 +206,8 @@ bare devkit, and the watchdog can be breadboarded once the 74HCT123 arrives.
   margin on a low-tolerance buck).
   **Gate: steps 5 and 7 before the desk is attached.** The running
   current is measured (3–3.5 A raising, 0.5–0.7 A lowering); the default
-  caps (5 A `stall_current`, 2 A `stall_current_down`) leave ~1.5 A of
-  margin, and logged currents from real moves decide whether that holds.
+  caps (5 A `stall_current`, 2 A `stall_current_down`) leave ~1.5 A and
+  ~1.3–1.5 A of margin, and logged currents from real moves decide whether that holds.
   A raise whose filtered current sits at 4.5 A or more (90% of the cap) for
   300 ms in all faults.
 - [ ] 5. Current sensing: ISENSE against a meter at equal current in both
@@ -225,6 +230,9 @@ bare devkit, and the watchdog can be breadboarded once the 74HCT123 arrives.
   `SETTLING` and fault; an unloaded descent may draw under the 0.10A
   end-stop threshold and stop as "at bottom". At the bottom stop, a
   second down press should be refused ("saw no current") until a move up.
+  Repeat the blocked-leg stall after a long run, motor warm (the stall
+  timing should stay ~0.3 s), and log a short down tap (released at about
+  half the ramp): it must see 0.4 A, or it marks a dead end.
 - [ ] 8. Deliberate stall at full speed: scope VSW, +5V and the current
   (ISENSE), and check the cap catches it within a tick or two at
   `stall_current` and the move faults, without VSW folding or the ESP32

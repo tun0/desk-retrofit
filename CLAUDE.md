@@ -166,7 +166,8 @@ Don't remove that line.
 - **The revision-2 PCB is laid out but not yet ordered.** Synced to the
   schematic and re-placed onto 100×100mm (README §6.5 "Revision 2 layout").
   Before ordering: the open items in `TODO.md`'s ordering section (end-stop
-  current, metering the transistors, `make fab` right before upload). After any schematic change, run
+  current, metering the transistors, ordering the parts, `make fab` right
+  before upload). After any schematic change, run
   `gen/sync_pcb.py`, re-place what it stages, then `gen/reroute_pcb.py`,
   re-add the hand copper README §6.5 lists (a reroute strips it), and
   `gen/place_refs.py` (last, so it sees the stitching vias);
