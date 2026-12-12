@@ -117,9 +117,9 @@ CONFIG_SCHEMA = (
             # (measured, README 2.4); a blocked motor heads for ~11.6 A.
             # Above 8 A the cap stops protecting much; 0 would cap every tick.
             cv.Optional(CONF_STALL_A, default=5.0): cv.float_range(min=0.5, max=8.0),
-            # A move held at the cap faults once the duty has not gained for
-            # stall_ms + ramp_up_ms: C4's ripple rating allows seconds, not
-            # tens of them.
+            # A move faults once the duty has not gained for stall_ms +
+            # ramp_up_ms at the cap, or after stall_ms in all at the cap:
+            # C4's ripple rating allows seconds, not tens of them.
             cv.Optional(CONF_STALL_MS, default=300): cv.int_range(min=50, max=2000),
             # VSW below this while driving is the supply folding back
             # (README §7.2). Above U5's ~7 V dropout so the firmware

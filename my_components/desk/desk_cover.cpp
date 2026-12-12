@@ -258,6 +258,7 @@ void DeskCover::tick_() {
         this->relays_released_.store(false);
         this->apply_relays_(this->dir_);
         this->move_started_ms_ = now;
+        this->capped_ticks_ = 0;
         this->at_bottom_.store(false);
         this->enter_(DeskState::SETTLING);
       }
@@ -285,9 +286,12 @@ void DeskCover::tick_() {
       // The PWM stage acts as a buck: a blocked motor draws ~11.6 A x duty
       // from a supply that holds 29 V (README §2.4). Unfiltered, so the cap
       // reacts within a tick (cap_duty_).
-      if (std::fabs(amps) >= this->stall_a_)
-        this->cap_duty_(std::fabs(amps));
-      else
+      if (std::fabs(amps) >= this->stall_a_) {
+        if (this->cap_duty_(std::fabs(amps))) {
+          this->fault_("stall: too long at the current cap");
+          break;
+        }
+      } else
         this->ramp_duty_ += static_cast<float>(TICK_MS) / this->ramp_up_ms_;
       this->set_duty_(this->ramp_duty_ >= 1.0f ? 1.0f : this->ramp_duty_);
       if (this->ramp_duty_ >= 1.0f) {
@@ -334,7 +338,10 @@ void DeskCover::tick_() {
       // gaining. Interim rule until the README §8.2 traces allow the dI/dt
       // detector of APPENDIX §1.1.
       if (std::fabs(amps) >= this->stall_a_) {
-        this->cap_duty_(std::fabs(amps));
+        if (this->cap_duty_(std::fabs(amps))) {
+          this->fault_("stall: too long at the current cap");
+          break;
+        }
         this->set_duty_(this->ramp_duty_);
         this->ramp_peak_ = this->ramp_duty_;
         this->ramp_peak_ms_ = now;
@@ -392,10 +399,14 @@ void DeskCover::tick_() {
 }
 
 // Cut duty at the cap (desk_cover.h CAP_BACKOFF): by stall_a_ / amps, and
-// to no more than the duty at which a blocked motor draws stall_a_.
-void DeskCover::cap_duty_(float amps) {
+// to no more than the duty at which a blocked motor draws stall_a_. True
+// once the move has spent stall_ms_ in all at the cap: RUNNING hands back
+// to RAMPING, which resets its gain timer, so without this budget an
+// obstruction that keeps giving way could cycle until the travel timeout.
+bool DeskCover::cap_duty_(float amps) {
   this->ramp_duty_ = std::min(this->ramp_duty_ * std::min(CAP_BACKOFF, this->stall_a_ / amps),
                               this->stall_a_ * WINDING_OHMS / SUPPLY_V);
+  return ++this->capped_ticks_ * TICK_MS >= this->stall_ms_;
 }
 
 void DeskCover::apply_relays_(Dir d) {

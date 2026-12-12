@@ -97,7 +97,7 @@ class DeskCover : public cover::Cover,
   TaskHandle_t task_{nullptr};
   void control_loop_();      // runs at TICK_HZ on its own core
   void tick_();              // one iteration of the state machine
-  void cap_duty_(float amps);
+  bool cap_duty_(float amps);
   void apply_relays_(Dir d);
   void set_duty_(float duty);
   void setup_adc_();
@@ -229,6 +229,7 @@ class DeskCover : public cover::Cover,
   float ramp_duty_{0.0f};       // RAMPING's duty, cut back at stall_a_
   float ramp_peak_{0.0f};       // highest ramp_duty_ this move
   uint32_t ramp_peak_ms_{0};    // when ramp_duty_ last rose above ramp_peak_
+  uint32_t capped_ticks_{0};    // ticks this move spent at the current cap
   // Sensor output at 0 A, in mV after undoing the divider. Nominally
   // VCC/2 = 2500, but the ACS712 is ratiometric to a +/-5% buck rail, so it
   // is re-measured continuously in IDLE, where current is known to be 0.

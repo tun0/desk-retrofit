@@ -1421,7 +1421,11 @@ when the duty has not reached a new high for `stall_ms` + `ramp_up_ms`
 (800 ms by default): the cap holds a blocked motor's duty down, while a
 heavy raise that sits at the cap as it accelerates keeps gaining. There
 is no separate rule in `RUNNING`: a stall there overshoots to the cap
-within a tick and lands in `RAMPING`. An obstruction hit mid-move faults
+within a tick and lands in `RAMPING`. Because that hand-back restarts the
+gain timer, the move also faults once it has spent `stall_ms` in all at
+the cap (60 ticks at the default): an obstruction that keeps giving way
+would otherwise cycle cap, ramp, full speed, cap until the travel
+timeout. An obstruction hit mid-move faults
 after about that time; a motor blocked from the start creeps its duty up
 near the cap, and noise sets new highs, so it can take several seconds
 (not yet measured). Known weaknesses:
@@ -1431,8 +1435,9 @@ near the cap, and noise sets new highs, so it can take several seconds
   ripple and load variation decide the real margin. A raise that touches
   the cap drops to duty ~0.43, below its back-EMF: it coasts for a moment
   and must regain its earlier peak within the rule's time, or it faults
-  (reasoned, not measured). Bench step 4 sets `stall_current` from logged
-  currents.
+  (reasoned, not measured). Each such sample also counts against the
+  move's `stall_ms` at the cap, so a raise that brushes the cap often
+  faults. Bench step 4 sets `stall_current` from logged currents.
 - How hard 5 A pushes on an obstruction is inferred from current, not
   measured as force.
 
