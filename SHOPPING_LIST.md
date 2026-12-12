@@ -26,7 +26,7 @@ Board revision 2 reuses every part of the assembled revision-1 board (README §5
 ## Capacitors (THT)
 
 - [x] 220µF, ≥50V — qty 1 (C4) — superseded in board revision 2, see next line
-- [x] 220µF, ≥63V, low-ESR — qty 1 (C4, board revision 2: carries the motor PWM's ripple, held near its 0.88 A rms rating for at most a few seconds by the firmware's current cap (README §7.2), and 50 V sat at D4's clamp voltage). Covered by the TME order: Nichicon `UPW1J221MPD` ×2, 220 µF 63 V low-impedance.
+- [x] 220µF, ≥63V, low-ESR — qty 1 (C4, board revision 2: carries the motor PWM's ripple, up to ~2.5 A rms at the current cap against its 0.88 A rms rating, for seconds at most, which the rating's heating does not reach (README §7.2), and 50 V sat at D4's clamp voltage). Covered by the TME order: Nichicon `UPW1J221MPD` ×2, 220 µF 63 V low-impedance.
 - [x] 220µF, ≥10V — qty 1 (C5) — superseded in board revision 2, see next line
 - [x] 470µF, ≥10V — qty 1 (C5, above the LM2576's ~234 µF stability minimum). Covered by the TME order's capacitor stock: Samwha `RD1V477M10016BB` ×3, 470 µF 35 V, 10×16 mm, 5 mm pitch (the board footprint matches). General-purpose rather than low-ESR, which the LM2576 tolerates.
 - [x] 2.2µF — qty 1 (C1). Must be X7R (or film): it sets the ~100 ms watchdog, and a Y5V/Z5U can lose most of its capacitance. Check the part in hand (TODO).
@@ -58,7 +58,7 @@ Board revision 2 reuses every part of the assembled revision-1 board (README §5
 
 - [x] ACS712ELCTR-05B, SOIC-8 — qty 1 (U4), order 3. Salvage from revision 1 (on its DIP adapter). Superseded: the motor runs at 3–3.5 A, too close to its ±5 A range (README §4.4); see next line.
 - [ ] ACS712ELCTR-20A-T, SOIC-8 — qty 1 (U4), order 2 (one spare). TME; same pinout, 100 mV/A, ±20 A (README §4.4).
-- [x] DIP-8 IC socket, 0.3"/7.62mm — qty 1, order 5. Not needed for U4: the SOIC-8 is soldered straight onto the board (README §6.5). Salvage from revision 1. U4 passes the full motor current through its stamped contacts (~1 A each, two per side): solder the adapter straight into the board's 1.0 mm holes instead: at 3–3.5 A the contacts are out (README §6.5).
+- [x] DIP-8 IC socket, 0.3"/7.62mm — qty 1, order 5. Not needed for U4: the SOIC-8 is soldered straight onto the board (README §6.5). Salvage from revision 1.
 - [x] Machined-pin DIP-8 socket, 0.3"/7.62mm — qty 1 (U4). Not needed: a machined-pin socket won't take the adapter's square pins (TODO.md).
 
 ## Transistors
@@ -115,7 +115,7 @@ Also needed: crimp tool, wire for the two pigtails + coupler (20-22 AWG).
 
 ## Bench test load (preliminary, not on the board)
 
-Dummy motor load and direction indicator for bring-up. Not settled: depends on how the stall-brownout measurements are done.
+Dummy motor load and direction indicator for bring-up. Not settled.
 
 - [x] Not bought: the measurements and the stall test use the desk itself (TODO.md). Halogen G4 bulb, 12V 10W — 10-pack (Amazon.nl, ~€6). About 14 Ω hot, 1.2 Ω cold, so calibrate the real V/I curve on the RD6006 before trusting any arrangement. Four in parallel draws the supply into current limit (stall stand-in). Two in series per direction branch for the indicator.
 - [x] Not needed without the bulbs. SB560 — qty 2, series diode per indicator branch (two branches antiparallel across the motor terminals, so each lights for one direction only and both are dark in brake). Included in the order of 5 above.

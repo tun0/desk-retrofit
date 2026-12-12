@@ -21,7 +21,7 @@ substitute for `gen/sch.py`, which is the actual source of truth.
 | D8 | SB560 | reverse-polarity protection: series Schottky, A on `VIN` (TB5.1), K on `VSW`. Same part as D1/D7 |
 | D4 | P6KE36CA | TVS (36V bidirectional), input transient protection; no fuse fitted, see README 6.1 |
 | D9 | P6KE6.8CA | TVS across +5V: clamps 29V reaching the rail (U5 bridge, shorted switch or open FB) until it fails short, README 6.5 |
-| C4 | 220u 63V low-ESR | input bulk cap; 63 V clears D4's clamp, low-ESR for the motor PWM's ripple, which the firmware's current cap keeps near its rating for at most a few seconds (README 7.2) |
+| C4 | 220u 63V low-ESR | input bulk cap; 63 V clears D4's clamp, low-ESR for the motor PWM's ripple: ~1.75 A rms through a loaded ramp and ~2.5 A rms at the current cap against a 0.88 A rating, for seconds at most, so a heating limit it does not reach (README 7.2) |
 | U5 | LM2576HVS-5.0 29V-5V | buck regulator, SMD (TO-263-5) - the true through-hole HV part wasn't sourceable, see README 6.5; real part is base symbol LM2596T-12, a pin-compatible non-HV placeholder for the library's own missing HV/SMD variant, see `gen/symbols.py` |
 | D7 | SB560 | buck catch diode: K on the switch node (U5.2), A on GND. Same part as D1 |
 | L1 | 330u | buck inductor, switch node (U5.2) to +5V. Power inductor, not a colour-ring choke - see README 6 |
@@ -154,7 +154,7 @@ part: Kicad's `Screw_Terminal_01x02`, 2-position, 2.54mm pitch.
 
 - **TB4** (motor pair): 1=`MOT_2` (U4.1, U4.2 - IP+, both leads; C12.2),
   2=`MOT_1` (K1.11; C12.1); silkscreen "M2 M1". TB4's order is free (pigtail,
-  wired by the label; this order routes without a via); J2/J3's is not:
+  wired by the label); J2/J3's is not:
   `MOT_n` is circuit n, which is Molex pin n.
 - **TB5** (supply pair): 1=`VIN` (→ D8 → `VSW`), 2=GND.
   Mirrored (pins face right, toward the SUPPLY chain) rather than left

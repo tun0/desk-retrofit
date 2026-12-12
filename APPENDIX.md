@@ -26,17 +26,20 @@ and empty.
 assisting the motor, so an obstruction produces a *smaller* relative rise in
 current than the same obstruction going up. The direction that most needs
 detection is the one where the signal is weakest. Budget more sensitivity
-going down, not less.
+going down, not less. The firmware does so with a separate, lower cap
+for lowering (`stall_current_down`, README §7.2).
 
-Note that the stock desk has no collision detection at all; the PSU current
-limit is the only protection. Anything added here is a genuine improvement
+Note that the stock desk has no collision detection at all; the supply's
+own overcurrent trip (above 4 A, unmeasured, README §2.4) is the only
+protection. Anything added here is a genuine improvement
 rather than a restoration.
 
 ### 1.2 Reading current correctly under PWM
 
 **Motor current and supply current differ by roughly the duty cycle.** During
-a low-duty ramp the winding carries more than the supply delivers (up to
-~4.5 A blocked, without the firmware's cap; with it, about `stall_current`): the PWM stage bucks, and the difference is
+a low-duty ramp the winding carries more than the supply delivers (a
+blocked motor ~11.6 A × duty without the firmware's cap; with it, about
+`stall_current`): the PWM stage bucks, and the difference is
 freewheel current circulating through D1. Size the drive path on motor current; size the supply budget on
 average current.
 
@@ -306,7 +309,8 @@ strictly simpler than wrapping them.
 Rejected on voltage headroom rather than current — see README §6.1. If ever
 revisited, the parts with genuine headroom at 29 V are the Pololu G2 24v13
 (rated to 40 V, current sense output, sleep pin ideal for the watchdog) and
-the DRV8876 (4.5–37 V, ~3.5 A, IPROPI current mirror, nSLEEP).
+the DRV8876 (4.5–37 V, ~3.5 A: headroom on voltage only, at the measured
+running current; IPROPI current mirror, nSLEEP).
 
 Also worth remembering: an integrated bridge deletes the FET, the gate driver
 and the freewheel diode, so the part count difference is smaller than it
@@ -337,7 +341,7 @@ and the relays take milliseconds to release.
 
 Functionally the better fit: a single-channel retriggerable monostable with
 overriding clear, and its internal 10k timing resistor would eliminate R7,
-leaving only C1. Considered as a replacement for the dual 74HC123 U2 uses
+leaving only C1. Considered as a replacement for the dual 74HCT123 U2 uses
 (only one of its two channels is populated).
 
 **Discontinued in the HC family.** Searches for an HC122 datasheet return the

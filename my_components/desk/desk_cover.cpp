@@ -114,8 +114,8 @@ void DeskCover::tick_() {
   const float amps = this->read_current_();
   this->amps_.store(amps);
   this->read_supply_();
-  // One noisy sample must not reset the stall timer: the margin under the
-  // supply limit is only ~0.1 A. Filtered signed, then the magnitude taken:
+  // The end-stop, near-cap and decay checks use this, not single samples.
+  // Filtered signed, then the magnitude taken:
   // filtering |I| would rectify noise and zero error into a floor that can
   // sit above the 0.10 A end-stop threshold. The sign is constant within a
   // move (U4 is in the motor leg).
@@ -220,6 +220,22 @@ void DeskCover::tick_() {
         this->request_.store(0);
         break;
       }
+      if (req != 0 && this->fet_failed_.load()) {
+        ESP_LOGE(TAG, "current flowed with the FET off: move refused until reboot");
+        this->request_.store(0);
+        break;
+      }
+      if (req != 0 && this->fault_cleared_ &&
+          now - this->fault_cleared_ms_ < CLEAR_LOCKOUT_MS) {
+        this->request_.store(0);
+        break;
+      }
+      if (req != 0 && (req > 0 ? this->dead_end_up_ : this->dead_end_down_)) {
+        ESP_LOGW(TAG, "last move %s saw no current: refused until one %s does",
+                 req > 0 ? "up" : "down", req > 0 ? "down" : "up");
+        this->request_.store(0);
+        break;
+      }
       // Without current sensing the ramp has no cap (README §7.2).
       if (req != 0 && !this->adc_ok_.load()) {
         ESP_LOGE(TAG, "current sensing unavailable: move refused");
@@ -259,6 +275,7 @@ void DeskCover::tick_() {
         this->apply_relays_(this->dir_);
         this->move_started_ms_ = now;
         this->capped_ticks_ = 0;
+        this->move_peak_a_ = 0.0f;
         this->at_bottom_.store(false);
         this->enter_(DeskState::SETTLING);
       }
@@ -267,14 +284,17 @@ void DeskCover::tick_() {
 
     case DeskState::SETTLING: {
       // Contacts have moved; give them time to stop bouncing before any
-      // current flows through them.
-      if (in_state >= this->settle_ms_) {
-        if (filt > FET_OFF_MAX_A) {
-          this->fault_("current with the FET off");
-          break;
-        }
-        this->enter_(DeskState::RAMPING);
+      // current flows through them. With the FET off none can: current
+      // here means something bypasses Q5, and the motor already runs, so
+      // check every tick rather than once at the end.
+      if (filt > FET_OFF_MAX_A) {
+        if (filt > FET_FAILED_A)
+          this->fet_failed_.store(true);
+        this->fault_("current with the FET off");
+        break;
       }
+      if (in_state >= this->settle_ms_)
+        this->enter_(DeskState::RAMPING);
       break;
     }
 
@@ -283,15 +303,16 @@ void DeskCover::tick_() {
         this->enter_(DeskState::STOPPING);
         break;
       }
+      if (this->near_cap_(filt)) {
+        this->fault_("stall: too long at the current cap");
+        break;
+      }
       // The PWM stage acts as a buck: a blocked motor draws ~11.6 A x duty
       // from a supply that holds 29 V (README §2.4). Unfiltered, so the cap
       // reacts within a tick (cap_duty_).
-      if (std::fabs(amps) >= this->stall_a_) {
-        if (this->cap_duty_(std::fabs(amps))) {
-          this->fault_("stall: too long at the current cap");
-          break;
-        }
-      } else
+      if (std::fabs(amps) >= this->stall_a_())
+        this->cap_duty_(std::fabs(amps));
+      else
         this->ramp_duty_ += static_cast<float>(TICK_MS) / this->ramp_up_ms_;
       this->set_duty_(this->ramp_duty_ >= 1.0f ? 1.0f : this->ramp_duty_);
       if (this->ramp_duty_ >= 1.0f) {
@@ -324,8 +345,18 @@ void DeskCover::tick_() {
       // motor leg, so its sign follows direction: compare magnitudes.
       // Filtered (~25 ms), so one low sample or a commutator-ripple dip
       // cannot end a move partway and report the bottom.
+      if (this->near_cap_(filt)) {
+        this->fault_("stall: too long at the current cap");
+        break;
+      }
       if (filt < 0.10f) {
         ESP_LOGI(TAG, "limit reached (current collapsed)");
+        // Never saw current: an end stop, or a dead sensor. Either way, not
+        // again this way until a move the other way has seen current.
+        if (this->move_peak_a_ < SAW_CURRENT_A) {
+          (this->dir_ == Dir::UP ? this->dead_end_up_ : this->dead_end_down_) = true;
+          ESP_LOGW(TAG, "no current seen this move");
+        }
         this->at_bottom_.store(this->dir_ == Dir::DOWN);
         this->request_.store(0);
         this->enter_(DeskState::STOPPING);
@@ -337,11 +368,8 @@ void DeskCover::tick_() {
       // RAMPING: it holds current there, and faults if the duty stops
       // gaining. Interim rule until the README §8.2 traces allow the dI/dt
       // detector of APPENDIX §1.1.
-      if (std::fabs(amps) >= this->stall_a_) {
-        if (this->cap_duty_(std::fabs(amps))) {
-          this->fault_("stall: too long at the current cap");
-          break;
-        }
+      if (std::fabs(amps) >= this->stall_a_()) {
+        this->cap_duty_(std::fabs(amps));
         this->set_duty_(this->ramp_duty_);
         this->ramp_peak_ = this->ramp_duty_;
         this->ramp_peak_ms_ = now;
@@ -361,7 +389,7 @@ void DeskCover::tick_() {
       // threshold the FET goes off at once: a blocked desk needs no soft
       // stop.
       float f = this->duty_ - static_cast<float>(TICK_MS) / this->ramp_down_ms_;
-      if (std::fabs(amps) >= this->stall_a_)
+      if (std::fabs(amps) >= this->stall_a_())
         f = 0.0f;
       this->set_duty_(f <= 0.0f ? 0.0f : f);
       if (f <= 0.0f)
@@ -391,6 +419,8 @@ void DeskCover::tick_() {
         this->seed_zero_();
         this->fault_latched_ = false;
         this->fault_reason_ = nullptr;
+        this->fault_cleared_ms_ = now;
+        this->fault_cleared_ = true;
         this->enter_(DeskState::IDLE);
       }
       break;
@@ -398,14 +428,29 @@ void DeskCover::tick_() {
   }
 }
 
-// Cut duty at the cap (desk_cover.h CAP_BACKOFF): by stall_a_ / amps, and
-// to no more than the duty at which a blocked motor draws stall_a_. True
-// once the move has spent stall_ms_ in all at the cap: RUNNING hands back
-// to RAMPING, which resets its gain timer, so without this budget an
-// obstruction that keeps giving way could cycle until the travel timeout.
-bool DeskCover::cap_duty_(float amps) {
-  this->ramp_duty_ = std::min(this->ramp_duty_ * std::min(CAP_BACKOFF, this->stall_a_ / amps),
-                              this->stall_a_ * WINDING_OHMS / SUPPLY_V);
+// Cut duty at the cap (desk_cover.h CAP_BACKOFF): by the cap / amps, and
+// to no more than the duty at which a blocked motor draws the cap.
+void DeskCover::cap_duty_(float amps) {
+  const float cap = this->stall_a_();
+  this->ramp_duty_ = std::min(this->ramp_duty_ * std::min(CAP_BACKOFF, cap / amps),
+                              cap * WINDING_OHMS / SUPPLY_V);
+}
+
+// Tracks the move's peak current, and true once it has spent stall_ms_ in
+// all near the cap (NEAR_CAP, filtered). Counted near rather than at the
+// cap: after each cut the duty climbs back for several ticks before the
+// next, so ticks at the cap alone undercount a blocked motor ~5x. Per move,
+// not per spell: RUNNING hands back to RAMPING, which resets its gain timer,
+// so an obstruction that keeps giving way could otherwise cycle until the
+// travel timeout.
+bool DeskCover::near_cap_(float filt) {
+  if (filt > this->move_peak_a_) {
+    this->move_peak_a_ = filt;
+    if (filt >= SAW_CURRENT_A)
+      this->dead_end_up_ = this->dead_end_down_ = false;
+  }
+  if (filt < NEAR_CAP * this->stall_a_())
+    return false;
   return ++this->capped_ticks_ * TICK_MS >= this->stall_ms_;
 }
 
@@ -520,7 +565,7 @@ void DeskCover::seed_zero_() {
 }
 
 // Pin millivolts on the current (vsw false) or supply channel. Averaged: one
-// S3 ADC sample is a few mV noisy (1 mV at ISENSE is ~8 mA), and single
+// S3 ADC sample is a few mV noisy (1 mV at ISENSE is ~15 mA), and single
 // samples drive the ramp cap and the end-stop filter.
 bool DeskCover::read_mv_(bool vsw, int &mv) {
   int sum = 0;
@@ -765,7 +810,8 @@ void DeskCover::dump_config() {
                 static_cast<unsigned>(this->max_run_ms_),
                 static_cast<unsigned>(RUN_BUDGET_MS / 1000),
                 static_cast<unsigned>(REST_PER_RUN));
-  ESP_LOGCONFIG(TAG, "  stall at %.2f A held %u ms", this->stall_a_,
+  ESP_LOGCONFIG(TAG, "  current cap %.2f A up, %.2f A down; %u ms near it per move",
+                this->stall_up_a_, this->stall_down_a_,
                 static_cast<unsigned>(this->stall_ms_));
   ESP_LOGCONFIG(TAG, "  supply fault below %.1f V (GPIO%u)",
                 this->supply_fault_v_, static_cast<unsigned>(this->vsw_gpio_));

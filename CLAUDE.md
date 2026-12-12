@@ -47,8 +47,8 @@ them without explicit discussion.
 3. **The firmware's current cap is the collision protection, at every
    duty.** The stock supply is labelled 1.8 A but holds 29 V at 3–3.5 A
    (measured, README §2.4), so it does not limit a jammed motor short of
-   its own trip (above 4 A, unmeasured). The cap (`stall_current`, README
-   §7.2) is what bounds the force on an obstruction. **Do not fit a larger
+   its own trip (above 4 A, unmeasured). The cap (`stall_current`, and
+   `stall_current_down` lowering, README §7.2) is what bounds the force on an obstruction. **Do not fit a larger
    PSU** either: if the cap fails, the supply's trip is the backstop.
 4. **Boot state is defined by hardware.** R8/R9/R10 hold the drive lines safe
    before firmware runs. They must stay on non-strapping GPIOs without an
@@ -92,7 +92,7 @@ desk and which come from the PSU label or the JYSK manual (README §1–§2).
 APPENDIX.md    background, rejected alternatives, phase-2 analysis
 SHOPPING_LIST.md  purchase-ready BOM, grouped by supplier
 REVIEW_BRIEF.md   brief for an independent schematic review
-enclosure/     3D-printable single open-bottom shell (OpenSCAD); OUTDATED,
+enclosure/     3D-printable shell with a sliding top cover (OpenSCAD); OUTDATED,
                sized for an earlier board, not the 100x100 one (TODO.md)
                shell.scad     <- parametric source; component_clearance is
                                   an estimate, not measured - see its own
@@ -165,9 +165,11 @@ Don't remove that line.
 
 - **The revision-2 PCB is laid out but not yet ordered.** Synced to the
   schematic and re-placed onto 100×100mm (README §6.5 "Revision 2 layout").
-  Before ordering: re-parameterise the enclosure (see `TODO.md`). After any schematic change, run
-  `gen/sync_pcb.py`, re-place what it stages, then `gen/reroute_pcb.py`
-  and `gen/place_refs.py` (last, so it sees the stitching vias);
+  Before ordering: the open items in `TODO.md`'s ordering section (end-stop
+  current, metering the transistors, `make fab` right before upload). After any schematic change, run
+  `gen/sync_pcb.py`, re-place what it stages, then `gen/reroute_pcb.py`,
+  re-add the hand copper README §6.5 lists (a reroute strips it), and
+  `gen/place_refs.py` (last, so it sees the stitching vias);
   `make check` fails while board and schematic disagree.
 
 - The firmware compiles on ESPHome 2026.10 but has not been flash-tested;

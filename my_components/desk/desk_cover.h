@@ -79,9 +79,11 @@ class DeskCover : public cover::Cover,
     this->ramp_down_ms_ = down;
   }
   void set_settle_ms(uint32_t ms) { this->settle_ms_ = ms; }
-  void set_limits(uint32_t max_run_ms, float stall_a, uint32_t stall_ms) {
+  void set_limits(uint32_t max_run_ms, float stall_up_a, float stall_down_a,
+                  uint32_t stall_ms) {
     this->max_run_ms_ = max_run_ms;
-    this->stall_a_ = stall_a;
+    this->stall_up_a_ = stall_up_a;
+    this->stall_down_a_ = stall_down_a;
     this->stall_ms_ = stall_ms;
   }
 
@@ -97,7 +99,13 @@ class DeskCover : public cover::Cover,
   TaskHandle_t task_{nullptr};
   void control_loop_();      // runs at TICK_HZ on its own core
   void tick_();              // one iteration of the state machine
-  bool cap_duty_(float amps);
+  void cap_duty_(float amps);
+  bool near_cap_(float filt);
+  // The cap for this move's direction: lowering draws a fraction of what
+  // raising does (README §2.4), so it gets its own.
+  float stall_a_() const {
+    return this->dir_.load() == Dir::DOWN ? this->stall_down_a_ : this->stall_up_a_;
+  }
   void apply_relays_(Dir d);
   void set_duty_(float duty);
   void setup_adc_();
@@ -148,9 +156,9 @@ class DeskCover : public cover::Cover,
   static constexpr float DECAYED_A = 0.3f;
   // Consecutive failed ADC reads (5 ms each) before faulting.
   static constexpr uint8_t ADC_FAIL_TICKS = 3;
-  // At the cap the duty is cut by stall_a_ / amps (at least 10% per tick),
-  // and to no more than BLOCKED duty, stall_a_ x winding / supply (~0.43 at
-  // 5 A): there a blocked motor cannot exceed stall_a_ whatever the supply
+  // At the cap the duty is cut by cap / amps (at least 10% per tick), and
+  // to no more than BLOCKED duty, cap x winding / supply (~0.43 at 5 A,
+  // ~0.17 at 2 A): there a blocked motor cannot exceed the cap whatever the supply
   // does. Proportional alone would do on a supply that holds its voltage;
   // one that limits would make lower duty mean MORE motor current.
   static constexpr float CAP_BACKOFF = 0.9f;
@@ -161,6 +169,21 @@ class DeskCover : public cover::Cover,
   // Current this high at the end of SETTLING, with the FET still off, means
   // something bypasses it (an MRET-to-GND bridge): the motor already runs.
   static constexpr float FET_OFF_MAX_A = 0.3f;
+  // Past this it is a bypass for certain (a motor started at full voltage
+  // heads for ~11.6 A), not a relay's stray field on U4 or the last of a
+  // coasting motor's current: the fault then lasts until reboot.
+  static constexpr float FET_FAILED_A = 1.0f;
+  // Filtered current at or above this fraction of the cap counts toward
+  // the stall_ms budget. A blocked motor at the cap swings ~0.9-1.0 of it
+  // as the duty is cut and climbs back; a move running freely sits below.
+  static constexpr float NEAR_CAP = 0.9f;
+  // A move that never saw this much (filtered) current ran into nothing:
+  // an end stop, or a sensor that reads 0 A whatever flows.
+  static constexpr float SAW_CURRENT_A = 0.3f;
+  // Requests are dropped this long after a fault clears, so a rocker
+  // contact that flickers open (the clearing stop) and shut (a new move)
+  // cannot drive back into what caused the fault.
+  static constexpr uint32_t CLEAR_LOCKOUT_MS = 500;
   // Boot self-test: WDOG must fall this long after the last rising kick at
   // the latest. Nominal timeout ~100 ms (R7/C1); past this it never will.
   static constexpr uint32_t WDOG_LOW_WITHIN_MS = 200;
@@ -203,7 +226,7 @@ class DeskCover : public cover::Cover,
 
   uint32_t ramp_up_ms_{500}, ramp_down_ms_{300}, settle_ms_{50};
   uint32_t max_run_ms_{35000}, stall_ms_{300};
-  float stall_a_{1.7f};
+  float stall_up_a_{5.0f}, stall_down_a_{2.0f};
 
   // Written by the control task, read by the ESPHome loop.
   std::atomic<DeskState> state_{DeskState::IDLE};
@@ -229,7 +252,13 @@ class DeskCover : public cover::Cover,
   float ramp_duty_{0.0f};       // RAMPING's duty, cut back at stall_a_
   float ramp_peak_{0.0f};       // highest ramp_duty_ this move
   uint32_t ramp_peak_ms_{0};    // when ramp_duty_ last rose above ramp_peak_
-  uint32_t capped_ticks_{0};    // ticks this move spent at the current cap
+  uint32_t capped_ticks_{0};    // ticks this move spent near the cap
+  float move_peak_a_{0.0f};     // highest filtered current this move
+  // Set by a move that ended at a "limit" having never seen current; a new
+  // move that way is refused until one the other way sees current.
+  bool dead_end_up_{false}, dead_end_down_{false};
+  uint32_t fault_cleared_ms_{0};
+  bool fault_cleared_{false};   // fault_cleared_ms_ is valid
   // Sensor output at 0 A, in mV after undoing the divider. Nominally
   // VCC/2 = 2500, but the ACS712 is ratiometric to a +/-5% buck rail, so it
   // is re-measured continuously in IDLE, where current is known to be 0.
@@ -244,6 +273,9 @@ class DeskCover : public cover::Cover,
   // Watchdog self-test, written once by the control task before its first
   // tick. A failure refuses every move until reboot.
   std::atomic<bool> wdog_failed_{false};
+  // Over FET_FAILED_A with the FET off: Q5 shorted or MRET bridged to GND.
+  // Refuses every move until reboot, like wdog_failed_.
+  std::atomic<bool> fet_failed_{false};
   std::atomic<const char *> wdog_result_{"not run"};
   std::atomic<uint32_t> wdog_timeout_ms_{0};
   portMUX_TYPE kick_mux_ = portMUX_INITIALIZER_UNLOCKED;

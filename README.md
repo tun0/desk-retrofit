@@ -221,8 +221,9 @@ bypass diode passes only the escape direction, which is up.
 
 ## 2. Measurements and what each proved
 
-Every measurement below was taken with mains disconnected unless noted
-(§2.1's supply voltage, measured powered, is the exception).
+Every measurement below was taken with mains disconnected unless noted:
+§2.1's supply voltage and §2.4's running current and voltage were
+measured powered.
 
 ### 2.1 Which pair is which
 
@@ -285,7 +286,7 @@ across the supply pair for voltage:
 | Raising, normal load, mid-travel | 3.0–3.5 A, not steady; MAX hold 3.68 A, above 4 A seen | 29.0 V |
 | Lowering | 0.5–0.7 A; MAX hold 0.65 A | — |
 
-The MAX-hold values include the start-up surge. Raising takes about 100 W
+The MAX-hold values include the start-up surge. Raising takes about 95 W
 from a supply labelled 52 W, with 0.7 V of sag: it holds its voltage at
 twice its rated current. Where and how it does give up (trip point;
 constant current, foldback, hiccup or latch) is not measured, only that
@@ -397,8 +398,7 @@ No combination shorts the supply.
 The signal chain therefore runs `DIR_A → U3 → Q3 → K1 = up` and
 `DIR_B → U3 → Q4 → K2 = down` (same chip, different gate units - see
 NETLIST.md), which is what `relay_up:` and `relay_down:` in
-`desk.yaml` are wired to. The current sensor sits in the K2 (MOT_2) leg
-(it was in K1's until revision 2, moved to remove two wire crossings); either
+`desk.yaml` are wired to. The current sensor sits in the K2 (MOT_2) leg; either
 leg works, since it only needs to be inside the freewheel loop, and the
 firmware compares the current's magnitude, not its sign.
 
@@ -469,7 +469,7 @@ be on ADC1** — ADC2 is unusable while WiFi is active.
   trigger but a kick; with B and Clr high and KICK on A instead, Clr rising
   at power-up and KICK falling through R12 at an ESP32 reset are both
   triggers. Clr rising with B high is still a trigger, though: if +5V comes
-  up (supply applied, or a stall brownout recovering) while a USB-powered
+  up (supply applied, or recovering from a supply trip's brownout) while a USB-powered
   ESP32 is hung with KICK, a DIR line and PWM high, U2 enables drive for
   one ~100 ms pulse with no kick. That needs USB attached, a hang with
   those three lines high, and a +5V rise all at once, and it is bounded to
@@ -605,7 +605,7 @@ Recorded because several later conclusions only make sense in light of these.
     it. Flipped to `Always` and refilled; DRC unaffected (same 20
     pre-existing silkscreen warnings, nothing copper-related).
 
-Revision 2 went to a fab house instead of being hand-milled, after the
+Revision 2 is for a fab house instead of being hand-milled, after the
 milling investigation above (and the
 calibration coupons in `schematics/gen/feedrate_stresstest.py` /
 `tracknet_stresstest.py`) made clear how much of the schedule and risk
@@ -626,7 +626,7 @@ fab board became the design (§6.5).
     assembled and powered before any of this was found; C5 reading ~1 V
     was the first symptom. A full check then found five independent
     faults, each of which alone stops the board working. All are fixed in
-    `sch.py`; the PCB has not been re-laid-out yet (see `TODO.md`).
+    `sch.py`; the PCB has since been re-laid-out as revision 2 (§6.5).
 
     - *The buck had no inductor and no catch diode.* U5's OUT pin was
       treated as a regulated 5 V output and wired straight to +5V, FB and
@@ -703,7 +703,7 @@ fab board became the design (§6.5).
     polarity matters, and nothing protected it: a reversed pigtail put
     −29 V on every rail through Q5's body diode and D1. D8 (SB560, the
     part already used for D1/D7) now sits in series after TB5, about
-    0.45 V / 0.8 W at 1.8 A; its anode side is the new `VIN` net. A
+    0.45 V / 0.8 W at 1.8 A (~2 W at the measured 3.5 A, §6.1); its anode side is the new `VIN` net. A
     P-FET ideal diode would lose less but needs a gate clamp at 29 V
     (Vgs max is 20 V) and two more parts.
 
@@ -738,7 +738,8 @@ fab board became the design (§6.5).
       the motor PWM's ripple runs through it. On a blocked start that ripple
       reached ~2 A rms, over twice the 0.88 A rating, until the firmware
       started capping motor current at partial duty (§7.2), which holds it
-      under ~0.85 A rms for at most a few seconds.
+      under ~0.85 A rms for at most a few seconds. (That figure assumed
+      the 1.8 A supply limit; correction 17 and §7.2 have the current one.)
     - **Sheet note corrected.** It said contacts are "cold-switched even
       in a fault" and that loss of drive is coast. On a watchdog trip the
       supply current is gone, but the relays still open onto the motor's
@@ -749,7 +750,10 @@ fab board became the design (§6.5).
     hold-up diode and bulk cap for U5 would fix it but is a design
     decision. Its firmware findings are firmware work, handled separately.
 
-    **Decided: the stall brownout is accepted, not engineered out.** At
+    **Decided: the stall brownout is accepted, not engineered out.**
+    (Superseded by correction 17: the supply holds 29 V past 3.5 A, so a
+    stall is an overshoot to the firmware's current cap, not a brownout.
+    The reasoning below assumed the 1.8 A limit.) At
     first it looked like a hold-up stage needed sizing, which in turn
     needed a measurement of how the PSU limits (constant current,
     foldback, hiccup or latch). That measurement only matters if the
@@ -847,7 +851,8 @@ fab board became the design (§6.5).
     worse, not better: at low duty, motor current legitimately exceeds supply
     current (APPENDIX §1.2), so a normal start under load would trip it.
     Replaced with "current pinned near the supply limit for a sustained
-    period" — see §7.2.
+    period", itself since replaced by a cap at every duty (correction 17,
+    §7.2).
 16. **Treated the current reading as unsigned.** U4 sits in the motor leg
     (§4.4), so its output reverses with direction, and `read_current_()`
     returns that signed value. The first firmware compared it directly
@@ -945,7 +950,7 @@ still top out at 30 V.
 
 The gate driver still isn't optional: at 3.3 V Vgs a logic-level MOSFET is
 only partially enhanced, and at 20 kHz that's how you cook a part that
-would otherwise dissipate under 0.1 W. This design drives Q5 from a
+would otherwise dissipate ~0.4 W at 3.5 A. This design drives Q5 from a
 discrete BC337/BC327 push-pull (not an IC — see `schematics/gen/symbols.py`),
 fed 5 V through the AND gate output, with R21 (10 Ω) in series at its
 output: an emitter follower driving Q5's ~1.7 nF gate (48 nC max) down a long track can
@@ -969,7 +974,8 @@ the bare relay itself:
   voltage, undersaturating the relay.
 - **Contact rating** — the SRD's 10 A / 28 VDC is its Form A (NO-only)
   figure; Form C, as fitted, is 7 A / 28 VDC resistive, 3 A inductive. The
-  29–30 V rail is just over that; acceptable only because contacts are cold-switched
+  29–30 V rail is just over that, and the 3–3.5 A of a raise (5 A at the
+  cap) over the inductive figure; acceptable only because contacts are cold-switched
   (§Sequencing/hard invariants — relays only change state with the FET
   off and current decayed).
 - **Pinout** — EN50005/"Form C" (the real Kicad symbol this design uses,
@@ -1130,8 +1136,7 @@ why:
   out GPIO1, GPIO8, GPIO11–14, +3V3, GND and +5V: once the devkit sits in
   its headers its own pins can't be reached. +5V is last, beside GND, so
   a slipped jumper can't put 5V on a GPIO or 3V3. It is for small loads
-  only: +5V is also U4's ratiometric reference, already sagging at a
-  stall. R27/R28 divide WDOG by 3/2 into GPIO6, for a boot self-test
+  only: +5V is also U4's ratiometric reference. R27/R28 divide WDOG by 3/2 into GPIO6, for a boot self-test
   of the watchdog: R7 open, C1 shorted, or D10 shorted or leaking holds
   WDOG high after the first kick, and nothing else would notice. Never
   R27 without R28: 5V would reach GPIO6 through 10k. GPIO6 stays an
@@ -1139,13 +1144,10 @@ why:
   through R27 against R18's 100k. Two are fitted. R24 is a wire link between the buck's output and
   +5V: lifted, U5 can be proven alone
   before anything else sees its output, or +5V fed from a bench supply.
-  R22/R23/C11 divide VSW by 11 into GPIO7 (ADC1): at a full-duty stall
-  +5V sags to ~4V, which moves U4's ratiometric zero exactly when the
-  current reading matters, whereas VSW collapsing into the supply's limit
-  is unmistakable. Fitted rather than left for later because R22 without
+  R22/R23/C11 divide VSW by 11 into GPIO7 (ADC1): the supply folding
+  back or tripping shows there, independently of U4 (§7.2). Fitted rather than left for later because R22 without
   R23 would put 29V on GPIO7 through 100k. J5 stands between K1 and K2,
-  the only spot with room for a label beside each pin; the router needs
-  three signal vias with it there.
+  the only spot with room for a label beside each pin.
 - *Footprints match what is fitted.* U2/U3 are on `_Socket` footprints,
   whose courtyards are the socket bodies, so DRC keeps neighbours clear of
   the socket rather than the bare DIP; U4 is the stock SOIC-8. C5 is on the 10mm/5mm footprint of
@@ -1162,15 +1164,19 @@ why:
   footprint too). Between a 29V track or via and a logic pad, or a logic
   track or via and a 29V pad, it is 1.0mm (`desk.kicad_dru`): every pad is
   hand-soldered, and a joint that spreads reaches 0.5mm sooner than it
-  reaches a neighbouring pad. The rule checks tracks and vias; pads inside
-  one footprint keep their own pitch, which is why Q5 has narrowed pads
-  (1.04mm gate to drain). GND is exempt, for room: a bridge from VIN, VSW
-  or a motor wire to GND only trips the supply's overcurrent protection, but one
-  from MRET bypasses Q5, so the move runs at full voltage with no soft
-  start or current cap. The firmware catches that one (current with the FET
-  still off at the end of `SETTLING` faults, though the relay then breaks
-  the motor current on release; a lightly loaded descent draws too little
-  to be seen). U5's VSW and switch pins are 0.6mm apart by the package; a
+  reaches a neighbouring pad. The rule checks tracks, vias and zones; pads
+  inside one footprint keep their own pitch, which is why Q5 has narrowed
+  pads (1.04mm gate to drain, at the cost of a 0.2mm annular ring across
+  the pitch). GND is exempt, for room: a bridge from VIN, VSW or a motor
+  wire to GND only trips the supply's overcurrent protection. One from MRET
+  bypasses Q5, so the move runs at full voltage with no soft start or
+  current cap: MRET tracks keep 1.0mm from GND pads too
+  (`mret_to_gnd_pad`), while MRET pads keep 0.5mm from the GND pour. The
+  firmware catches a bypass as well: current during `SETTLING`, with the
+  FET still off, faults (and, over 1 A, which only a bypass reaches,
+  refuses every move until reboot), though the relay then breaks the motor
+  current on release; a lightly loaded descent
+  draws too little to be seen. U5's VSW and switch pins are 0.6mm apart by the package; a
   bridge there, a shorted switch or an open FB joint would put 29V on
   +5V. D9 (6.8V TVS) clamps it at ~7–8 V until the supply's current makes
   it fail short (seconds at most, inferred), leaving +5V at 0 V. That keeps 29 V off
@@ -1227,8 +1233,8 @@ why:
 - *Terminal labels and revision mark.* Six identical blocks, and 29V on
   TB1/TB2/TB3/TB6 kills the board, so each block says what its pins carry,
   left to right as seen from the top ("+29V GND", "M2 M1", "GND 3V3",
-  "SDA SCL", "HB HA"), centred on its own pins. TB4 reads M2 M1 because
-  that order routes without a via; the pigtail follows the label. The 2mm between the top
+  "SDA SCL", "HB HA"), centred on its own pins. TB4's order is free: the
+  pigtail follows the label. The 2mm between the top
   row and the devkit header is there for those labels. A label (or a
   terminal block's reference) may displace a GND stitching via. "desk-retrofit
   rev 2" on the back silkscreen tells this board from the first one (on
@@ -1254,6 +1260,18 @@ why:
   (the hole breaks the printed text). It also places the terminal labels
   and the revision mark, so it runs after `reroute_pcb.py`, once the
   stitching vias exist.
+- *Copper added by hand after routing.* `reroute_pcb.py` strips every
+  track, via and zone, so a reroute loses these and they go back by hand
+  before `place_refs.py`:
+  - MRET's F.Cu run from Q5.2 to D1.2, over Q5.3 at 1mm. Freerouting
+    wrapped it round Q5.3 at 0.5mm; `mret_to_gnd_pad` flags that again.
+  - A via beside C12.1 for MOT_1, whose only layer change was otherwise
+    C12's empty hole (C12 is DNP); a second MOT_2 via beside the first; a
+    via beside R22.1 for VSW, which otherwise reached C4, D4 and U5 only
+    through R22's lead hole. K2_COM keeps one via: a second finds no room
+    clear of Q5's gate and ground tracks.
+  - VIN and VSW copper areas on both layers at D8, which dissipates
+    ~2 W raising (§6.1) with otherwise only 1.35mm tracks to sink it.
 - *3D models, for the render only.* KiCad 10 names models it doesn't ship
   for the Hongfa relay, the Xinya terminal block and the Vishay toroid, so
   the board overrides them per footprint: the Sanyou SRD model for K1/K2
@@ -1309,8 +1327,7 @@ Substitutes worth recording:
 - **74HCT08** → 74HCT00 with inverted logic, or 74HCT11 triple 3-input AND
   (HCT, for the same 3V3-input reason).
 - **ACS712** → 10 mΩ shunt + INA240 (in the motor leg, not the FET return -
-  same reasoning as §4.4), but INA240 is SOIC-8 and needs a breakout too -
-  same treatment as ACS712 itself (§6.5), not a way to avoid one.
+  same reasoning as §4.4), but INA240 is SOIC-8 too, soldered on the board like U4 (§6.5).
 
 ---
 
@@ -1376,7 +1393,7 @@ tap never steps up before stopping, and a short move stops sooner.
 
 **Current zero is measured, not assumed.** The ACS712 is ratiometric: its
 0 A output is VCC/2, and VCC is the 5 V buck rail (±5%), so the nominal
-2500 mV can be off by ±125 mV, which is ±0.68 A. That is larger than the
+2500 mV can be off by ±125 mV, which is ±1.25 A. That is larger than the
 0.10 A limit-switch threshold. `IDLE` therefore tracks the zero with a
 moving average (~0.3 s time constant), starting 0.5 s after the relays
 release: U4 sits in the brake loop, so a coasting motor's brake current
@@ -1403,18 +1420,22 @@ threshold.
 **The firmware caps motor current at every duty.** The PWM stage acts as
 a buck: a blocked motor draws about 11.6 A × duty, and the supply holds
 its voltage well past the 3–3.5 A of a normal raise (§2.4), so nothing
-else bounds it short of the supply's own trip. When the unfiltered current
-reaches `stall_current` (5 A by default), the duty is cut by
-`stall_current` / current, by at least 10%, and to no more than
-`stall_current` × 2.5 Ω / 29 V (~0.43 at 5 A), where a blocked motor
-draws exactly that current whatever the supply does. On a supply that
+else bounds it short of the supply's own trip. The cap is
+`stall_current` (5 A by default) raising and `stall_current_down` (2 A)
+lowering, which draws 0.5–0.7 A: one cap for both would let a descent push
+7–10× its running current into an obstruction, and down is the direction
+where that obstruction is likeliest a body (APPENDIX §1.1). When the
+unfiltered current reaches the cap, the duty is cut by cap / current, by
+at least 10%, and to no more than cap × 2.5 Ω / 29 V (~0.43 at 5 A, ~0.17
+at 2 A), where a blocked motor draws exactly that current whatever the
+supply does. On a supply that
 holds its voltage the two agree for a blocked motor; the second covers
 one that folds back, where lower duty would mean *more* motor current.
 In `RAMPING` the cap holds the duty there; in `RUNNING` the same cut
 hands the move back to `RAMPING`, which ramps up again once the current
 drops. `STOPPING` turns the FET off at once (a blocked desk needs no
-soft stop). An obstruction then meets `stall_current`, plus one tick's
-overshoot: at 5 A roughly 1.5× the current of a normal raise, where the
+soft stop). An obstruction then meets the cap, plus one tick's overshoot:
+raising, at 5 A, roughly 1.5× the current of a normal raise, where the
 stock desk has no bound short of the supply's trip. C4's ripple current,
 I·√(D(1−D)), reaches ~2.5 A rms at the cap (5 A at duty 0.43) and
 ~1.75 A rms through a loaded ramp (3.5 A at duty 0.5), against its
@@ -1424,32 +1445,43 @@ time constant of minutes (inferred), so C4 warms by a degree or two. A
 long hold at the cap would be different, which the stall rule below
 prevents.
 
-**Stall detection is an interim rule.** A move held at the cap faults
-when the duty has not reached a new high for `stall_ms` + `ramp_up_ms`
-(800 ms by default): the cap holds a blocked motor's duty down, while a
-heavy raise that sits at the cap as it accelerates keeps gaining. There
-is no separate rule in `RUNNING`: a stall there overshoots to the cap
-within a tick and lands in `RAMPING`. Because that hand-back restarts the
-gain timer, the move also faults once it has spent `stall_ms` in all at
-the cap (60 ticks at the default): an obstruction that keeps giving way
+**Stall detection is an interim rule.** A move faults once it has spent
+`stall_ms` in all (300 ms, 60 ticks, by default) with its filtered current
+at 90% of the cap or more. Near the cap rather than at it: after each cut
+the duty climbs back for several ticks before the next, so a blocked motor
+is at the cap about one tick in six but near it throughout. Per move
+rather than per spell: a stall in `RUNNING` overshoots to the cap within a
+tick and lands in `RAMPING`, and an obstruction that keeps giving way
 would otherwise cycle cap, ramp, full speed, cap until the travel
-timeout. An obstruction hit mid-move faults
-after about that time; a motor blocked from the start creeps its duty up
-near the cap, and noise sets new highs, so it can take several seconds
-(not yet measured). Known weaknesses:
+timeout. A ramp whose duty has not reached a new high for `stall_ms` +
+`ramp_up_ms` (800 ms) also faults: the cap holds a blocked motor's duty
+down, while a heavy raise at the cap as it accelerates keeps gaining. A
+blocked motor faults about 300 ms after its current first nears the cap
+(reasoned, not measured). Known weaknesses:
 - The 5 A default sits ~1.5 A above the measured running current, which
   is not steady and peaked above 4 A on the meter's MAX hold (start-up
   included). The cap reacts to single unfiltered samples, so commutator
   ripple and load variation decide the real margin. A raise that touches
   the cap drops to duty ~0.43, below its back-EMF: it coasts for a moment
   and must regain its earlier peak within the rule's time, or it faults
-  (reasoned, not measured). Each such sample also counts against the
-  move's `stall_ms` at the cap, so a raise that brushes the cap often
-  faults. Bench step 4 sets `stall_current` from logged currents.
+  (reasoned, not measured). A raise whose filtered current sits at 4.5 A or
+  more (90% of 5 A) for 300 ms in all also faults. Bench step 7's logged
+  currents set `stall_current` and `stall_current_down`.
 - How hard 5 A pushes on an obstruction is inferred from current, not
   measured as force.
 
-Both get settled by the current traces in §8.2. Those traces are also the
+Both get settled by the current traces in §8.2.
+
+**A move that sees no current is not repeated blind.** A move that ends
+at a limit (current collapsed, `RUNNING`) without ever having seen 0.3 A
+ran into an end stop, or into a sensor reading 0 A whatever flows (U4
+stuck at its zero, which the zero-range check cannot see). The next move
+that way is refused until one the other way has seen current: at an end
+stop that costs nothing, and a dead sensor gets one uncapped ~0.8 s pulse
+per direction instead of one per press. For 500 ms after a fault clears,
+every request is dropped, so a worn rocker contact that flickers open
+(the stop that clears) and shut (a new move) cannot drive straight back
+into what caused the fault. Those traces are also the
 prerequisite for the dI/dt-against-baseline detector that APPENDIX §1.1
 recommends, which is what should eventually replace this rule.
 
@@ -1536,16 +1568,21 @@ reset or brownout skips it; the relays then drop at once.
 (the kick is written inside a critical section, where an I/O expander's bus
 call can't run, and only on-chip pins have R8–R10's boot state) and can't be
 `inverted` (inverted relay pins would make `IDLE` energise both coils: no
-brake). The PWM output can't set `inverted` (on the output or its pin),
-`min_power`, `max_power` or `power_supply`: duty 0 must mean the FET is off
-in `SETTLING`/`DECAYING`, and the stall rule assumes full duty reaches 1.
+brake), nor GPIO39/40 (pulled up or driven at reset, invariant 4). The PWM
+output can't set `inverted` (on the output or its pin), `min_power`,
+`max_power` or `power_supply`: duty 0 must mean the FET is off in
+`SETTLING`/`DECAYING`, and the stall rule assumes full duty reaches 1. It
+must be `ledc` at 15–40 kHz: a main-loop output (`slow_pwm`, `template`)
+would take `set_duty_(0)` from the control task only when the loop next
+runs, and at LEDC's 1 kHz default the period matches the winding's L/R,
+so the averaged current sample lands at a random point of the ripple.
 Ramps are at most 2000 ms (a soft start, not a slow mode: partial duty
 loads C4), the ramp up at least 200 ms (faster, its duty steps are too
 coarse for the current cap) and the ramp down at least 50 ms; `settle_ms`
 is 50–500 ms (a reboot blocks ESPHome's loop for up to 4× it and an OTA
 start for up to `ramp_down_ms` + 4× it, 4 s at the ceilings, against its
-5 s task watchdog), `stall_current` 0.5–8 A, `stall_ms` 50–2000 ms (a
-blocked ramp sits at the cap for `stall_ms` + `ramp_up_ms`),
+5 s task watchdog), `stall_current` and `stall_current_down` 0.5–8 A,
+`stall_ms` 50–2000 ms,
 `supply_fault_voltage` 8–26 V. `current_pin` and `supply_pin` are ADC1
 GPIOs, neither inverted nor pulled, and a pin schema, so ESPHome's pin-reuse
 check covers it. `RAMPING` is bounded by `max_run_ms`
@@ -1596,8 +1633,8 @@ settle. Tune the ramps by feel.
   estimated position as nominal speed × duty × time. A review found it
   never stopped at a target, assumed position 0 at boot, and was unclamped.
   Those were fixable, but the estimate itself is not worth having:
-  - Speed varies with load (§1.1), and a loaded raise is inferred to run
-    near the supply limit (§2.4).
+  - Speed varies with load (§1.1), and a loaded raise draws 3–3.5 A, not
+    steady (§2.4).
   - Down is faster than up, because gravity assists it.
   - At low duty under load the motor may not turn at all, yet the estimate
     counts it as moving.
@@ -1694,7 +1731,7 @@ the one already built.
 | `schematics/desk.kicad_pcb` | **The chosen PCB layout** — 100×100mm, 2-layer, for a fab; laid out, not yet ordered (§6.5) |
 | `schematics/NETLIST.md` | Connectivity reference, generated + annotated |
 | `schematics/gen/` | Generator and its dependencies — see `CLAUDE.md` |
-| `enclosure/shell.scad` / `.stl` | 3D-printable enclosure (single open-bottom shell) — component clearance is an estimate, see the file's own header comment |
+| `enclosure/shell.scad` / `.stl` | 3D-printable enclosure (solid floor, sliding top cover); sized for an earlier 70×100mm board, not yet re-parameterised (TODO.md); component clearance is an estimate, see the file's own header comment |
 | `my_components/desk/` | ESPHome external component |
 | `desk.yaml` | Example ESPHome config |
 

@@ -11,7 +11,7 @@
 # onto +5V or a GPIO. GND is exempt, for room (README §6.5 says what that
 # leaves uncovered).
 (rule "power_to_logic_pad"
-  (condition "A.NetClass == 'Power' && (A.Type == 'Track' || A.Type == 'Via') && B.Type == 'Pad' && B.NetClass != 'Power' && B.NetName != 'GND'")
+  (condition "A.NetClass == 'Power' && (A.Type == 'Track' || A.Type == 'Via' || A.Type == 'Zone') && B.Type == 'Pad' && B.NetClass != 'Power' && B.NetName != 'GND'")
   (constraint clearance (min 1.0mm)))
 
 (rule "logic_to_power_pad"
@@ -30,3 +30,10 @@
 (rule "q5_gate_pad"
   (condition "(A.Type == 'Track' || A.Type == 'Via') && B.Type == 'Pad' && B.NetName == 'Net-(Q5-G)' && A.Net != B.Net")
   (constraint clearance (min 0.6mm)))
+
+# /MRET bridged to GND bypasses Q5: the motor runs at full voltage with no
+# soft start and no current cap (CLAUDE.md invariant 3). So, unlike other
+# 29V copper, MRET routing keeps 1 mm from GND pads too.
+(rule "mret_to_gnd_pad"
+  (condition "A.NetName == '/MRET' && (A.Type == 'Track' || A.Type == 'Via') && B.Type == 'Pad' && B.NetName == 'GND'")
+  (constraint clearance (min 1.0mm)))

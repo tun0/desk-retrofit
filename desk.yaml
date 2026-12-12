@@ -95,6 +95,7 @@ cover:
     settle_ms: 50
     max_run_ms: 35000
     stall_current: 5.0     # A; raising runs at 3-3.5 A - set from logged currents, TODO.md
+    stall_current_down: 2.0  # A; lowering runs at 0.5-0.7 A - set from logged currents, TODO.md
     stall_ms: 300
     supply_fault_voltage: 20  # V; check against VSW while raising - TODO.md
 
@@ -123,7 +124,7 @@ binary_sensor:
     # Debounced: a bounce on press reads as press-release-press, which can
     # clear a fault and start a move in one push.
     filters: [delayed_on_off: 20ms]
-    # A rocker still held after a stall's brownout reboot must not restart
+    # A rocker still held after a reboot (a supply trip's brownout) must not restart
     # the move: only a fresh press does.
     trigger_on_initial_state: false
     # Both rockers held stops, like the stock wiring (both winding ends on

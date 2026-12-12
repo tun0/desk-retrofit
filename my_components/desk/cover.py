@@ -42,6 +42,7 @@ CONF_RAMP_DOWN_MS = "ramp_down_ms"
 CONF_SETTLE_MS = "settle_ms"
 CONF_MAX_RUN_MS = "max_run_ms"
 CONF_STALL_A = "stall_current"
+CONF_STALL_A_DOWN = "stall_current_down"
 CONF_STALL_MS = "stall_ms"
 
 
@@ -52,6 +53,11 @@ def _not_inverted(value):
     # pin changes nothing but invites confusion.
     if value.get(CONF_INVERTED):
         raise cv.Invalid("must not be inverted: this board drives it active-high")
+    # Invariant 4: the drive lines' boot state comes from R8-R10, which
+    # GPIO39's internal pull-up at reset, or GPIO40 driven in USB download
+    # boot, would override (README 4.5).
+    if value[CONF_NUMBER] in (39, 40):
+        raise cv.Invalid("GPIO39/40 are not low at reset: unsafe for a drive line")
     return value
 
 
@@ -117,9 +123,12 @@ CONFIG_SCHEMA = (
             # (measured, README 2.4); a blocked motor heads for ~11.6 A.
             # Above 8 A the cap stops protecting much; 0 would cap every tick.
             cv.Optional(CONF_STALL_A, default=5.0): cv.float_range(min=0.5, max=8.0),
-            # A move faults once the duty has not gained for stall_ms +
-            # ramp_up_ms at the cap, or after stall_ms in all at the cap:
-            # C4's ripple rating allows seconds, not tens of them.
+            # Lowering draws 0.5-0.7 A (measured): the raising cap would let
+            # it push 7-10x that into an obstruction first.
+            cv.Optional(CONF_STALL_A_DOWN, default=2.0): cv.float_range(min=0.5, max=8.0),
+            # A move faults after stall_ms in all near the cap (90% of it,
+            # filtered), or once the duty has not gained for stall_ms +
+            # ramp_up_ms at the cap: C4's ripple rating allows seconds.
             cv.Optional(CONF_STALL_MS, default=300): cv.int_range(min=50, max=2000),
             # VSW below this while driving is the supply folding back
             # (README §7.2). Above U5's ~7 V dropout so the firmware
@@ -149,6 +158,16 @@ def _final_validate(config):
     pin = out.get(CONF_PIN)
     if isinstance(pin, dict) and pin.get(CONF_INVERTED):
         raise cv.Invalid(f"the '{CONF_PWM}' output's pin must not be inverted")
+    # LEDC only: set_duty_(0) from the control task must take effect at
+    # once, not when the main loop next runs (slow_pwm, template). And at
+    # ~20 kHz: at LEDC's 1 kHz default the period matches the winding's L/R,
+    # and the 8-read current average catches a random point of the ripple.
+    if out.get("platform") != "ledc":
+        raise cv.Invalid(f"the '{CONF_PWM}' output must be an ledc output")
+    if not 15000 <= out.get("frequency", 0) <= 40000:
+        raise cv.Invalid(f"the '{CONF_PWM}' output's frequency must be 15-40 kHz")
+    if isinstance(pin, dict) and pin.get(CONF_NUMBER) in (39, 40):
+        raise cv.Invalid(f"the '{CONF_PWM}' output's pin must not be GPIO39/40")
     return config
 
 
@@ -189,4 +208,4 @@ async def to_code(config):
                            config[CONF_RAMP_DOWN_MS]))
     cg.add(var.set_settle_ms(config[CONF_SETTLE_MS]))
     cg.add(var.set_limits(config[CONF_MAX_RUN_MS], config[CONF_STALL_A],
-                          config[CONF_STALL_MS]))
+                          config[CONF_STALL_A_DOWN], config[CONF_STALL_MS]))

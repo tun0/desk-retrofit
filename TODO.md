@@ -42,7 +42,8 @@ hand.
 - [x] Board change: move C2 and C3 1.27mm right (clear of the 11.6mm
   adapter), then re-route; batch with any other board changes. Done in the
   100×100mm re-place: the adapter now has ~1.9mm to C2's body and ~2mm to
-  the left edge.
+  the left edge. Superseded: U4 is now a bare SOIC-8 on the board, no
+  adapter (README §6.5).
 - [x] Terminal blocks: the Degson body against the Xinya footprint's depth,
   and the wire entry facing the board edge (all six put the footprint's
   chamfered side outward). H3 takes a 7mm washer: TB4's body is ~2.2mm
@@ -130,6 +131,13 @@ hand.
 - [ ] Order from `make fab` (in schematics/gen/: copper, mask, silkscreen,
   outline and drill, zipped in `schematics/fab/`), not the milling
   `make gerbers` or the board's saved plot settings (no mask, no outline).
+  Run it right before uploading: `schematics/fab/` is gitignored, so a zip
+  older than the board goes unnoticed. Check the PTH file has the 0.6mm
+  power-via tool.
+- [ ] Check JLCPCB's minimum PTH annular ring against Q5's 0.2mm (1.5mm
+  pads on a 1.1mm drill, narrowed for the 1mm gate-to-drain gap, README
+  §6.5). If it is below their minimum, a 1.0mm drill still takes the
+  IRLZ44N's leads (measure one first).
 
 ### Assembly, before first power
 
@@ -192,9 +200,11 @@ bare devkit, and the watchdog can be breadboarded once the 74HCT123 arrives.
   running (the clone's Schottky plus the AMS1117's dropout leave little
   margin on a low-tolerance buck).
   **Gate: steps 5 and 7 before the desk is attached.** The running
-  current is measured (3–3.5 A raising); the default 5 A `stall_current`
-  leaves ~1.5 A of margin, and logged currents from a real raise decide
-  whether that holds.
+  current is measured (3–3.5 A raising, 0.5–0.7 A lowering); the default
+  caps (5 A `stall_current`, 2 A `stall_current_down`) leave ~1.5 A of
+  margin, and logged currents from real moves decide whether that holds.
+  A raise whose filtered current sits at 4.5 A or more (90% of the cap) for
+  300 ms in all faults.
 - [ ] 5. Current sensing: ISENSE against a meter at equal current in both
   directions at ~50% duty (motor tracks run under and beside U4, and with
   K2 energised U4's leadframe sits on the switching node), and during a
@@ -202,9 +212,10 @@ bare devkit, and the watchdog can be breadboarded once the 74HCT123 arrives.
 - [ ] 6. Scope Q5's gate at 20 kHz: ~73mm of gate track; R21 (10Ω) damps
   the follower, change it (22–47Ω) if it still rings.
 - [ ] 7. The current cap: start against a blocked leg (current stays at
-  `stall_current`, then "stall: held at the current cap" after at least
-  0.8 s, longer while noise sets new highs), hit an obstruction mid-ramp
-  and at full speed (current back at `stall_current` within a tick), release
+  the cap, then "stall: too long at the current cap" ~0.3 s after it
+  first nears it, or "stall: held at the current cap" if the ramp stops
+  gaining first), the same lowering (2 A cap), hit an obstruction mid-ramp
+  and at full speed (current back at the cap within a tick), release
   the rocker just after (the FET off at once in `STOPPING`), and a
   heavy-load raise, logging current (no false trip; a sample at the cap
   cuts the duty to ~0.43, below a moving motor's back-EMF, README §7.2).
@@ -212,7 +223,8 @@ bare devkit, and the watchdog can be breadboarded once the 74HCT123 arrives.
   README §6.1). Nuisance faults to look for: a quick
   release-and-reverse while the desk still coasts can show >0.3A in
   `SETTLING` and fault; an unloaded descent may draw under the 0.10A
-  end-stop threshold and stop as "at bottom".
+  end-stop threshold and stop as "at bottom". At the bottom stop, a
+  second down press should be refused ("saw no current") until a move up.
 - [ ] 8. Deliberate stall at full speed: scope VSW, +5V and the current
   (ISENSE), and check the cap catches it within a tick or two at
   `stall_current` and the move faults, without VSW folding or the ESP32
@@ -251,7 +263,7 @@ bare devkit, and the watchdog can be breadboarded once the 74HCT123 arrives.
 - [ ] Phase 2 (position feedback, presets) not started.
 
 
-## Schematic layout (schematics/sch.py)
+## Schematic layout (schematics/gen/sch.py)
 
 - [x] **Snap all coordinates to KiCad's grid.** Done in `schlib.py`
   (`GRID`/`_snap`/`_snap_pt`, applied in `wire`, `place`, `pin`, `junction`).
@@ -298,7 +310,9 @@ described the first design; git history has it). Titles only:
   schematic, just not narrated where HANDOFF looked: `symbols.py` imports
   `ACS712ELCTR-05B` for U4 (bidirectional, 5A range — exactly HANDOFF's
   two requirements), and README §4.4 already assumes this part. HANDOFF's
-  "Not yet decided" framing was stale relative to the repo.
+  "Not yet decided" framing was stale relative to the repo. Superseded:
+  the motor runs at 3–3.5 A, so U4 is now the ACS712ELCTR-20A-T (README
+  §4.4).
 - [x] 7. Confirm two earlier fixes are present. Half held, half didn't:
   `symbols.py` exists and no generator uses `exec()` — confirmed OK. Q1
   was still `IRLB8721` (30V) on the 29-30V rail, not `IRLZ44N` (55V) as
@@ -388,7 +402,9 @@ described the first design; git history has it). Titles only:
   1.0mm holes take its square header pins), or socket it as on revision 1
   and accept the stamped contacts. A machined-pin socket won't take square
   pins.
-  Settled: solder the adapter in (README §6.5).
+  Settled: solder the adapter in (README §6.5). Superseded: the motor
+  runs at 3–3.5 A (README §2.4), and U4 is now a bare SOIC-8 on the board,
+  no adapter or socket (README §6.5).
 - [x] Single-sided milled variant: needs its own placement (the fab
   placement routed single-sided with 39 wire jumpers, README §6.5).
   Dropped: the fab board is the design.
