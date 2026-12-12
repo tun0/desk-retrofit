@@ -258,7 +258,6 @@ void DeskCover::tick_() {
         this->relays_released_.store(false);
         this->apply_relays_(this->dir_);
         this->move_started_ms_ = now;
-        this->over_ = false;
         this->at_bottom_.store(false);
         this->enter_(DeskState::SETTLING);
       }
@@ -283,21 +282,11 @@ void DeskCover::tick_() {
         this->enter_(DeskState::STOPPING);
         break;
       }
-      // The PWM stage acts as a buck: a blocked motor draws ~11.6 A x duty,
-      // and above duty ~0.39 the supply's limit makes it 1.8 A / duty, so
-      // up to ~4.5 A at 0.39 (README §7.2), 2.5x the push the stock desk
-      // ever gives. At the stall threshold, above that peak the duty drops
-      // straight to what a blocked motor draws stall_a_ at. Below it,
-      // current scales with duty, so scaling duty by stall_a_ / amps lands
-      // a blocked motor on the cap in one tick, while a moving heavy raise
-      // just over the cap loses only CAP_BACKOFF's 10%. Unfiltered, so it
-      // reacts within a tick: an obstruction meets the stock force, no more.
-      const float over = std::fabs(amps);
-      if (over >= this->stall_a_)
-        this->ramp_duty_ =
-            this->ramp_duty_ > PEAK_DUTY
-                ? this->stall_a_ * WINDING_OHMS / SUPPLY_V
-                : this->ramp_duty_ * std::min(CAP_BACKOFF, this->stall_a_ / over);
+      // The PWM stage acts as a buck: a blocked motor draws ~11.6 A x duty
+      // from a supply that holds 29 V (README §2.4). Unfiltered, so the cap
+      // reacts within a tick (cap_duty_).
+      if (std::fabs(amps) >= this->stall_a_)
+        this->cap_duty_(std::fabs(amps));
       else
         this->ramp_duty_ += static_cast<float>(TICK_MS) / this->ramp_up_ms_;
       this->set_duty_(this->ramp_duty_ >= 1.0f ? 1.0f : this->ramp_duty_);
@@ -305,15 +294,15 @@ void DeskCover::tick_() {
         this->enter_(DeskState::RUNNING);
         break;
       }
-      // A ramp that stops gaining is an obstruction. Allowed its own length
-      // on top of RUNNING's stall time: a heavy raise may sit at the cap
-      // while it accelerates, and at the cap it pushes no harder than stock.
+      // A ramp that stops gaining is an obstruction, held at the cap. Allowed
+      // its own length on top of the stall time: a heavy raise may sit at
+      // the cap while it accelerates.
       if (this->ramp_duty_ > this->ramp_peak_) {
         this->ramp_peak_ = this->ramp_duty_;
         this->ramp_peak_ms_ = now;
       } else if (now - this->ramp_peak_ms_ >=
                  this->stall_ms_ + this->ramp_up_ms_) {
-        this->fault_("stall during ramp");
+        this->fault_("stall: held at the current cap");
         break;
       }
       if (now - this->move_started_ms_ > this->max_run_ms_)
@@ -338,22 +327,19 @@ void DeskCover::tick_() {
         this->enter_(DeskState::STOPPING);
         break;
       }
-      // At full duty motor current equals supply current, so the PSU's
-      // 1.8 A limit caps it: a stall shows as current pinned near that
-      // limit, not as an overshoot. Interim rule until the README §8.2
-      // traces allow the dI/dt detector of APPENDIX §1.1. RAMPING and
-      // STOPPING hold current at the same threshold.
-      if (filt >= this->stall_a_) {
-        if (!this->over_) {
-          this->over_ = true;
-          this->over_since_ms_ = now;
-        }
-        if (now - this->over_since_ms_ >= this->stall_ms_) {
-          this->fault_("stall: current pinned at supply limit");
-          break;
-        }
-      } else {
-        this->over_ = false;
+      // The supply holds its voltage well past the motor's running current
+      // (README §2.4), so a stall at full duty is an overshoot toward
+      // ~11.6 A, not current pinned at a supply limit. At the cap, back to
+      // RAMPING: it holds current there, and faults if the duty stops
+      // gaining. Interim rule until the README §8.2 traces allow the dI/dt
+      // detector of APPENDIX §1.1.
+      if (std::fabs(amps) >= this->stall_a_) {
+        this->cap_duty_(std::fabs(amps));
+        this->set_duty_(this->ramp_duty_);
+        this->ramp_peak_ = this->ramp_duty_;
+        this->ramp_peak_ms_ = now;
+        this->enter_(DeskState::RAMPING);
+        break;
       }
       if (now - this->move_started_ms_ > this->max_run_ms_) {
         this->fault_("travel timeout");
@@ -365,9 +351,8 @@ void DeskCover::tick_() {
     case DeskState::STOPPING: {
       // Fall from the current duty at the full-scale slope (100% per
       // ramp_down_ms_), so a short tap never steps up first. At the stall
-      // threshold the FET goes off at once: falling through duty ~0.39
-      // into something blocked would push 2.5x the stock force on the way
-      // down, and a blocked desk needs no soft stop.
+      // threshold the FET goes off at once: a blocked desk needs no soft
+      // stop.
       float f = this->duty_ - static_cast<float>(TICK_MS) / this->ramp_down_ms_;
       if (std::fabs(amps) >= this->stall_a_)
         f = 0.0f;
@@ -404,6 +389,13 @@ void DeskCover::tick_() {
       break;
     }
   }
+}
+
+// Cut duty at the cap (desk_cover.h CAP_BACKOFF): by stall_a_ / amps, and
+// to no more than the duty at which a blocked motor draws stall_a_.
+void DeskCover::cap_duty_(float amps) {
+  this->ramp_duty_ = std::min(this->ramp_duty_ * std::min(CAP_BACKOFF, this->stall_a_ / amps),
+                              this->stall_a_ * WINDING_OHMS / SUPPLY_V);
 }
 
 void DeskCover::apply_relays_(Dir d) {
@@ -572,8 +564,8 @@ float DeskCover::read_current_() {
   }
   this->adc_read_fails_ = 0;
 
-  // Undo the R1(10k)/R2(20k) divider, then the ACS712ELCTR-05B's zero
-  // offset and 185mV/A sensitivity (Allegro's datasheet figure at 5.0V, see
+  // Undo the R1(10k)/R2(20k) divider, then the ACS712ELCTR-20A-T's zero
+  // offset and 100mV/A sensitivity (Allegro's datasheet figure at 5.0V, see
   // README §4.4). Both are ratiometric to VCC: the offset is VCC/2, measured
   // in IDLE rather than assumed (zero_mv_), so the sensitivity scales with
   // it too. Signed by direction (the sensor is in the motor leg); which
@@ -585,7 +577,7 @@ float DeskCover::read_current_() {
   // would yield NaN.
   const float vcc_zero = std::min(std::max(this->zero_mv_, 2500.0f - ZERO_RANGE_MV),
                                   2500.0f + ZERO_RANGE_MV);
-  return (sensor_mv - this->zero_mv_) / (185.0f * vcc_zero / 2500.0f);
+  return (sensor_mv - this->zero_mv_) / (SENS_MV_PER_A * vcc_zero / 2500.0f);
 }
 
 // Boot self-test of the hardware watchdog through its readback: WDOG low

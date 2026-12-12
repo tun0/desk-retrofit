@@ -64,25 +64,15 @@ CLEARANCE_MM = 0.4
 VIA_PAD_MM = 1.2
 VIA_DRILL_MM = 0.6
 
-# Motor-current-carrying nets get a wider trace than the generic
-# TRACK_WIDTH_MM signal default - checked directly against pcbnew (see
-# conversation): the whole board was a uniform 0.5mm, which a standard
-# IPC-2221 external-layer/1oz-copper table puts at roughly 1A for a sane
-# thermal rise, undersized for this design's measured 1.8A supply
-# (current-limited, but "2 min continuous at half load" is a real,
-# documented duty mode, not just brief pulses). 1.0mm covers 1.8A with
-# ~5 C rise. At partial duty the motor loop could carry more than the
-# supply current, but the firmware caps it (README 7.2); 1.3mm and
-# 1.5mm left nets unroutable once vias kept 1mm from other pads.
-# These have to be their own Specctra DSN class (pulled out
-# of kicad_default's member list below), not just a bigger number
-# patched into the global (width 500) after export - a uniform widen-
-# in-place attempt broke clearance against neighbouring pads in the
-# tightly-packed relay/diode cluster (K1/K2/D2), which was already
-# routed right at the 0.4mm clearance limit at 0.5mm width. Freerouting
-# needs the wider requirement as an actual per-net rule so it can find
-# valid paths around that, not have it forced on afterward.
-POWER_TRACK_WIDTH_MM = 1.0
+# Motor-current-carrying nets get a wider trace than the signal default.
+# The motor runs at 3-3.5A raising (measured, README 2.4) for up to 2 min
+# at a time, and the firmware's current cap (README 7.2) bounds it above
+# that. IPC-2221, external layer, 1oz: 1.35mm carries 3.5A at ~15 C rise
+# (1.0mm: ~24 C). 1.5mm leaves a connection unrouted on this placement. These are their own Specctra DSN class (pulled out of
+# kicad_default's member list below): a width patched in after export
+# breaks clearance in the K1/K2/D2 cluster, so Freerouting needs it as a
+# per-net rule to route around.
+POWER_TRACK_WIDTH_MM = 1.35
 # /SW: the buck's switch node carries the inductor current in fast edges;
 # TI's layout guidance wants it short and wide.
 POWER_NETS = ("VIN", "VSW", "/MRET", "MOT_1", "MOT_2", "/K2_COM", "/SW")
@@ -98,8 +88,9 @@ POWER_CLEARANCE_MM = 0.5
 # signal default 0.3mm end to end; 0.8mm still enters the DIP pin rows.
 SUPPLY_NETS = ("+5V", "/5V_BUCK")
 SUPPLY_TRACK_WIDTH_MM = 0.8
-# A 0.8/0.4mm signal via is marginal for 1.8A; power-net layer changes get
-# their own larger padstack (0.6mm plated barrel, roughly 3A).
+# A 0.8/0.4mm signal via is marginal at motor current; power-net layer
+# changes get their own larger padstack (0.6mm plated barrel, about the
+# 1.35mm track's copper cross-section).
 POWER_VIA_PAD_MM = 1.2
 POWER_VIA_DRILL_MM = 0.6
 
@@ -538,7 +529,7 @@ def run_freerouting(dsn_path, ses_path, passes, allow_unrouted=False):
         print("WARNING: saving a partial route")
 
 
-def import_ses_and_zone(clean_path, ses_path, out_path):
+def import_ses_and_zone(clean_path, ses_path, out_path, allow_unrouted=False):
     out = run_py(f"""
 import pcbnew
 
@@ -713,8 +704,16 @@ while x < pcbnew.FromMM({x1}):
 print(f"{{n}} GND stitching vias")
 filler.Fill(b.Zones())
 b.Save({out_path!r})
+b.BuildConnectivity()
+print(f"unconnected {{b.GetConnectivity().GetUnconnectedCount(True)}}")
 """)
     print(next((l for l in out.splitlines() if "stitching" in l), ""))
+    # Freerouting can leave a net with no copper at all and still report
+    # "0 unrouted" (seen on Net-(R11-Pad1)); count from the saved board.
+    unconnected = int(re.findall(r"^unconnected (\d+)$", out, re.M)[-1])
+    if unconnected and not allow_unrouted:
+        sys.exit(f"{unconnected} connection(s) unrouted on the saved board despite "
+                 "Freerouting's count - rerun with --allow-unrouted, then DRC names them")
 
 
 def main():
@@ -750,7 +749,7 @@ def main():
 
             run_freerouting(dsn_path, ses_path, args.passes, args.allow_unrouted)
 
-            import_ses_and_zone(clean_path, ses_path, PCB_PATH)
+            import_ses_and_zone(clean_path, ses_path, PCB_PATH, args.allow_unrouted)
             print(f"Saved {PCB_PATH}")
     finally:
         if pro_backup:

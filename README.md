@@ -59,8 +59,8 @@ Input:  AC 100-240V  50/60Hz  1.5A
 Output: DC 29.0V  1.8A  52.2W
 ```
 
-The 1.8 A rating turns out to be one of the most important numbers in the
-project — see §2.4.
+The 1.8 A is a continuous rating, not a current limit: on the desk the
+supply holds 29.0 V while delivering 3–3.5 A (§2.4).
 
 ### 1.4 The 4-conductor cable
 
@@ -115,8 +115,7 @@ Family identification by pitch, for future reference:
 | 3.50 mm | Ultra-Fit | ~9 A |
 | **4.20 mm** | **Mini-Fit Jr.** | **9.0 A** |
 
-9 A per circuit is wildly over-specified for 1.8 A — normal for a furniture
-OEM buying whatever was cheap and available.
+9 A per circuit is well over the 3–3.5 A the motor draws raising (§2.4).
 
 Quick sanity check without calipers: Mini-Fit Jr. *is* the ATX family. The
 4-pin 12V CPU plug on any PC power supply is the same connector.
@@ -274,22 +273,36 @@ the **positive** rail. Both rockers sit on their NC contacts, tying both
 winding ends to V+. That is dynamic braking, and it explains why the desk
 stops as abruptly as it starts.
 
-Locked-rotor current would be 29 V ÷ 2.5 Ω ≈ **11.6 A** — but the supply is
-rated 1.8 A. The PSU current-limits long before the winding sees anything like
-that (inferred from the 1.8 A label, not yet measured on a bench load;
-TODO.md). Practical consequences:
+Locked-rotor current would be 29 V ÷ 2.5 Ω ≈ **11.6 A**. The supply is
+labelled 1.8 A, but that is a continuous rating, not a limit. Measured on
+the desk with the stock handset, a Maustool MT109 (true RMS, DC amps, 10 A
+input) in series with the black wire of a cut handset extension cord, and
+across the supply pair for voltage:
 
-- The supply is already acting as the current limiter and, incidentally, as
-  the collision protection. Jam the desk and it drops into limit and stalls
-  rather than drawing 12 A.
-- **Do not casually fit a bigger PSU.** That current limit is load-bearing
-  safety on a frame with no other protection, and the motor's thermal rating
-  was chosen around it.
-- A sanity check supports this: lifting ~60 kg (the 40 kg maximum load plus
-  an estimated ~20 kg of top and frame, not weighed) at 25 mm/s is ~15 W mechanical,
-  which through a spindle drive lands near 40–50 W electrical. The desk runs
-  close to the supply limit under load, which is exactly what the manual's
-  "speed depends on load" is describing.
+| | Current | Supply voltage |
+|---|---|---|
+| Idle | — | 29.7 V |
+| Raising, normal load, mid-travel | 3.0–3.5 A, not steady; MAX hold 3.68 A, above 4 A seen | 29.0 V |
+| Lowering | 0.5–0.7 A; MAX hold 0.65 A | — |
+
+The MAX-hold values include the start-up surge. Raising takes about 100 W
+from a supply labelled 52 W, with 0.7 V of sag: it holds its voltage at
+twice its rated current. Where and how it does give up (trip point;
+constant current, foldback, hiccup or latch) is not measured, only that
+it is above 4 A. Practical consequences:
+
+- **The supply is not collision protection.** A jammed desk at full duty
+  heads for locked-rotor current, bounded only by the supply's own trip.
+  The firmware's current cap (§7.2) is what limits the force on an
+  obstruction.
+- **Do not fit a bigger PSU anyway.** If the cap fails, the supply's trip
+  is all that bounds the current, and a bigger supply raises it. The
+  manual's duty cycle (10% at half load, or 2 min continuous) is what the
+  motor is rated for.
+- Raising takes ~95 W for ~15 W of lift (~60 kg at 25 mm/s: the 40 kg
+  maximum load plus an estimated ~20 kg of top and frame, not weighed). A
+  self-locking spindle is inefficient by design (inferred), and the
+  manual's "speed depends on load" fits a motor working this hard.
 
 ### 2.5 The as-found circuit
 
@@ -412,17 +425,21 @@ Same cable, same connectors, different job.
 
 ### 4.4 Current sensing
 
-An **ACS712ELCTR-05B** sits in the motor leg, *not* in the FET return (switched
-from the ACS724-5AB this design used earlier — see §6.5/§6.6; same Hall-effect
-family, pin-identical, chosen for real stock availability). With low-side
+An **ACS712ELCTR-20A-T** sits in the motor leg, *not* in the FET return (same
+Hall-effect family as the ACS724-5AB this design used earlier, pin-identical,
+chosen for stock — §6.6). The ±20 A part, not the ±5 A -05B: the motor runs
+at 3–3.5 A and a blocked one heads for 11.6 A (§2.4), which would put the
+current cap at the edge of the -05B's range. With low-side
 chopping the FET only carries current during the on-time; freewheel current
 bypasses it entirely, so a low-side shunt would read a chopped fraction and
 need synchronous sampling. In the motor leg the sensor is inside the freewheel
 loop and reads true motor current continuously.
 
-Its output is centred at 2.5 V, 185 mV/A (Allegro's own datasheet figure for
-this exact part), reaching ~3.4 V at the full ±5 A range - over a comfortable
-ADC margin, so R1/R2 (10k/20k) divide it down to a ~2.3 V max. **ISENSE must
+Its output is centred at 2.5 V, 100 mV/A (Allegro's datasheet, typical;
+96–104), so 0.5–4.5 V over ±20 A and 3.66 V at a locked rotor's 11.6 A.
+R1/R2 (10k/20k) divide that to at most 3.0 V at the pin, 2.0 V at the
+default 5 A cap. Noise is 11 mV p-p typical, ~0.1 A: in amps the same as
+the -05B's 21 mV at 185 mV/A. **ISENSE must
 be on ADC1** — ADC2 is unusable while WiFi is active.
 
 ### 4.5 Failsafe layer
@@ -507,7 +524,9 @@ Recorded because several later conclusions only make sense in light of these.
    be holding up a desk.
 4. **"Size the bridge for 12 A stall."** Wrong — the PSU current-limits at
    1.8 A, so the winding never sees locked-rotor current. This also reframed
-   the supply as the existing collision protection.
+   the supply as the existing collision protection. That premise was
+   itself wrong (correction 17); the firmware's current cap now does
+   that job.
 5. **"Losing brake removes protection."** Overstated, and inconsistent with
    the self-locking spindle noted elsewhere. The brake does stop-precision
    work, not safety work.
@@ -836,6 +855,25 @@ fab board became the design (§6.5).
     read as "limit reached" on its first `RUNNING` tick. All thresholds now
     compare magnitudes. The telemetry stays signed, since the sign shows
     direction.
+17. **Took the supply's 1.8 A label for a current limit.** §2.4 inferred
+    from the label that the PSU current-limits at 1.8 A, and the design
+    leaned on it: the supply was the collision protection (CLAUDE.md
+    invariant 3), so the firmware capped current only at partial duty,
+    read a stall as current pinned near 1.8 A and defaulted
+    `stall_current` to 1.7 A. U4 was the ±5 A part, power tracks were
+    sized for 1.8 A, no fuse was fitted on the same grounds, and a hard
+    stall was expected to collapse VIN and brown the board out
+    (correction 14). The first measurement on the desk (§2.4) read
+    3–3.5 A raising at 29.0 V. That firmware would have failed every
+    raise: its cap held the duty below the running current until the
+    ramp's stall rule faulted. Now U4 is the -20A part, power tracks are
+    1.35mm, and the cap runs at every duty, 5 A by default; a stall is an
+    overshoot to the cap, not a plateau (§7.2). Correction 4's conclusion
+    stands for a different reason: the firmware's cap, not the supply,
+    keeps the bridge away from locked-rotor current, and correction 15's
+    "pinned at the supply limit" rule is gone. Should have been: measure
+    the running current before building on the label. It takes a meter
+    in series with a cord.
 
 ---
 
@@ -854,13 +892,13 @@ Rough EUR incl. BTW, Netherlands. Prices are budgeting figures, not quotes.
 | 3x SB560 Schottky | motor freewheel (D1), buck catch diode (D7), reverse-polarity series diode (D8) | <€1 |
 | 330 µH power inductor | L1, buck. Through-hole toroid or drum core, rated ≥ 1 A. Not an axial colour-ring choke. TI's requirement is 1.15 × I_load at 52 kHz, and `+5V` draws about 0.4 A (devkit with WiFi, one relay coil, U4), so 1 A is over 2× margin. A 3.5 A figure circulated for a while, unrecorded. It would mean not saturating up to U5's switch current limit in a short or at hot-plug, which the datasheet does not ask for and its own listed parts don't meet. Chosen: Ferrocore `DPT330A3` (TME; datasheet `dpt_b.pdf`: vertical toroid, two flying leads, 3 A max, 0.19 Ω max, ±20 %, ⌀16.5 × 9 mm max; ~30 mW copper loss at 0.4 A). `DPT330A1` (1 A, 0.44 Ω, ⌀15.5 × 8.5 mm) also meets the requirement; the A3 costs 1 mm of diameter for 3× the margin, which also covers most of the short/hot-plug case the 3.5 A figure was about. The datasheet defines neither what limits the rated current nor a lead pitch. The leads are bare wire off the winding, so the footprint sets the pitch and the leads are formed to it. The Fastron `09HVP-331K-50` (1.28 A) was preferred but had no stock and a 500 MOQ | €1–3 |
 | 2x 1N4148 | relay coil flyback diodes (D2/D3), DO-35 | <€1 |
-| ACS712ELCTR-05B (bare) + SOIC-8→DIP-8 adapter | bidirectional, 5A — see §4.4/§6.5; its two caps (C2/C3) are on the main board. The adapter carries the full motor current: solder it in, or accept a stamped socket's contacts (a machined-pin socket won't take its square pins). Alternative: 10 mΩ shunt + INA240, similar cost | €2–5 |
+| ACS712ELCTR-20A-T (bare SOIC-8) | bidirectional, ±20 A — see §4.4/§6.5; soldered straight onto the board, its two caps (C2/C3) beside it. Alternative: 10 mΩ shunt + INA240, similar cost | €2–5 |
 | LM2576HVS-5.0 buck | **must** be the true HV variant (60V input) — see §6.1/§6.5; SMD (TO-263-5): the THT HV part is not sourceable at hobbyist quantities | €6–9 |
 | TVS 36 V bidirectional, P6KE36CA (DO-15) | D4 — no fuse fitted, see §6.1. A 1.5KE (DO-201) does not fit the footprint | <€1 |
 | TVS 6.8 V bidirectional, P6KE6.8CA (DO-15) | D9, across +5V: clamps 29 V reaching the rail until it fails short, see §6.5 | <€1 |
 | BAT85 Schottky (DO-35) | D10, U2's timing node to +5V, see §4.5 | <€1 |
 | Passives | resistors, caps | €4–8 |
-| 6x 2-position screw terminal | 2.54mm pitch, board-side termination (TB1–TB6) — see §6.4. Degson `DG308-2.54-02P-14-00A(H)`: 6 A (UL) / 8 A (IEC), so TB4/TB5 at 1.8 A are fine. Clamping range 0.5–1 mm²; thinner pigtail wire needs a ferrule or a folded-back end | €2–4 |
+| 6x 2-position screw terminal | 2.54mm pitch, board-side termination (TB1–TB6) — see §6.4. Degson `DG308-2.54-02P-14-00A(H)`: 6 A (UL) / 8 A (IEC), so TB4/TB5 at 3.5 A and the 5 A cap are fine. Clamping range 0.5–1 mm²; thinner pigtail wire needs a ferrule or a folded-back end | €2–4 |
 | Mini-Fit Jr. housings + terminals | 2 mating pairs, each now on a short pigtail off the board rather than a board-mount connector — see §6.4 | €3–6 |
 | PCB, 100×100mm 2-layer, from a fab (revision 2) | laid out, not yet ordered — see §6.5 | €5–10 |
 | **Total** | | **€25–100** |
@@ -877,13 +915,23 @@ buck input needs headroom above that. Common traps:
 - VNH5019: 5.5–24 V. Out of spec.
 - MP1584 / Mini-360 buck modules: top out ~28 V. Marginal at best.
 
-No fuse is fitted. The wall supply
-already current-limits at 1.8 A — that limit is this design's only collision
-protection, already relied on elsewhere (§4.4, `CLAUDE.md`'s own hard
-invariants) — so a fuse adds little on top of it while being one more
-embedded part to replace if it ever blows. The OEM desk never had one
-either. D4 (P6KE36CA, 36 V bidirectional TVS, 30.8 V standoff above the
-30 V unloaded rail) is the transient protection.
+No fuse is fitted. The supply has its own overcurrent protection (above
+4 A, its form unmeasured, §2.4), which covers a short on the 29 V side. A
+board fuse would have to pass the motor's 3–3.5 A and the 5 A cap's
+transients, so it would blow only on faults the supply already catches,
+and it is one more embedded part to replace. A FET failed short leaves
+the relays: released, both winding ends sit on VSW (brake), and a move
+faults in `SETTLING` (§6.5). The OEM desk never had a fuse either. D4
+(P6KE36CA, 36 V bidirectional TVS, 30.8 V standoff above the 30 V
+unloaded rail) is the transient protection.
+
+D8 (SB560, the reverse-polarity series diode) carries the supply
+current: at roughly 0.5–0.6 V and 3.5 A, about 2 W while raising.
+SB560 datasheets give 25–40 °C/W junction to ambient depending on the
+maker, so a 50–80 °C rise if a raise lasted long enough to reach steady
+state: hot, but inside a Schottky's usual 125–150 °C junction limit
+(inferred). A full-travel raise takes ~20 s and the manual's limit is
+2 min; bring-up checks how warm it gets (TODO.md).
 
 ### 6.2 Q5: voltage rating first, then the gate driver
 
@@ -956,8 +1004,8 @@ Because this is the ATX family, a PC 4-pin 12V CPU extension is mechanically
 correct and costs a few euros. Two cautions: verify the pinout is
 straight-through 1:1 rather than crossed, and PC cables use stiff 18 AWG that
 may not sit well in a desk-sized strain relief. Crimping your own in 20 or
-22 AWG gives a tidier result; 2 m at 1.8 A is a couple of hundred millivolts
-round trip either way.
+22 AWG gives a tidier result; 2 m at 3.5 A drops about 0.3 V (18 AWG) to
+0.75 V (22 AWG) round trip.
 
 Build any extension by **matching wire colours end to end** rather than
 trusting circuit numbering. One reversed pair swaps the rails.
@@ -991,17 +1039,13 @@ Substitution criterion is the **package**, not just the part:
 | TVS 36 V | `P6KE36CA`, DO-15 axial (a 1.5KE's DO-201 body does not fit the footprint) |
 | Coil flyback | `1N4148`, DO-35 |
 | SRD-05VDC-SL-C relay | bare relay, TO-5-ish THT (EN50005/Form C) |
-| ACS712 | bare SOIC-8 chip on a generic SOIC-8→DIP-8 adapter, soldered into the board (or socketed, below) |
+| ACS712 | none: bare SOIC-8, soldered straight onto the board (below) |
 | ESP32-S3-DevKitC | devkit module, socketed with 0.1" pin headers |
 
 U2 and U3 are socketed: sockets cost pennies and make a wrong or dead
-chip a swap instead of a desoldering job. U4 is better soldered: a socket
-there carries the motor current, ~1.8 A (the firmware's current cap keeps it
-there; up to ~4.5 A on a blocked start without it) through two stamped contacts per
-side: solder the adapter into the 1.0mm holes instead, or accept that. A
-machined-pin socket won't take the adapter's square pins.
+chip a swap instead of a desoldering job.
 
-**U5 (buck regulator) is the one deliberate exception.** The true
+**U5 (buck regulator) is the first deliberate exception.** The true
 through-hole HV buck (`LM2596HVT`/`LM2576HVT`, TO-220-5) turned out to not
 practically exist at hobbyist quantities anywhere checked — Reichelt, TME,
 Mouser, Farnell direct, and Farnell-via-sinuss.nl all came up empty or
@@ -1014,12 +1058,18 @@ reflow needed, just a bit more dwell time on the tab. Checked directly
 against TI's own datasheet: TO-220-5 and TO-263-5 share an identical pin
 table, so this was a footprint-only change, no rewiring.
 
-ACS712 (`ACS712ELCTR-05B`, §4.4) is SOIC-8, not through-hole itself: it
-sits on a generic SOIC-8-to-DIP-8 adapter (0.3"/7.62mm rows), soldered
-into the board (a socket would carry the motor current, below), which
-keeps the board through-hole. (The pin-identical ACS724xLCTR-05AB is
-nearly unsourceable as a bare chip; the ACS712ELCTR-05B is stocked.) A bare
-chip needs the two parts a carrier board would provide, per Allegro's
+**U4 (ACS712, `ACS712ELCTR-20A-T`, §4.4) is the second.** It only comes
+as SOIC-8 (the pin-identical ACS724xLCTR-05AB is nearly unsourceable as a
+bare chip). It sits straight on the board, not on a SOIC-to-DIP adapter:
+its pins 1–4 carry the motor current, 3–3.5 A raising and up to the 5 A
+cap, and an adapter's traces (unknown width, half the current each) and
+header pins would be the narrowest copper in the motor path. On the board
+the 1.35mm power tracks reach pads 1 and 4 directly, and pads 1–2 and 3–4
+are joined by pad-width links (the chip joins each pair internally too).
+SOIC-8 at 1.27mm pitch is hand-solderable with a fine iron tip: tack one
+corner, check alignment, solder the rest, wick any bridge, and check pads
+2–3 (MOT_2 to K2_COM, a bridge there bypasses the sensor) in particular.
+A bare chip needs the two parts a carrier board would provide, per Allegro's
 application circuit: a VCC bypass (C2, 100n) and a FILTER cap (C3, 47n,
 ~2 kHz with the internal ~1.7k) - see NETLIST.md.
 
@@ -1088,19 +1138,17 @@ why:
   R23 would put 29V on GPIO7 through 100k. J5 stands between K1 and K2,
   the only spot with room for a label beside each pin; the router needs
   three signal vias with it there.
-- *Footprints match what is fitted.* U2–U4 are on `_Socket` footprints,
+- *Footprints match what is fitted.* U2/U3 are on `_Socket` footprints,
   whose courtyards are the socket bodies, so DRC keeps neighbours clear of
-  the socket rather than the bare DIP. C5 is on the 10mm/5mm footprint of
-  the part bought (Samwha `RD1V477M10016BB`, 10×16mm). U4's footprint has
-  1.0mm drills (a local copy), so the adapter's square header pins fit
-  straight in and it can be soldered in rather than socketed.
+  the socket rather than the bare DIP; U4 is the stock SOIC-8. C5 is on the 10mm/5mm footprint of
+  the part bought (Samwha `RD1V477M10016BB`, 10×16mm).
 - *Fab rules.* Signals are 0.3mm at 0.2mm clearance with 0.8/0.4 vias
   (`desk.kicad_pro`); at mill rules (0.5/0.4) no track fits between two
   2.54mm-pitch pins, so every header row and DIP becomes a wall. The 29V
   nets (VIN, VSW, MRET, MOT_1, MOT_2, U4's leg, /SW) are the "Power"
-  netclass: 1.0mm tracks (~5°C rise at the 1.8A the firmware's current cap
-  allows; wider ones left nets unroutable), 1.2/0.6 vias (a 0.4mm drill is
-  marginal at 1.8A) and 0.5mm clearance, because a solder bridge from 29V to +5V would
+  netclass: 1.35mm tracks (~15°C rise at 3.5A, IPC-2221 external 1oz;
+  1.4mm and wider leave MOT_1 unroutable past U4), 1.2/0.6 vias (a 0.4mm
+  drill is marginal at motor current) and 0.5mm clearance, because a solder bridge from 29V to +5V would
   take out the ESP32, U2, U3 and U4; 0.5mm is the most the terminal
   blocks' own 0.54mm pin gap allows (KiCad applies it pad to pad within a
   footprint too). Between a 29V track or via and a logic pad, or a logic
@@ -1109,15 +1157,15 @@ why:
   reaches a neighbouring pad. The rule checks tracks and vias; pads inside
   one footprint keep their own pitch, which is why Q5 has narrowed pads
   (1.04mm gate to drain). GND is exempt, for room: a bridge from VIN, VSW
-  or a motor wire to GND only trips the supply's current limit, but one
+  or a motor wire to GND only trips the supply's overcurrent protection, but one
   from MRET bypasses Q5, so the move runs at full voltage with no soft
   start or current cap. The firmware catches that one (current with the FET
   still off at the end of `SETTLING` faults, though the relay then breaks
   the motor current on release; a lightly loaded descent draws too little
   to be seen). U5's VSW and switch pins are 0.6mm apart by the package; a
   bridge there, a shorted switch or an open FB joint would put 29V on
-  +5V. D9 (6.8V TVS) clamps it at ~7–8 V until the supply's 1.8 A makes it
-  fail short (seconds, inferred), leaving +5V at 0 V. That keeps 29 V off
+  +5V. D9 (6.8V TVS) clamps it at ~7–8 V until the supply's current makes
+  it fail short (seconds at most, inferred), leaving +5V at 0 V. That keeps 29 V off
   Q5's gate and the devkit's regulator; U2, U3 and U4 sit above their
   7–8 V absolute maximum meanwhile, so replace them after D9 has shorted.
   A fuse in U5's input would shorten that, not lower it: +5V would still
@@ -1136,7 +1184,7 @@ why:
   GND connection the pour completes as unrouted, so after a reroute with
   `--allow-unrouted`, `make check` (DRC) decides whether anything is left.
 - *Buck and ground.* D7's cathode sits next to U5's pins (TI's layout
-  guidance), C4 as near as the parts around it allow, and /SW is 1.0mm on F.Cu only: a via in the switch node
+  guidance), C4 as near as the parts around it allow, and /SW is 1.35mm (1.1mm for 3mm beside U5) on F.Cu only: a via in the switch node
   is inductance in the fast-edge loop. `reroute_pcb.py` gives /SW its
   own netclass restricted to F.Cu, so Freerouting cannot add one. D7's anode, lying flat at 12.7mm, is ~14mm
   from C4's ground; flipping D7 would only move the long leg onto /SW, and
@@ -1147,10 +1195,10 @@ why:
   soldered with hot air). Hand-soldered ground leads go through spokes:
   U5's pin 3 (the tab is the same node), Q5's source, TB5's ground and
   C4's ground, since a lead soldered into two solid pours is the classic
-  cold joint, and 0.5mm spokes carry 1.8 A easily. DRC requires two per
+  cold joint, and 0.5mm spokes under a millimetre long carry 3.5 A. DRC requires two per
   layer, but counts a spoke into a pour fragment that hangs off the pad
   alone, so a pad can rely on fewer (TB5's ground and Q5's source among
-  them); still ample at 1.8 A. Q2.1, U2.6, U2.14, C1.1, C6.2, R12.2 and TB2.2
+  them); still ample at 3.5 A. Q2.1, U1.24, U2.1, U2.6, U2.14, C1.1, C6.2, R12.2 and TB2.2
   connect solid only because on one layer their spokes
   would reach nothing but a small island, or fewer than two would fit. The
   two GND pours are stitched with vias on a 5mm grid, none inside a pad (an
@@ -1205,10 +1253,7 @@ why:
   Hongfa pads), the Phoenix MPT 2.54mm block for TB1–TB6 (same pins and
   outline), and `schematics/3dmodels/` for L1, a plain ring at the
   DPT330A3's 16.5 × 9mm. U2/U3 show their sockets with the chip lifted
-  4mm, onto the socket model's top. U4 shows what is fitted: two 1×4 pin
-  strips (long pins into the socket), a plain green adapter board from
-  `schematics/3dmodels/`, and the SOIC-8 on it, turned 90° to the DIP rows
-  as the adapter has it. The overrides live in the board file, so
+  4mm, onto the socket model's top. The overrides live in the board file, so
   `sync_pcb.py` drops them for any footprint it swaps or `--refresh`es.
 
 This placement does not suit a single-sided milled board: with pads made
@@ -1241,7 +1286,7 @@ Working pattern, per checked availability:
   part specifically.
 - **TME** — the `LM2576HVS-5.0/NOPB` SMD buck (§6.5 - the through-hole
   HV buck isn't practically available anywhere at hobbyist quantities)
-  and `ACS712ELCTR-05B`. Relays: the bare Songle `SRD-05VDC-SL-C` is a
+  and `ACS712ELCTR-20A-T`. Relays: the bare Songle `SRD-05VDC-SL-C` is a
   module-market part most distributors don't stock; TME's Omron
   `G5LE-1-5VDC` listing delivered 12V-coil parts (SHOPPING_LIST), so check
   the coil voltage printed on the relay, not the bag. **Mouser isn't
@@ -1338,7 +1383,7 @@ in-tolerance board out of every move. Three failed ADC reads in a row
 current would blind the cap and the stall and limit rules. Past that point the
 sensor or its supply is broken, and a zero that far off could hide a stall.
 The zero is also measured from 64 samples at boot and when a fault is
-cleared, so no move runs on the 2500 mV guess or on a zero just rejected. Sensitivity (185 mV/A) is ratiometric too, and is
+cleared, so no move runs on the 2500 mV guess or on a zero just rejected. Sensitivity (100 mV/A) is ratiometric too, and is
 scaled by the measured zero over 2500 mV: that tracks the buck rail's ±5%
 (and USB-only power near 4.7 V). The ADC's own offset error (~±20 mV at the
 pin, ~±30 mV at the sensor) skews that factor by only ~1%. Each current
@@ -1347,52 +1392,49 @@ decay checks runs on the signed current, its magnitude compared: filtering
 the magnitude would rectify noise into a floor above the 0.10 A end-stop
 threshold.
 
-**The firmware caps motor current at partial duty.** The PWM stage acts as
-a buck: a blocked motor draws about 11.6 A × duty, and above duty ~0.39,
-where that would exceed the supply's power, 1.8 A / duty. So it peaks at
-~4.5 A at duty 0.39, 2.5× the push the stock desk can ever give, and the
-PSU limit (CLAUDE.md invariant 3) does not bound it. Holding the duty is not
-enough (at a fixed 0.3 a blocked motor still climbs to ~3.5 A), and neither
-is cutting it gradually: from above 0.39, lower duty means *more* current,
-so a stepwise cut passes the peak. So when the unfiltered current reaches
-`stall_current` above duty 0.39, `RAMPING` drops the duty at once to ~0.15
-(`stall_current` × 2.5 Ω / 29 V, where a blocked motor draws that current).
-Below 0.39, where current is proportional to duty, it scales the duty by
-`stall_current` / current, and by at least 10%: a blocked motor lands on
-the cap in one tick, while a moving heavy raise just over the cap keeps
-most of its duty, staying above its back-EMF where a jump to 0.15 would
-stop it. `STOPPING` turns the FET off at once (a blocked desk needs no soft
-stop). An obstruction then meets the force the stock desk gives at its
-limit, plus one tick's overshoot. C4's ripple current, I·√(D(1−D)), stays
-under ~0.85 A rms at the capped current, close to its 0.88 A rating, for
-as long as a stalled ramp lasts (up to several seconds, below): too briefly
-to heat it.
+**The firmware caps motor current at every duty.** The PWM stage acts as
+a buck: a blocked motor draws about 11.6 A × duty, and the supply holds
+its voltage well past the 3–3.5 A of a normal raise (§2.4), so nothing
+else bounds it short of the supply's own trip. When the unfiltered current
+reaches `stall_current` (5 A by default), the duty is cut by
+`stall_current` / current, by at least 10%, and to no more than
+`stall_current` × 2.5 Ω / 29 V (~0.43 at 5 A), where a blocked motor
+draws exactly that current whatever the supply does. On a supply that
+holds its voltage the two agree for a blocked motor; the second covers
+one that folds back, where lower duty would mean *more* motor current.
+In `RAMPING` the cap holds the duty there; in `RUNNING` the same cut
+hands the move back to `RAMPING`, which ramps up again once the current
+drops. `STOPPING` turns the FET off at once (a blocked desk needs no
+soft stop). An obstruction then meets `stall_current`, plus one tick's
+overshoot: at 5 A roughly 1.5× the current of a normal raise, where the
+stock desk has no bound short of the supply's trip. C4's ripple current,
+I·√(D(1−D)), reaches ~2.5 A rms at the cap (5 A at duty 0.43) and
+~1.75 A rms through a loaded ramp (3.5 A at duty 0.5), against its
+0.88 A rating. That rating is a steady-state heating limit; a ramp lasts
+half a second and a stalled ramp a few seconds, against a can's thermal
+time constant of minutes (inferred), so C4 warms by a degree or two. A
+long hold at the cap would be different, which the stall rule below
+prevents.
 
-**Stall detection is an interim rule.** In `RUNNING` it faults when |I|,
-low-passed over ~25 ms so a single noisy sample cannot restart the timer,
-stays at or above `stall_current` (1.7 A) for `stall_ms` (300 ms). At full
-duty the PSU caps motor current near 1.8 A, so a stall shows as current
-*pinned* at the limit, not as an overshoot (see §5, correction 15). In
-`RAMPING` it faults when the duty has not reached a new high for
-`stall_ms` + `ramp_up_ms` (800 ms by default): the cap above holds a
-blocked ramp's duty down, while a heavy raise that sits at the cap as it
-accelerates keeps gaining. An obstruction hit mid-ramp faults after that
-time; a motor blocked from the start creeps its duty up near the cap, and
-noise sets new highs, so it can take several seconds (not yet measured).
-The extra time costs nothing, because at the cap it pushes no
-harder than the stock desk. Three known weaknesses:
-- §2.4 *infers* that a loaded raise runs close to the supply limit. If it
-  really sits at the limit, this rule false-trips on heavy loads.
-- The cap reacts to single unfiltered samples, so it is stricter than
-  `RUNNING`'s filtered rule. A raise loaded to within ~0.1 A of
-  `stall_current` can have noise cut its duty, and above duty 0.39 one such
-  sample drops it to ~0.15, below a moving motor's back-EMF: the desk
-  stalls for a moment and must regain its earlier peak within the ramp
-  rule's time, or it faults (reasoned, not measured).
-- The 0.1 A margin is only ~5% against ADC and sensor error, and the buck
-  draws its 50–100 mA from the same 1.8 A, so at full duty the motor tops
-  out around 1.70–1.75 A: depending on parts the rule may never fire, or
-  false-trip.
+**Stall detection is an interim rule.** A move held at the cap faults
+when the duty has not reached a new high for `stall_ms` + `ramp_up_ms`
+(800 ms by default): the cap holds a blocked motor's duty down, while a
+heavy raise that sits at the cap as it accelerates keeps gaining. There
+is no separate rule in `RUNNING`: a stall there overshoots to the cap
+within a tick and lands in `RAMPING`. An obstruction hit mid-move faults
+after about that time; a motor blocked from the start creeps its duty up
+near the cap, and noise sets new highs, so it can take several seconds
+(not yet measured). Known weaknesses:
+- The 5 A default sits ~1.5 A above the measured running current, which
+  is not steady and peaked above 4 A on the meter's MAX hold (start-up
+  included). The cap reacts to single unfiltered samples, so commutator
+  ripple and load variation decide the real margin. A raise that touches
+  the cap drops to duty ~0.43, below its back-EMF: it coasts for a moment
+  and must regain its earlier peak within the rule's time, or it faults
+  (reasoned, not measured). Bench step 4 sets `stall_current` from logged
+  currents.
+- How hard 5 A pushes on an obstruction is inferred from current, not
+  measured as force.
 
 Both get settled by the current traces in §8.2. Those traces are also the
 prerequisite for the dI/dt-against-baseline detector that APPENDIX §1.1
@@ -1401,13 +1443,11 @@ recommends, which is what should eventually replace this rule.
 **The supply voltage backs up the stall rule.** VSENSE (R22/R23, VSW / 11
 on GPIO7) is read every tick like the current. In any driving state, VSW
 under `supply_fault_voltage` (20 V) for two ticks faults: the supply has
-gone into its limit, which at full duty means a stall, and unlike the
+folded back, which while driving means a stall the cap did not stop (a
+supply that gives up below the cap, or U4 failed), and unlike the
 current it does not depend on U4, whose ratiometric zero sags with +5V
-as the rail collapses. It catches a motor slowing into the limit, and a
-hard stall whenever the ESP32 stays up through it (USB attached, or its
-brownout detector not tripping), which is exactly when §5 has Q5 sitting
-half on. Otherwise a hard stall drains C4 in about a millisecond and
-browns the board out first (§5), which stops the desk anyway. 20 V sits above U5's ~7 V dropout
+if the rail collapses. If the supply trips hard enough to collapse the
+rail, the board browns out first, which stops the desk anyway. 20 V sits above U5's ~7 V dropout
 and well below the ~29 V a running desk holds; the deliberate-stall bench
 test (TODO) checks it. `IDLE` also refuses a move with VSW under the
 threshold: with no motor supply (USB alone on the bench) a move would ramp
@@ -1491,7 +1531,7 @@ loads C4), the ramp up at least 200 ms (faster, its duty steps are too
 coarse for the current cap) and the ramp down at least 50 ms; `settle_ms`
 is 50–500 ms (a reboot blocks ESPHome's loop for up to 4× it and an OTA
 start for up to `ramp_down_ms` + 4× it, 4 s at the ceilings, against its
-5 s task watchdog), `stall_current` 0.5–1.8 A, `stall_ms` 50–2000 ms (a
+5 s task watchdog), `stall_current` 0.5–8 A, `stall_ms` 50–2000 ms (a
 blocked ramp sits at the cap for `stall_ms` + `ramp_up_ms`),
 `supply_fault_voltage` 8–26 V. `current_pin` and `supply_pin` are ADC1
 GPIOs, neither inverted nor pulled, and a pin schema, so ESPHome's pin-reuse
@@ -1512,7 +1552,7 @@ reversing it.
 
 **Only a fresh press moves the desk.** The rocker sensors set
 `trigger_on_initial_state: false`. Otherwise a rocker still held through a
-stall's brownout reboot (§5) would start the move again at boot, into the
+reset (a supply trip's brownout, say) would start the move again at boot, into the
 same obstruction, for as long as it is held.
 
 **Clearing a fault.** A stop command (rocker release, or stop from Home
@@ -1658,11 +1698,10 @@ so there are no external library dependencies at open-time. Regenerate with
 - Mains lives in the PSU. All work here is on the 29 V side. Do not open the
   supply.
 - 29 V will not hurt you, but a dead short across it will make a mess. The
-  supply can deliver 1.8 A continuously and rather more from its output
-  capacitance.
+  supply delivers well over 3.5 A (§2.4).
 - The spindle is self-locking and holds the load unpowered. This is what makes
   coast an acceptable failure mode, and it is the single assumption most worth
   re-verifying if the frame is ever changed.
-- The 1.8 A supply limit is part of the safety story on a desk with no
-  anti-collision. Replacing the PSU with something beefier removes protection
-  the design depends on.
+- The supply does not limit at 1.8 A (§2.4). The firmware's current cap
+  is the collision protection, with the supply's own trip (above 4 A,
+  unmeasured) behind it. A beefier PSU raises that backstop.

@@ -112,17 +112,17 @@ CONFIG_SCHEMA = (
             # Full travel is ~20 s at the nominal 25 mm/s, slower under load.
             # At most the 2 min duty-cycle budget, or no move could start.
             cv.Optional(CONF_MAX_RUN_MS, default=35000): cv.int_range(min=1000, max=120000),
-            # The supply's limit caps motor current at full duty (desk_cover.cpp
-            # RUNNING, README §7.2). The buck draws ~0.1 A of it, so on the
-            # 1.8 A label the motor gets ~1.71 A: 1.7 has almost no margin.
-            # Set it from the measured limit minus ~0.2 A (TODO.md).
-            # Bounded by the supply's limit; 0 would fault every tick.
-            cv.Optional(CONF_STALL_A, default=1.7): cv.float_range(min=0.5, max=1.8),
-            # A blocked ramp sits at the cap for stall_ms + ramp_up_ms before
-            # it faults: C4's ripple rating allows seconds, not tens of them.
+            # The current cap, at every duty (desk_cover.cpp cap_duty_,
+            # README 7.2). Raising runs at 3-3.5 A with peaks past 4 A
+            # (measured, README 2.4); a blocked motor heads for ~11.6 A.
+            # Above 8 A the cap stops protecting much; 0 would cap every tick.
+            cv.Optional(CONF_STALL_A, default=5.0): cv.float_range(min=0.5, max=8.0),
+            # A move held at the cap faults once the duty has not gained for
+            # stall_ms + ramp_up_ms: C4's ripple rating allows seconds, not
+            # tens of them.
             cv.Optional(CONF_STALL_MS, default=300): cv.int_range(min=50, max=2000),
-            # VSW below this while driving is a stall into the supply's
-            # limit (README §7.2). Above U5's ~7 V dropout so the firmware
+            # VSW below this while driving is the supply folding back
+            # (README §7.2). Above U5's ~7 V dropout so the firmware
             # still runs to see it; below the ~29 V a running desk holds.
             cv.Optional(CONF_SUPPLY_FAULT_V, default=20.0): cv.float_range(min=8.0, max=26.0),
         }

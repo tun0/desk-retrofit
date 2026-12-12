@@ -407,7 +407,7 @@ for num, rs, tref, jn in ((PIN["SW_A"], "R3", "TB1", "1"),
 # the row below - was a 16.83mm run up vs. under 8mm down.
 pullup_y = jpsns2_pins[PIN["SW_A"]][1] - 3.81 - 8
 # Pull-ups on the handset side of R3/R4: 5k6 passes ~0.6 mA through a
-# pressed rocker (the OEM power contacts, worn by years of 29 V / 1.8 A,
+# pressed rocker (the OEM power contacts, worn by years of 29 V / 3.5 A,
 # could read intermittently at ~0.1 mA) and reads low up to ~1.8 kOhm of
 # contact plus wiring resistance. On the GPIO side, R3/R4 added to the
 # contact's share and the limit was ~570 Ohm.
@@ -995,7 +995,7 @@ U5X = 560.0
 # Y chosen so IP- lands exactly on K1's own COM row (now pointing right
 # after the rotation above) - straight wire instead of a jog.
 U5Y = s.pin("K2", "11")[1] - 5.08
-s.place(ACS, "U4", "ACS712ELCTR-05B", U5X, U5Y)
+s.place(ACS, "U4", "ACS712ELCTR-20A-T", U5X, U5Y)
 p_vcc, p_gnd = s.pin("U4", "8"), s.pin("U4", "5")
 s.wire(p_vcc, (p_vcc[0], p_vcc[1] - 8.89))
 tap(p_vcc[0], p_vcc[1] - 8.89, V5)
@@ -1007,7 +1007,7 @@ gnd_tap(p_gnd[0], p_gnd[1] + 6)
 # C4/C5: the Pololu carrier this design used to sit on populated both
 # of these (a 0.1uF VCC bypass, a 1nF FILTER-to-GND cap - confirmed
 # against Allegro's own ACS712/ACS724 application circuit, conversation)
-# - with the bare chip on a generic adapter neither exists anymore, so
+# - with the bare chip on this board neither exists anymore, so
 # both move onto this board. Same "shunt to ground" pattern D1 uses on
 # the +29V rail: splice into the pin's own wire, drop the other leg to
 # a GND row of its own.
@@ -1144,11 +1144,9 @@ s.note("SUPPLY", j2_vsw[0] + 15, 80, 2.8)
 
 SY = j2_vsw[1]
 GAP = 25.4  # one SUPPLY pitch between facing pins
-# F1 (fuse) removed entirely - the wall supply already current-limits
-# (CLAUDE.md's own hard invariant: that limit is the desk's only
-# collision protection, already relied on elsewhere in this design), so
-# a fuse adds little on top of it while being one more embedded part to
-# replace if it ever blows. The OEM desk never had one either. PS1 (the
+# No fuse (README 6.1): the supply's own overcurrent trip covers a short,
+# and a fuse that passes the motor's 3.5A and the 5A cap would blow only
+# on faults the supply already catches. PS1 (the
 # wall-supply/AC-DC module) itself now lives in the LEG section - it's
 # physically inside the motor housing, not on this board.
 D1X = j2_vsw[0] + GAP
@@ -1159,7 +1157,7 @@ s.place(TVS, "D4", "P6KE36CA", D1X, SY + 3.81, angle=270,
         **vtext(D1X, SY + 3.81))
 # D8: series Schottky, reverse-polarity protection. TB5 is a pigtail
 # terminal, so a swapped supply pair would otherwise put -29 V on every
-# rail (through Q5's body diode and D1 into VSW). Costs ~0.45 V at 1.8 A.
+# rail (through Q5's body diode and D1 into VSW). Costs ~0.5 V / 2 W at 3.5 A.
 # Upstream of D4/C4 so they only ever see the right polarity.
 D8X = j2_vsw[0] + 10.16 + 3.81  # 4u in, 3u out
 s.place(DH, "D8", "SB560", D8X, SY, mirror="y",
@@ -1267,7 +1265,7 @@ gnd_tap(c2_lo[0], GND_Y)
 # D9: nothing else limits +5V if 29V reaches it - U5's VSW and switch pins
 # are 0.6mm apart (a hand-soldering bridge), or its switch fails short -
 # and that rail feeds the devkit, U2, U3, U4 and Q5's gate drive. The TVS
-# clamps, the supply's 1.8A limit holds it there, and once it fails short
+# clamps until the supply's current makes it fail short, and then
 # +5V sits at 0V: everything off, relays released, the brake state.
 D9X = C2X + GAP
 s.place(TVS, "D9", "P6KE6.8CA", D9X, SY + 3.81, angle=270,
@@ -1517,8 +1515,8 @@ for g, name in SPARE.items():
 p6 = s.pin("U1", GPIO_PIN[6])
 s.wire(p6, (p6[0] + 2.54, p6[1]))
 s.label("WDOG_RB", p6[0] + 2.54, p6[1])
-# VSENSE: VSW / 11 into ADC1 (29V -> 2.6V), to see the supply sag into its
-# current limit directly. At D4's ~50V clamp the pin's clamp diode takes
+# VSENSE: VSW / 11 into ADC1 (29V -> 2.6V), to see the supply fold back
+# directly. At D4's ~50V clamp the pin's clamp diode takes
 # ~10uA through R22.
 s.place(R_, "R22", "100k", 55 * G, 186 * G)
 s.place(R_, "R23", "10k", 55 * G, 194 * G)

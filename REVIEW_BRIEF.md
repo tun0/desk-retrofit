@@ -28,9 +28,9 @@ ESP32-S3 (ESPHome firmware) soft start/stop control of the motor.
 
 Known about the desk (README §1–§2 say which is measured):
 
-- Supply: 29.0 V DC, 1.8 A (label), current-limiting (inferred from its
-  behaviour, not measured). That current limit is the desk's only
-  collision protection; it is not to be replaced.
+- Supply: 29.0 V DC, 1.8 A (label). Not a current limit: it holds 29.0 V
+  at the 3–3.5 A a raise draws (measured). The firmware's current cap is
+  the collision protection; the supply is not to be replaced.
 - Motor: one brushed DC motor, 2.5 Ω winding, direction set by polarity.
 - End stops: passive limit switches in the leg, each bypassed by a diode
   so the motor can still drive away from an end stop.
@@ -73,7 +73,7 @@ part, not the symbol.
 | U1 | ESP32-S3-DevKitC-1 |
 | U2 | 74HCT123 (DIP-16) |
 | U3 | 74HCT08 (DIP-14) |
-| U4 | ACS712ELCTR-05B (SOIC-8, on a DIP adapter) |
+| U4 | ACS712ELCTR-20A-T (SOIC-8, on the board) |
 | U5 | LM2576HVS-5.0 (TO-263-5) |
 | K1, K2 | Songle SRD-05VDC-SL-C |
 | Q1 / Q2 | BC337 / BC327 |

@@ -50,11 +50,11 @@ over a shunt-plus-INA240, despite costing more.
 
 ### 1.3 Two free signals not currently used
 
-**Rail sag as a load proxy.** Because the supply current-limits rather than
-sagging gracefully, the 29 V rail collapses in a fairly binary way when demand
-exceeds 1.8 A. A resistor divider on VSW into a spare ADC gives an obvious
-"we are in current limit" flag — cheap redundancy alongside U4, and
-useful for distinguishing a real obstruction from a sensor fault.
+**Rail sag as a load proxy.** The supply holds its voltage to well past
+the motor's running current (README §2.4: 0.7 V of sag at 3–3.5 A), so the
+rail says little about load until the supply's own trip, where it folds.
+VSENSE (R22/R23) already watches for that fold (README §7.2); as a load
+signal it is weak.
 
 **Back-EMF during coast.** With the FET off and the direction relay still
 held, the voltage across the winding (MRET against VSW) is proportional to

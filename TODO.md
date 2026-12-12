@@ -63,7 +63,7 @@ hand.
   Checked on revision 1's K1 (same Hongfa footprint): COM closes to the
   contact on the VSW pad (pad 12, nearer the board edge there), open to
   the one toward K2 (pad 14, MRET). The footprint's NC/NO match the Songle.
-- [ ] Measure on the stock desk, through the handset extension cord: cut
+- [x] Measure on the stock desk, through the handset extension cord: cut
   it near the middle (both halves become the J1/J2 pigtails anyway) and
   rejoin it with Wago connectors. Meter in series on **black (supply +)**,
   10 A input (the stock desk starts with no soft start, which would blow a
@@ -76,6 +76,12 @@ hand.
     ≥ ~1.6 A the cap and stall thresholds have no room under the supply
     limit, and the approach needs rethinking rather than tuning (README
     §7.2), possibly with a VSW sense input on the board.
+    Done: raising 3.0–3.5 A, not steady (MAX hold 3.68 A, above 4 A
+    seen); lowering 0.5–0.7 A; supply 29.7 V idle, 29.0 V raising. The
+    supply holds its voltage at twice its label, so it is not a 1.8 A
+    limit, and the design was revised rather than tuned: U4 is the -20A
+    part, power tracks are 1.35mm, the firmware caps current at every duty
+    at 5 A by default (README §2.4, §5 correction 17, §7.2).
   - Stall: a wooden post (a 2x2 is plenty) standing on a leg's foot bar,
     right beside the column, under the top bar; a little longer than that
     gap at the desk's lowest position, ends cut square, taped or zip-tied
@@ -91,8 +97,17 @@ hand.
     caps it at 1.8 A and `PEAK_DUTY` assumes 1.8 A: revisit both if the
     limit is well above the label. Only firmware depends on this, so it
     can wait for bench step 4 if need be.
+    Not done, dropped: it assumed the supply caps the force, and it does
+    not, so the stock handset would push the post with whatever the
+    supply gives before its trip. The firmware's cap is checked on the
+    real board instead (bench steps 7 and 8).
   - At an end stop the current should fall to ~0 (the limit switch's
     diode blocks), which the 0.10 A end-stop threshold relies on.
+    Not yet measured: moved to its own item below.
+- [ ] At an end stop, the stock desk's current should fall to ~0 (the
+  limit switch's diode blocks), which the 0.10 A end-stop threshold relies
+  on. Same setup as above, meter in series on black: run into the top and
+  bottom stops and read the current once the desk stops.
 - [ ] Meter the transistors in hand: revision 1 never ran, so their
   pinouts are claimed, not proven. Diode mode, one of each type (each
   2N7000 batch). Hold a TO-92 flat face toward you, leads down: pins
@@ -130,8 +145,9 @@ hand.
   cap): the GND pour sits 0.5mm from every MRET pad (K1.14, K2.14, D1.2,
   Q5.2), and the MRET track 0.5mm from Q5.3. The GND pour sits 0.5mm from
   every other 29V pad too (a bridge there shorts the supply into its
-  limit or bypasses U4). The rest bypass U4 or D8: K2_COM's track past
-  U4.1/U4.2 (MOT_2) and MOT_2's track past U4.3 (K2_COM), VIN past
+  limit or bypasses U4). The rest bypass U4 or D8: U4.2 to U4.3 (MOT_2 to
+  K2_COM, 0.67mm by the package; every move then reads ~0 A and stops as
+  at an end stop), VIN past
   TB5.2, VSW past D8.2 (VIN), and TB4's/TB5's own pads (0.54mm). Then
   +5V beside 3.3V copper (5V into the ESP32): a +5V track 0.26mm from a
   +3V3 track for ~15mm (back-feeds the devkit's 3V3 rail), +3V3 0.24mm
@@ -175,10 +191,10 @@ bare devkit, and the watchdog can be breadboarded once the 74HCT123 arrives.
 - [ ] 4. Power: 3V3 at the devkit during WiFi transmit with the motor
   running (the clone's Schottky plus the AMS1117's dropout leave little
   margin on a low-tolerance buck).
-  **Gate: the PSU-limit and running-current measurements (above, "Now"),
-  and steps 5 and 7, before the desk is attached.** A limit below
-  `stall_current` plus the buck's draw never trips the stall rule, leaving
-  only the travel timeout; a running current near it gives nuisance faults.
+  **Gate: steps 5 and 7 before the desk is attached.** The running
+  current is measured (3–3.5 A raising); the default 5 A `stall_current`
+  leaves ~1.5 A of margin, and logged currents from a real raise decide
+  whether that holds.
 - [ ] 5. Current sensing: ISENSE against a meter at equal current in both
   directions at ~50% duty (motor tracks run under and beside U4, and with
   K2 energised U4's leadframe sits on the switching node), and during a
@@ -186,26 +202,24 @@ bare devkit, and the watchdog can be breadboarded once the 74HCT123 arrives.
 - [ ] 6. Scope Q5's gate at 20 kHz: ~73mm of gate track; R21 (10Ω) damps
   the follower, change it (22–47Ω) if it still rings.
 - [ ] 7. The current cap: start against a blocked leg (current stays at
-  `stall_current`, then "stall during ramp" after at least 0.8 s, longer
-  while noise sets new highs), hit an obstruction mid-ramp and release the
-  rocker just after (current back at `stall_current` within a tick, and
-  the FET off at once in `STOPPING`), and a heavy-load raise (no false
-  trip; the cap's jump to ~0.15 above duty 0.39 is the part it could trip
-  on, README §7.2). Nuisance faults to look for: a quick
+  `stall_current`, then "stall: held at the current cap" after at least
+  0.8 s, longer while noise sets new highs), hit an obstruction mid-ramp
+  and at full speed (current back at `stall_current` within a tick), release
+  the rocker just after (the FET off at once in `STOPPING`), and a
+  heavy-load raise, logging current (no false trip; a sample at the cap
+  cuts the duty to ~0.43, below a moving motor's back-EMF, README §7.2).
+  After a full-travel raise, feel D8 and the power tracks (D8: ~2 W,
+  README §6.1). Nuisance faults to look for: a quick
   release-and-reverse while the desk still coasts can show >0.3A in
   `SETTLING` and fault; an unloaded descent may draw under the 0.10A
   end-stop threshold and stop as "at bottom".
-- [ ] 8. Deliberate stall: scope VSW and +5V, log the current at full duty
-  against `stall_current` (1.7 A; the buck's own draw comes out of the
-  same 1.8 A), and log Q5's gate and drain voltage, its case temperature,
-  and whether the ESP32 resets. Twice: without USB (the gate still sees
-  ~2.3–2.6 V at a hard stall, enough for Q5 to conduct, so only the ESP32
-  resetting stops the motor) and with USB attached (USB doesn't feed the
-  board's +5V, but keeps the ESP32 up while the buck's +5V browns out).
-  Also log the "Desk supply voltage" sensor against the scoped VSW, and
-  whether "stall: supply collapsed into its limit" fires before the
-  brownout on a slow stall; move `supply_fault_voltage` (20 V) if VSW
-  while running heavy sits near it.
+- [ ] 8. Deliberate stall at full speed: scope VSW, +5V and the current
+  (ISENSE), and check the cap catches it within a tick or two at
+  `stall_current` and the move faults, without VSW folding or the ESP32
+  resetting. The supply holds 29 V past 3.5 A, so a hard stall should no
+  longer brown the board out (README §5 correction 17). Also log the "Desk
+  supply voltage" sensor against the scoped VSW while running heavy; move
+  `supply_fault_voltage` (20 V) if VSW sits near it.
 
 ### Later, or only if needed
 

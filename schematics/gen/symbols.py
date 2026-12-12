@@ -334,17 +334,13 @@ BJT_NPN.footprint = "Package_TO_SOT_THT:TO-92_Wide"
 BJT_PNP = import_symbol(f"{KICAD_SYMBOLS}/Transistor_BJT.kicad_sym",
                         "Q_PNP_CBE", prefix="Q")
 BJT_PNP.footprint = "Package_TO_SOT_THT:TO-92_Wide"
-# Real part: ACS712ELCTR-05B (the library symbol is literally named after
-# this part - "thin wrapper" pattern isn't even needed here, unlike 74HC123/
-# BC337). Switched from the ACS724xLCTR-05AB this design used earlier -
-# see conversation: the ACS724 bare chip proved nearly unsourceable (only
-# one supplier had it, in uncertain quantity/price), while ACS712ELCTR-05B
-# is in real stock (thousands of units) at three suppliers already in
-# rotation for this project. Checked directly against BOTH datasheets,
-# pin-by-pin, before switching - not assumed from the similar part number
-# or the library's own "extends" relationship: ACS712 and ACS724 share the
-# *exact same* pinout (1,2=IP+, 3,4=IP-, 5=GND, 6=FILTER, 7=VIOUT, 8=VCC),
-# so this is a straight substitution, no rewiring needed anywhere below.
+# Real part: ACS712ELCTR-20A-T, drawn with the -05B symbol: the library's
+# -20A only "extends" it, same pins (README 4.4: the motor runs at 3-3.5A,
+# too close to the -05B's 5A range). The ACS712 family replaced the
+# ACS724xLCTR-05AB this design used earlier, whose bare chip proved nearly
+# unsourceable. Checked against both datasheets pin-by-pin, not assumed
+# from the part number: ACS712 and ACS724 share the exact same pinout
+# (1,2=IP+, 3,4=IP-, 5=GND, 6=FILTER, 7=VIOUT, 8=VCC), so no rewiring.
 # Real pinout is fixed: VCC top, GND bottom, IP+/IP- both on the left
 # (stacked, IP+ above IP-), VIOUT/FILTER both on the right - unlike the old
 # hand-drawn placeholder, which put VCC/GND on the left and everything else
@@ -361,20 +357,11 @@ BJT_PNP.footprint = "Package_TO_SOT_THT:TO-92_Wide"
 ACS = import_symbol(f"{KICAD_SYMBOLS}/Sensor_Current.kicad_sym",
                     "ACS712xLCTR-05B", prefix="U",
                     ref_dy=12.7, val_dy=10.16)
-# The bare chip is SOIC-8 (README 6.5) - not through-hole, so this
-# actually sits on a generic SOIC-8-to-DIP adapter (from stock, not the
-# Pololu carrier - see conversation), socketed like U2. DIP-8 socket,
-# 0.3" (7.62mm) row spacing - a real KiCad footprint, not a guessed
-# placeholder, but still verify the specific adapter's own pitch once
-# it's in hand. Pins 1/2 (IP+) and 3/4 (IP-) land on ordinary DIP socket
-# pins here - the schematic already ties each pair to one net (see
-# sch.py), but that only makes the *connection*, not a low-resistance
-# one: bridge pins 1-2 and 3-4 with a soldered wire jumper right at the
-# adapter (README 6.5) so the adapter's own unknown trace width is never
-# the only path carrying motor current.
-# 1.0mm drills: the adapter's square header pins fit straight in, so it
-# can be soldered in rather than socketed (U4 carries the motor current).
-ACS.footprint = "local:DIP-8_W7.62mm_Socket_Drill1.0"
+# SOIC-8 soldered straight onto the board (README 6.5): the motor current
+# runs through pins 1/2 (IP+) and 3/4 (IP-), and a SOIC-to-DIP adapter's
+# own traces (unknown width, half the current each) were the weak link at
+# 3.5A. The board's power tracks reach the pads directly.
+ACS.footprint = "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm"
 # Real part: Conn_02x02_Top_Bottom - closer to physical reality than a
 # single row (J2/J3 are both Molex Mini-Fit Jr, 4 circuit dual row, per
 # README 1.5). "Top_Bottom" numbers row-major (pins 1,2 = row 1; pins
@@ -448,8 +435,7 @@ HDR9.footprint = "Connector_PinHeader_2.54mm:PinHeader_1x09_P2.54mm_Vertical"
 # stands in for 74HC08, but place() sets the instance Value to the
 # measured 29V 1.8A 52W, not "HLK-30M24", so the schematic doesn't imply
 # a lower wattage/voltage than what's actually in the desk (CLAUDE.md:
-# the supply's own current limit is the desk's only collision
-# protection, so this number matters).
+# do not fit a larger supply, so this number matters).
 PSU = import_symbol(f"{KICAD_SYMBOLS}/Converter_ACDC.kicad_sym",
                     "HLK-30M05", prefix="U")
 # Mains L/N - power.kicad_sym's generic "AC" flag (same shape/mechanism

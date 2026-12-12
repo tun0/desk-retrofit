@@ -94,9 +94,9 @@ cover:
     ramp_down_ms: 300
     settle_ms: 50
     max_run_ms: 35000
-    stall_current: 1.7     # A; set from the measured PSU limit - TODO.md
+    stall_current: 5.0     # A; raising runs at 3-3.5 A - set from logged currents, TODO.md
     stall_ms: 300
-    supply_fault_voltage: 20  # V; check against VSW at a deliberate stall - TODO.md
+    supply_fault_voltage: 20  # V; check against VSW while raising - TODO.md
 
 sensor:
   - platform: template

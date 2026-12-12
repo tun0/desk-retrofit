@@ -44,10 +44,12 @@ them without explicit discussion.
    Every direction change routes through `SETTLING`. Relay writes are legal in
    `IDLE` only. This is enforced structurally in the state machine — keep it
    that way.
-3. **Do not fit a larger PSU.** The stock 29 V / 1.8 A supply current-limits
-   (inferred from its label, not yet measured; README §2.4), and that limit is the desk's only collision protection. The motor's thermal
-   rating was chosen around it. It bounds motor current only at full duty:
-   at partial duty (ramp up and ramp down) the firmware caps it (README §7.2).
+3. **The firmware's current cap is the collision protection, at every
+   duty.** The stock supply is labelled 1.8 A but holds 29 V at 3–3.5 A
+   (measured, README §2.4), so it does not limit a jammed motor short of
+   its own trip (above 4 A, unmeasured). The cap (`stall_current`, README
+   §7.2) is what bounds the force on an obstruction. **Do not fit a larger
+   PSU** either: if the cap fails, the supply's trip is the backstop.
 4. **Boot state is defined by hardware.** R8/R9/R10 hold the drive lines safe
    before firmware runs. They must stay on non-strapping GPIOs without an
    internal pull-up at reset (GPIO39/MTCK has one; README §4.5).
@@ -75,7 +77,9 @@ desk and which come from the PSU label or the JYSK manual (README §1–§2).
 
 | | | Source |
 |---|---|---|
-| Supply | 29.0 V, 1.8 A, 52.2 W (current-limiting) | label; limiting inferred, README §2 |
+| Supply | 29.0 V, 1.8 A, 52.2 W | label |
+| Supply under load | holds 29.0 V at 3–3.5 A (29.7 V idle); not a 1.8 A limit | measured, README §2.4 |
+| Motor current | raising 3–3.5 A, not steady; lowering 0.5–0.7 A | measured |
 | Winding | 2.5 Ω, single motor, shaft to second leg | measured |
 | Travel | 500 mm, ~25 mm/s | manual |
 | Duty cycle | 10% at half load, or 2 min continuous | manual |

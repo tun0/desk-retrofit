@@ -97,6 +97,7 @@ class DeskCover : public cover::Cover,
   TaskHandle_t task_{nullptr};
   void control_loop_();      // runs at TICK_HZ on its own core
   void tick_();              // one iteration of the state machine
+  void cap_duty_(float amps);
   void apply_relays_(Dir d);
   void set_duty_(float duty);
   void setup_adc_();
@@ -147,15 +148,15 @@ class DeskCover : public cover::Cover,
   static constexpr float DECAYED_A = 0.3f;
   // Consecutive failed ADC reads (5 ms each) before faulting.
   static constexpr uint8_t ADC_FAIL_TICKS = 3;
-  // At the cap, RAMPING's duty is cut by stall_a_ / amps, at least 10% per
-  // tick. Above PEAK_DUTY it drops at once to what a blocked motor draws
-  // stall_a_ at (stall_a_ x winding / supply, ~0.15): stepping down
-  // gradually from there would pass the ~4.5 A peak, since with the supply
-  // in current limit lower duty means MORE motor current.
-  // PEAK_DUTY = sqrt(1.8 A x winding / supply).
+  // At the cap the duty is cut by stall_a_ / amps (at least 10% per tick),
+  // and to no more than BLOCKED duty, stall_a_ x winding / supply (~0.43 at
+  // 5 A): there a blocked motor cannot exceed stall_a_ whatever the supply
+  // does. Proportional alone would do on a supply that holds its voltage;
+  // one that limits would make lower duty mean MORE motor current.
   static constexpr float CAP_BACKOFF = 0.9f;
-  static constexpr float PEAK_DUTY = 0.39f;
   static constexpr float WINDING_OHMS = 2.5f;
+  // U4, ACS712ELCTR-20A-T: Allegro's typical at VCC 5 V (96-104).
+  static constexpr float SENS_MV_PER_A = 100.0f;
   static constexpr float SUPPLY_V = 29.0f;
   // Current this high at the end of SETTLING, with the FET still off, means
   // something bypasses it (an MRET-to-GND bridge): the motor already runs.
@@ -224,8 +225,6 @@ class DeskCover : public cover::Cover,
   float duty_{0.0f};
   uint32_t state_entered_ms_{0};
   uint32_t move_started_ms_{0};
-  uint32_t over_since_ms_{0};  // when filtered |I| first reached stall_a_
-  bool over_{false};
   float amps_filt_{0.0f};      // signed I low-passed (~25 ms); compare its magnitude
   float ramp_duty_{0.0f};       // RAMPING's duty, cut back at stall_a_
   float ramp_peak_{0.0f};       // highest ramp_duty_ this move

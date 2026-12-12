@@ -56,8 +56,9 @@ Board revision 2 reuses every part of the assembled revision-1 board (README §5
 
 ## Current sensor
 
-- [x] ACS712ELCTR-05B, SOIC-8 — qty 1 (U4), order 3. Salvage from revision 1 (on its DIP adapter).
-- [x] DIP-8 IC socket, 0.3"/7.62mm — qty 1, order 5. Salvage from revision 1. U4 passes the full motor current through its stamped contacts (~1 A each, two per side): solder the adapter straight into the board's 1.0 mm holes instead, or accept the contacts (TODO.md).
+- [x] ACS712ELCTR-05B, SOIC-8 — qty 1 (U4), order 3. Salvage from revision 1 (on its DIP adapter). Superseded: the motor runs at 3–3.5 A, too close to its ±5 A range (README §4.4); see next line.
+- [ ] ACS712ELCTR-20A-T, SOIC-8 — qty 1 (U4), order 2 (one spare). TME; same pinout, 100 mV/A, ±20 A (README §4.4).
+- [x] DIP-8 IC socket, 0.3"/7.62mm — qty 1, order 5. Not needed for U4: the SOIC-8 is soldered straight onto the board (README §6.5). Salvage from revision 1. U4 passes the full motor current through its stamped contacts (~1 A each, two per side): solder the adapter straight into the board's 1.0 mm holes instead: at 3–3.5 A the contacts are out (README §6.5).
 - [x] Machined-pin DIP-8 socket, 0.3"/7.62mm — qty 1 (U4). Not needed: a machined-pin socket won't take the adapter's square pins (TODO.md).
 
 ## Transistors

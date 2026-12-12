@@ -17,7 +17,7 @@ substitute for `gen/sch.py`, which is the actual source of truth.
 
 | Ref | Value | Notes |
 |---|---|---|
-| PSU1 | 29V 1.8A 52W (via motor housing) | wall supply, current-limiting |
+| PSU1 | 29V 1.8A 52W (via motor housing) | wall supply; the label's 1.8 A is not a limit, it holds 29 V at 3.5 A (README 2.4) |
 | D8 | SB560 | reverse-polarity protection: series Schottky, A on `VIN` (TB5.1), K on `VSW`. Same part as D1/D7 |
 | D4 | P6KE36CA | TVS (36V bidirectional), input transient protection; no fuse fitted, see README 6.1 |
 | D9 | P6KE6.8CA | TVS across +5V: clamps 29V reaching the rail (U5 bridge, shorted switch or open FB) until it fails short, README 6.5 |
@@ -68,7 +68,7 @@ substitute for `gen/sch.py`, which is the actual source of truth.
 | D3 | 1N4148 | K2 coil flyback diode |
 | Q3 | 2N7000 | K1 coil driver. Pinout is S-G-D (1/2/3), not G-D-S - see README 5 |
 | Q4 | 2N7000 | K2 coil driver |
-| U4 | ACS712ELCTR-05B | current sensor, in series with K2's leg, on a SOIC-8 to DIP-8 adapter, socketed or soldered into the 1.0mm holes - see README 6.5/6.6 |
+| U4 | ACS712ELCTR-20A-T | current sensor, in series with K2's leg, SOIC-8 soldered straight onto the board - see README 6.5/6.6 |
 | R1 | 10k | ISENSE divider, top |
 | R2 | 20k | ISENSE divider, bottom |
 | C8 | 100n | ISENSE to GND at U1 pin 40: ADC sample-and-hold charge, and a second pole after C3 |
@@ -271,7 +271,7 @@ low (drive lines safe) before the MCU boots.
   pin 2 (`MOT_1`, pigtails on to the motor housing connector J3).
 - **K2** (relay, DOWN): same pattern - coil via Q4/D3; 12 (NC) → `VSW`; 14
   (NO) → `MRET`; 11 (COM) → U4 pin 3 (IP-).
-- **U4** (ACS712ELCTR-05B, current sensor): VCC (pin 8)/GND (pin 5) →
+- **U4** (ACS712ELCTR-20A-T, current sensor): VCC (pin 8)/GND (pin 5) →
   +5V/GND. IP- (pins 3/4) ← K2.11 (net `K2_COM`). IP+ (pins 1/2) → TB4 pin 1 (`MOT_2`) — U4 sits in series in K2's leg only; K1's
   leg (`MOT_1`) bypasses it directly. Which of IP+/IP- faces which side
   is arbitrary (README 4.4 - either leg works, direction isn't used) and
