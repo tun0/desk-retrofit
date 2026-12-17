@@ -105,10 +105,15 @@ hand.
   - At an end stop the current should fall to ~0 (the limit switch's
     diode blocks), which the 0.10 A end-stop threshold relies on.
     Not yet measured: moved to its own item below.
-- [ ] At an end stop, the stock desk's current should fall to ~0 (the
+- [x] At an end stop, the stock desk's current should fall to ~0 (the
   limit switch's diode blocks), which the 0.10 A end-stop threshold relies
   on. Same setup as above, meter in series on black: run into the top and
   bottom stops and read the current once the desk stops.
+  Done, 10 A range: bottom stop 0.000 A, top stop 0.001 A, the same with
+  the rocker held toward the stop and released. Both diodes block well
+  under the threshold. (The 1 A range gave 0.031 A at rest and 1.244 A
+  pressing; not real current, since the 10 A range read 0.000 for the
+  same thing. Its fuse is suspect: check before using that range.)
 - [ ] Meter the transistors in hand: revision 1 never ran, so their
   pinouts are claimed, not proven. Diode mode, one of each type (each
   2N7000 batch). Hold a TO-92 flat face toward you, leads down: pins
