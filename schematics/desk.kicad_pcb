@@ -13334,7 +13334,7 @@
 				)
 			)
 		)
-		(property "Value" "5k6"
+		(property "Value" "5k1"
 			(at 3.81 2.37 0)
 			(layer "F.Fab")
 			(uuid "ec9a66fc-b5f7-4438-982a-54db514fa7e7")
@@ -13958,7 +13958,7 @@
 				)
 			)
 		)
-		(property "Value" "5k6"
+		(property "Value" "5k1"
 			(at 3.81 2.37 0)
 			(layer "F.Fab")
 			(uuid "3773b020-92cb-42ae-a7ad-a9ef35bccd9e")

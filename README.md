@@ -406,15 +406,15 @@ firmware compares the current's magnitude, not its sign.
 
 Permanently removed from the motor circuit. The board feeds it **3.3 V** and
 reads the rockers as dry contacts — high at rest through the OEM NC contact,
-low when pressed. R5/R6 (5k6) pull HND_A/HND_B up on the handset side of
+low when pressed. R5/R6 (5k1) pull HND_A/HND_B up on the handset side of
 R3/R4, so only the contact and cable resistance divide against them: a
-press reads low (under the ESP32's 0.83 V threshold) up to ~1.5 kΩ of it.
+press reads low (under the ESP32's 0.83 V threshold) up to ~1.4 kΩ of it.
 These are the OEM power contacts, worn by years of switching the motor, and
 with the pull-ups on the GPIO side (R3/R4 then in the divider too) the
 limit was ~570 Ω. R3/R4 (1k) protect the GPIOs. The GPIOs' own ~45k
 pull-ups are on as well: an open R3/R4 joint or a loose devkit socket pin
 would otherwise leave the input floating, and a float can read as a press.
-They cost ~0.3 kΩ of that tolerance (~1.8 kΩ without them). The handset's
+They cost ~0.2 kΩ of that tolerance (~1.6 kΩ without them). The handset's
 3V3 is the devkit's rail, unprotected on purpose: a series resistor there
 would turn a cable short to GND into a held press, while a direct short just
 collapses the rail and resets the ESP32 with the drive off. A pinched

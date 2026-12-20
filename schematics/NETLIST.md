@@ -34,9 +34,9 @@ substitute for `gen/sch.py`, which is the actual source of truth.
 | TB6 | ToF power pair | 2-position screw terminal; 1=+3V3, 2=GND for the future ToF sensor |
 | U1 | ESP32 | bare devkit, no display - see README 5/6; real part is Espressif's ESP32-S3-DevKitC symbol (vendored, see Controller section) as the closest local match |
 | R3 | 1k | HND_A to SW_A series resistor, protects GPIO9 |
-| R5 | 5k6 | HND_A pull-up to +3V3; passes ~0.6 mA through a pressed rocker, reads low up to ~1.5 kΩ of contact resistance (README 4.3) |
+| R5 | 5k1 | HND_A pull-up to +3V3; passes ~0.65 mA through a pressed rocker, reads low up to ~1.4 kΩ of contact resistance (README 4.3) |
 | R4 | 1k | HND_B to SW_B series resistor, protects GPIO10 |
-| R6 | 5k6 | HND_B pull-up to +3V3 |
+| R6 | 5k1 | HND_B pull-up to +3V3 |
 | U2 | 74HCT123 | ~100 ms (R7/C1) monostable (retriggerable watchdog timer); HCT, not HC, so the 3V3 `KICK` is a valid high at a 5V supply. Library symbol is 74LS123 (same pinout) |
 | R7 | 100k | U2 timing resistor |
 | C1 | 2u2 | U2 timing capacitor |
@@ -215,7 +215,7 @@ anything missing. `CHIP_PU` (pin 3, the board's own EN) is also left
 unconnected - it has an onboard pull-up on real devkits, no external drive
 needed.
 
-Rocker inputs: `HND_A`, pulled to +3V3 through R5 (5k6), → R3 (1k) →
+Rocker inputs: `HND_A`, pulled to +3V3 through R5 (5k1), → R3 (1k) →
 `SW_A`. Same pattern for `HND_B`/R6/R4/`SW_B`. Dry contacts, no
 clamp diodes (29V can never reach these conductors).
 

@@ -131,7 +131,7 @@ hand.
   Done on spares from the same stock: every type read as expected, so
   the footprints' pin orders stand.
 - [ ] Order the parts: every open line in SHOPPING_LIST.md, most at TME
-  (ICs, C1, C10, C12, diodes, L1, R21, R5/R6). Check the "likely on hand"
+  (ICs, C1, C10, C12, diodes, L1, R21). Check the "likely on hand"
   resistors and capacitors against the assortment first, so nothing needs
   a second order. Independent of the measurements above, so it need not
   wait for them.
@@ -404,7 +404,7 @@ described the first design; git history has it). Titles only:
   from hand-soldered logic pads (now a 1mm DRC rule both ways, board grown
   to 70×104mm to route it); C2 turned so U4's bypass loop is short;
   references must sit 0.5mm nearer their own part than any other; R5/R6
-  moved to the handset side as 5k6 (README §4.3).
+  moved to the handset side as 5k1 (README §4.3).
 - [x] Measure R1/R2 before fitting: the zero window (±300mV, README §7.2)
   assumes their ratio within ~1%. Not needed: the window is ±350mV and
   budgets 5% parts.

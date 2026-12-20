@@ -11,7 +11,7 @@ Board revision 2 reuses every part of the assembled revision-1 board (README §5
 
 - [x] 10k — qty 4 (R8, R9, R1, R10)
 - [x] 20k — qty 1 (R2)
-- [x] 100k — qty 3 (R7, R5, R6) — R5/R6 are 5k6 in board revision 2, see below
+- [x] 100k — qty 3 (R7, R5, R6) — R5/R6 are 5k1 in board revision 2, see below
 - [x] 4k7 — qty 2 (R3, R4) — R3/R4 are 1k in board revision 2, see below
 - [x] 1k — qty 1 (R11)
 - [ ] 10k — qty 1 (R13: Q5 gate bleed, board revision 2). Likely already on hand from the R8–R10 batch.
@@ -20,8 +20,9 @@ Board revision 2 reuses every part of the assembled revision-1 board (README §5
 - [ ] 100k — qty 3 (R18: WDOG pulldown; R19/R20: Q3/Q4 gate pulldowns). Likely on hand.
 - [ ] 10Ω — qty 1 (R21: Q5 series gate resistor). New value.
 - [ ] 1k — qty 2 (R3, R4: rocker series resistors, board revision 2, protecting the GPIOs). Possibly on hand from the R11 batch.
-- [x] 4k7 — qty 2 (R5, R6: rocker pull-ups, board revision 2). Superseded: R5/R6 are 5k6, see next line.
-- [ ] 5k6 — qty 2 (R5, R6: rocker pull-ups on the handset side, board revision 2; ~0.6 mA through a pressed rocker, which reads low up to ~1.5 kΩ of contact resistance). New value.
+- [x] 4k7 — qty 2 (R5, R6: rocker pull-ups, board revision 2). Superseded: R5/R6 are 5k1, see below.
+- [x] 5k6 — qty 2 (R5, R6). Superseded: none on hand, and 5k1 is, see next line.
+- [x] 5k1 — qty 2 (R5, R6: rocker pull-ups on the handset side, board revision 2; ~0.65 mA through a pressed rocker, which reads low up to ~1.4 kΩ of contact resistance). On hand, nothing to order.
 
 ## Capacitors (THT)
 

@@ -379,7 +379,7 @@ for num, rs, tref, jn in ((PIN["SW_A"], "R3", "TB1", "1"),
     r34_x = NODEX[PIN["SW_A"]] + 20
     # 1k series, in front of the GPIO only: the pull-up sits on the
     # handset side (below), so the rocker's contact resistance divides
-    # against 5k6 alone.
+    # against 5k1 alone.
     s.place(R_, rs, "1k", r34_x, p[1], angle=90,
             **hres_text(r34_x, p[1], below=(rs == "R4")))
     s.wire((nx, p[1]), s.pin(rs, "1"))
@@ -406,16 +406,16 @@ for num, rs, tref, jn in ((PIN["SW_A"], "R3", "TB1", "1"),
 # +3V3 tap wire above isn't stretched so much longer than the drop to
 # the row below - was a 16.83mm run up vs. under 8mm down.
 pullup_y = jpsns2_pins[PIN["SW_A"]][1] - 3.81 - 8
-# Pull-ups on the handset side of R3/R4: 5k6 passes ~0.6 mA through a
+# Pull-ups on the handset side of R3/R4: 5k1 passes ~0.65 mA through a
 # pressed rocker (the OEM power contacts, worn by years of 29 V / 3.5 A,
-# could read intermittently at ~0.1 mA) and reads low up to ~1.8 kOhm of
+# could read intermittently at ~0.1 mA) and reads low up to ~1.6 kOhm of
 # contact plus wiring resistance. On the GPIO side, R3/R4 added to the
 # contact's share and the limit was ~570 Ohm.
 for num, rp in ((PIN["SW_A"], "R5"), (PIN["SW_B"], "R6")):
     nx = PULLX[num]
     # R5's text goes left, R6's right: side by side, they'd collide.
     side = -1 if rp == "R5" else 1
-    s.place(R_, rp, "5k6", nx, pullup_y,
+    s.place(R_, rp, "5k1", nx, pullup_y,
             ref_at=(nx + side * 2.54, pullup_y - 1.27),
             val_at=(nx + side * 2.54, pullup_y + 1.27),
             justify="right" if side < 0 else "left")
