@@ -114,7 +114,7 @@ hand.
   under the threshold. (The 1 A range gave 0.031 A at rest and 1.244 A
   pressing; not real current, since the 10 A range read 0.000 for the
   same thing. Its fuse is suspect: check before using that range.)
-- [ ] Meter the transistors in hand: revision 1 never ran, so their
+- [x] Meter the transistors in hand: revision 1 never ran, so their
   pinouts are claimed, not proven. Diode mode, one of each type (each
   2N7000 batch). Hold a TO-92 flat face toward you, leads down: pins
   1-2-3 left to right; the board's flat-side silkscreen faces the same
@@ -128,6 +128,8 @@ hand.
     reversed OL; the gate is OL to both. Some vendors' parts differ.
   - IRLZ44N (Q5), printed face toward you, leads down: G-D-S, tab = D.
     Red on S (right), black on D (middle) ~0.5 V; tab beeps to the middle.
+  Done on spares from the same stock: every type read as expected, so
+  the footprints' pin orders stand.
 - [ ] Order the parts: every open line in SHOPPING_LIST.md, most at TME
   (ICs, C1, C10, C12, diodes, L1, R21, R5/R6). Check the "likely on hand"
   resistors and capacitors against the assortment first, so nothing needs
