@@ -46,7 +46,7 @@ Board revision 2 reuses every part of the assembled revision-1 board (README §5
 
 - [x] 1N4148, DO-35 — qty 2 (D2, D3)
 - [x] SB560, DO-201AD axial — qty 1 (D1). Salvage from revision 1.
-- [ ] SB560, DO-201AD axial — qty 2 (D7 buck catch diode, D8 reverse-polarity, both new in board revision 2), order 5 (the rest spares)
+- [x] SB560, DO-201AD axial — qty 2 (D7 buck catch diode, D8 reverse-polarity, both new in board revision 2). On hand: 5 were ordered for revision 1, one is D1, which leaves 4.
 - [ ] TVS, 36V bidirectional, `P6KE36CA` (DO-15 axial; a 1.5KE's DO-201 body does not fit the footprint) — qty 1 (D4), order 5. 30.8 V standoff over the 30 V unloaded rail.
 - [ ] TVS, 6.8V bidirectional, `P6KE6.8CA` (DO-15 axial) — qty 1 (D9, across +5V), order 5. 5.8 V standoff over the 5.25 V maximum rail; meant to fail short if 29 V ever reaches +5V.
 - [ ] Schottky, `BAT85` (DO-35 axial) — qty 1 (D10, U2's RCext to +5V, board revision 2), order 5.

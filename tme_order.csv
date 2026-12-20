@@ -1,0 +1,11 @@
+tme_symbol,quantity,ref,manufacturer,mfr_part,unit_price_usd,in_stock,note
+RDER71H225K2M1H03A,2,C1,Murata,RDER71H225K2M1H03A,0.651,1644,"2.2uF X7R 50V, 5 mm; watchdog timing cap"
+RDER72A105K2M1H03A,2,C10,Murata,RDER72A105K2M1H03A,0.741,893,"1uF X7R 100V, 5 mm; one spare"
+CM-10N-X7R/100-T,10,C12,SR Passives,CM-10N-X7R/100-T,0.100,2310,"10nF X7R 100V, 5 mm; multiple of 10; left unfitted"
+P6KE36CA-DIO,5,D4,Diotec,P6KE36CA,0.257,2734,"TVS 36V bidirectional, DO-15"
+P6KE6.8CA-DIO,5,D9,Diotec,P6KE6.8CA,0.322,477,"TVS 6.8V bidirectional, DO-15"
+BAT85S-TAP,5,D10,Vishay,BAT85S-TAP,0.2129,8634,"Schottky 30V 0.2A, DO-35; Vishay's BAT85"
+ACS712ELCTR20AT,2,U4,Allegro,ACS712ELCTR-20A-T,3.09,676,"-20A variant, 100 mV/A, SOIC-8; one spare"
+CD74HCT123E,3,U2,Texas Instruments,CD74HCT123E,1.244,330,"HCT, retriggerable, DIP-16"
+SN74HCT08N,3,U3,Texas Instruments,SN74HCT08N,0.729,69,"HCT, DIP-14"
+DPT330A3,1,L1,Ferrocore,DPT330A3,2.73,467,"330uH 3A toroid"
