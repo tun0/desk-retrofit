@@ -38,9 +38,9 @@ Board revision 2 reuses every part of the assembled revision-1 board (README §5
 - [x] 47nF ceramic — qty 1 (C3, board revision 2: ~2 kHz sense bandwidth instead of ~80 kHz). From the ceramic assortment already on hand ("473" present).
 - [x] 100nF (0.1µF) ceramic, ≥10V — qty 1 (C8: ADC input cap at ISENSE, board revision 2). From the ceramic assortment already on hand.
 - [ ] 1µF ceramic, ≥63V (100V), X7R, 5 mm lead pitch, straight leads — qty 1 (C10: VSW to GND at Q5/D1, board revision 2). Murata `RDER72A105K2M1H03A` (TME, in stock, 5.5×4×3.15 mm). At 2.5 mm pitch this value is reel-only at TME, hence the 5 mm footprint.
-- [ ] 100nF (0.1µF) ceramic, ≥10V — qty 1 (C11: VSENSE filter). From the ceramic assortment already on hand.
+- [x] 100nF (0.1µF) ceramic, ≥10V — qty 1 (C11: VSENSE filter). From the ceramic assortment already on hand: orange "104" discs, 2.5 mm leads bent out to 5 mm.
 - [ ] 10nF ceramic, 100V, X7R, 5 mm pitch — qty 1 (C12, left unfitted: an EMI cap across the motor if bring-up needs one), order 10 (TME's multiple). SR Passives `CM-10N-X7R/100-T` (TME, ~$1.00 per 10): 5.08 mm leads, body up to 4.2×3.8 mm, so it overhangs the 2.5 mm-wide footprint outline by ~0.65 mm a side, harmlessly at C12's spot. Bought with this order because a lone part later costs more in shipping. No larger: Q5 charges it every PWM cycle (README §6.5).
-- [ ] 100nF (0.1µF) ceramic, ≥10V, 5 mm pitch — qty 1 (C9: Q1 collector decoupling, board revision 2). From the ceramic assortment already on hand.
+- [x] 100nF (0.1µF) ceramic, ≥10V, 5 mm pitch — qty 1 (C9: Q1 collector decoupling, board revision 2). From the ceramic assortment already on hand: orange "104" discs, 2.5 mm leads bent out to 5 mm.
 
 ## Diodes
 
