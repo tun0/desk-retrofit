@@ -131,7 +131,7 @@ hand.
   Done on spares from the same stock: every type read as expected, so
   the footprints' pin orders stand.
 - [ ] Order the parts: every open line in SHOPPING_LIST.md, most at TME
-  (ICs, C1, C10, C12, diodes, L1, R21). Check the "likely on hand"
+  (ICs, C1, C10, C12, diodes, L1). Check the "likely on hand"
   resistors and capacitors against the assortment first, so nothing needs
   a second order. Independent of the measurements above, so it need not
   wait for them.
