@@ -1633,8 +1633,10 @@ held stops the desk, like the stock wiring, instead of the last press
 reversing it. Both rockers reading held at boot is the handset's 3V3/GND
 pair reversed on TB1/TB2: rest then reads as a press and a press as a
 release, so letting go of one rocker while holding the other drives the
-desk the way of the one let go, not the one held. `desk.yaml` then refuses every
-move until rewired and rebooted.
+desk the way of the one let go, not the one held, and the disconnect stops
+above see a rocker held and let a Home Assistant move run on. `desk.yaml`
+then sets the component's handset fault, which refuses every move, Home
+Assistant's too, until rewired and rebooted, and ends one under way.
 
 **Only a fresh press moves the desk.** The rocker sensors set
 `trigger_on_initial_state: false`. Otherwise a rocker still held through a

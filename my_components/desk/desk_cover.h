@@ -61,6 +61,13 @@ class DeskCover : public cover::Cover,
   // Ends a move without the fault clear a cover stop also carries: for
   // automations (a lost Home Assistant connection), not for the user.
   void stop_move() { this->request_.store(0); }
+  // Handset supply reversed (desk.yaml's boot check): the rockers' states,
+  // which the disconnect stops also rely on, mean the opposite. Refuses
+  // every move, from any source, until reboot; ends one under way.
+  void set_handset_fault() {
+    this->handset_fault_.store(true);
+    this->request_.store(0);
+  }
 #ifdef USE_OTA_STATE_LISTENER
   void on_ota_global_state(ota::OTAState state, float progress, uint8_t error,
                            ota::OTAComponent *comp) override;
@@ -299,6 +306,7 @@ class DeskCover : public cover::Cover,
   // Over FET_FAILED_A with the FET off: Q5 shorted or MRET bridged to GND.
   // Refuses every move until reboot, like wdog_failed_.
   std::atomic<bool> fet_failed_{false};
+  std::atomic<bool> handset_fault_{false};  // see set_handset_fault()
   std::atomic<const char *> wdog_result_{"not run"};
   std::atomic<uint32_t> wdog_timeout_ms_{0};
   portMUX_TYPE kick_mux_ = portMUX_INITIALIZER_UNLOCKED;

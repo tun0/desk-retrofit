@@ -220,6 +220,11 @@ void DeskCover::tick_() {
         this->request_.store(0);
         break;
       }
+      if (req != 0 && this->handset_fault_.load()) {
+        ESP_LOGE(TAG, "handset supply reversed: move refused until rewired and rebooted");
+        this->request_.store(0);
+        break;
+      }
       if (req != 0 && this->fet_failed_.load()) {
         ESP_LOGE(TAG, "current flowed with the FET off: move refused until reboot");
         this->request_.store(0);
