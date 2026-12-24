@@ -180,12 +180,17 @@ class DeskCover : public cover::Cover,
   static constexpr float NEAR_CAP = 0.9f;
   // While the duty climbs back from a cut, current at or above this fraction
   // of the cap also counts: a blocked motor (~cap x 2.5 ohm / R, R up to ~4
-  // ohm warm), not a moving one, whose back-EMF leaves it near zero.
+  // ohm warm). Raising runs at 60-70% of the cap, so a moving motor that
+  // took one peak returns to its load current above this; it counts only
+  // above RUN_OVER x the move's running current too (run_a_).
   static constexpr float RECOVER_CAP = 0.5f;
+  // Raising current varies 3-3.5 A (README §2.4) about run_a_'s average.
+  static constexpr float RUN_OVER = 1.25f;
   // A move that never saw this much (filtered) current ran into nothing:
   // an end stop, or a sensor that reads 0 A whatever flows. Above
-  // DECAYED_A/FET_OFF_MAX_A, so a residual reading cannot pass for a move.
-  static constexpr float SAW_CURRENT_A = 0.4f;
+  // DECAYED_A/FET_OFF_MAX_A, so a residual reading cannot pass for a move,
+  // and 0.15 A under lowering's 0.5-0.7 A.
+  static constexpr float SAW_CURRENT_A = 0.35f;
   // A tap released at this duty or more with no current marks a dead end
   // too: any connected motor draws current by then (reasoned).
   static constexpr float TAP_DEAD_DUTY = 0.5f;
@@ -262,6 +267,7 @@ class DeskCover : public cover::Cover,
   float ramp_peak_{0.0f};       // highest ramp_duty_ this move
   uint32_t ramp_peak_ms_{0};    // when ramp_duty_ last rose above ramp_peak_
   uint32_t capped_ticks_{0};    // ticks this move spent near the cap
+  float run_a_{0.0f};           // |I| in RUNNING, low-passed (~100 ms)
   float move_peak_a_{0.0f};     // highest filtered current this move
   float cut_from_duty_{0.0f};   // duty before the cap's last cut, 0 once regained
   bool fet_suspect_{false};     // this move faulted for current with the FET off
@@ -274,6 +280,12 @@ class DeskCover : public cover::Cover,
   // VCC/2 = 2500, but the ACS712 is ratiometric to a +/-5% buck rail, so it
   // is re-measured continuously in IDLE, where current is known to be 0.
   float zero_mv_{2500.0f};
+  // A move's zero is re-measured in SETTLING (relay on, FET off, current 0),
+  // where the relay's field and coil load have shifted it; IDLE's is kept
+  // here and restored when the move ends.
+  float idle_zero_mv_{2500.0f};
+  float settle_mv_sum_{0.0f};
+  uint16_t settle_mv_n_{0};
   float last_sensor_mv_{2500.0f};
   bool wdt_level_{false};
   uint32_t last_rise_ms_{0};  // last rising KICK edge, the retriggering one

@@ -3,6 +3,30 @@
 
 esphome:
   name: standing-desk
+  # Both rockers held at rest is the handset's 3V3/GND pair reversed on
+  # TB1/TB2: rest reads as a press and a press as a release, so letting go
+  # of one rocker while holding the other drives the desk the way of the
+  # one let go. Refuse moves until rewired and rebooted. Checked once the
+  # 20 ms debounce has passed the initial state through.
+  on_boot:
+    priority: -100
+    then:
+      - delay: 100ms
+      - if:
+          condition:
+            and:
+              - binary_sensor.is_on: rocker_up
+              - binary_sensor.is_on: rocker_down
+          then:
+            - globals.set: {id: handset_reversed, value: 'true'}
+            - logger.log:
+                level: ERROR
+                format: "both rockers read pressed at boot: handset supply reversed? Moves refused"
+
+globals:
+  - id: handset_reversed
+    type: bool
+    initial_value: 'false'
 
 esp32:
   board: esp32-s3-devkitc-1  # verify against the exact N16R8 variant received
@@ -132,7 +156,10 @@ binary_sensor:
     on_press:
       then:
         - if:
-            condition: {binary_sensor.is_on: rocker_down}
+            condition:
+              or:
+                - binary_sensor.is_on: rocker_down
+                - lambda: return id(handset_reversed);
             then: [cover.stop: desk1]
             else: [cover.open: desk1]
     on_release:
@@ -145,7 +172,10 @@ binary_sensor:
     on_press:
       then:
         - if:
-            condition: {binary_sensor.is_on: rocker_up}
+            condition:
+              or:
+                - binary_sensor.is_on: rocker_up
+                - lambda: return id(handset_reversed);
             then: [cover.stop: desk1]
             else: [cover.close: desk1]
     on_release:

@@ -67,7 +67,8 @@ void DeskCover::control_loop_() {
     // a stall anywhere in the iteration shows: fault (FET off now) and hold
     // kicks until an IDLE tick has released the relays. A tick that started
     // in IDLE or FAULT and still has relays released is safe to kick late;
-    // the IDLE tick that energises a relay for a move is not.
+    // the IDLE tick that energises a relay for a move is not, so IDLE
+    // defers energising by a tick when the gap is already late.
     // Timed from the last rising edge: only those retrigger U2.
     // Check and kick in one critical section: a stall landing between them
     // (ESPHome's flash writes run on this core too and stall it)
@@ -272,8 +273,17 @@ void DeskCover::tick_() {
       if (req != 0 && (in_state < this->settle_ms_ + TICK_MS ||
                        filt > DECAYED_A))
         break;
+      // A stall since the last kick would make this tick's kick late, and
+      // the late-tick rule then faults a move that never drove. Defer: this
+      // tick's kick, relays still released, restarts the clock.
+      if (req != 0 && wall_ms_() - this->last_rise_ms_ > LATE_TICK_MS)
+        break;
       if (req != 0) {
         this->dir_ = req > 0 ? Dir::UP : Dir::DOWN;
+        this->idle_zero_mv_ = this->zero_mv_;
+        this->settle_mv_sum_ = 0.0f;
+        this->settle_mv_n_ = 0;
+        this->run_a_ = 0.0f;
         this->set_duty_(0.0f);
         this->ramp_duty_ = 0.0f;
         this->ramp_peak_ = 0.0f;
@@ -303,8 +313,21 @@ void DeskCover::tick_() {
         this->fault_("current with the FET off");
         break;
       }
-      if (in_state >= this->settle_ms_)
+      // Second half: contacts have landed. The zero has moved with the
+      // relay's stray field on U4 and its coil's load on the 5 V rail, by
+      // as much as the 0.10 A end-stop threshold; re-measure it for this
+      // move. The check above bounds the shift to under FET_OFF_MAX_A.
+      if (2 * in_state >= this->settle_ms_) {
+        this->settle_mv_sum_ += this->last_sensor_mv_;
+        this->settle_mv_n_++;
+      }
+      if (in_state >= this->settle_ms_) {
+        if (this->settle_mv_n_ > 0) {
+          this->zero_mv_ = this->settle_mv_sum_ / this->settle_mv_n_;
+          this->amps_filt_ = 0.0f;
+        }
         this->enter_(DeskState::RAMPING);
+      }
       break;
     }
 
@@ -355,6 +378,9 @@ void DeskCover::tick_() {
         this->enter_(DeskState::STOPPING);
         break;
       }
+      // Running current, for near_cap_: slower than filt, so the rise of a
+      // stall overshoot moves it little before the cap trips.
+      this->run_a_ += (std::fabs(amps) - this->run_a_) / 20.0f;
       // Current collapsing to zero means a limit switch opened. That is a
       // normal, repeatable mechanical reference, not a fault. U4 sits in the
       // motor leg, so its sign follows direction: compare magnitudes.
@@ -420,6 +446,7 @@ void DeskCover::tick_() {
         this->fet_failed_.store(true);
       if (in_state >= this->settle_ms_) {
         this->dir_ = Dir::NONE;
+        this->zero_mv_ = this->idle_zero_mv_;
         this->enter_(DeskState::IDLE);
       }
       break;
@@ -461,8 +488,10 @@ void DeskCover::cap_duty_(float amps) {
 // a cut with current still above RECOVER_CAP of it. Not just ticks at the
 // cap: after each cut the duty climbs back for several ticks before the
 // next, and a winding warmer than the cut assumes (WINDING_OHMS) draws well
-// under the cap meanwhile. A motor that was moving drops far below
-// RECOVER_CAP after a cut (back-EMF), so a passing peak costs a tick or two.
+// under the cap meanwhile. A motor that was moving returns to its running
+// current after a cut, and raising runs above RECOVER_CAP: recovering ticks
+// count only above RUN_OVER x that too, so a passing peak costs a tick or
+// two, not the whole climb back (~57 ticks from 0.43).
 // Per move, not per spell: RUNNING hands back to RAMPING, which resets its
 // gain timer, so an obstruction that keeps giving way could otherwise cycle
 // until the travel timeout.
@@ -476,7 +505,8 @@ bool DeskCover::near_cap_(float filt) {
   const bool recovering = this->ramp_duty_ < this->cut_from_duty_;
   if (!recovering)
     this->cut_from_duty_ = 0.0f;
-  if (filt < NEAR_CAP * cap && !(recovering && filt >= RECOVER_CAP * cap))
+  const float recover_a = std::max(RECOVER_CAP * cap, RUN_OVER * this->run_a_);
+  if (filt < NEAR_CAP * cap && !(recovering && filt >= recover_a))
     return false;
   return ++this->capped_ticks_ * TICK_MS >= this->stall_ms_;
 }

@@ -206,8 +206,12 @@ bare devkit, and the watchdog can be breadboarded once the 74HCT123 arrives.
   and log the ISENSE shift. The ACS712 is a single Hall element; a relay
   coil's stray field could offset it by ~0.1 A (enough to miss an end
   stop in one direction), and over 0.3A false-trips `SETTLING`'s "current
-  with the FET off" check on every move. If it shows, take the zero with
-  the relay energised and Q5 off.
+  with the FET off" check on every move. Each move now re-takes the zero
+  in `SETTLING` (relay on, Q5 off, README §7.2), so under 0.3 A the shift
+  is absorbed; log it anyway, against 0.3 A.
+- [ ] 3b. Handset supply reversed on TB1/TB2 (swap the pigtail's 3V3/GND
+  briefly): the log shows "both rockers read pressed at boot", and no
+  rocker moves the desk until rewired and rebooted.
 - [ ] 4. Power: 3V3 at the devkit during WiFi transmit with the motor
   running (the clone's Schottky plus the AMS1117's dropout leave little
   margin on a low-tolerance buck).
@@ -230,7 +234,9 @@ bare devkit, and the watchdog can be breadboarded once the 74HCT123 arrives.
   and at full speed (current back at the cap within a tick), release
   the rocker just after (the FET off at once in `STOPPING`), and a
   heavy-load raise, logging current (no false trip; a sample at the cap
-  cuts the duty to ~0.43, below a moving motor's back-EMF, README §7.2).
+  cuts the duty to ~0.43, and the climb back at the 3–3.5 A running
+  current counts toward the stall time only above 1.25× it, README §7.2:
+  a full raise with a few peaks past 5 A must not fault).
   After a full-travel raise, feel D8 and the power tracks (D8: ~2 W,
   README §6.1). Nuisance faults to look for: a quick
   release-and-reverse while the desk still coasts can show >0.3A in
@@ -239,7 +245,7 @@ bare devkit, and the watchdog can be breadboarded once the 74HCT123 arrives.
   second down press should be refused ("saw no current") until a move up.
   Repeat the blocked-leg stall after a long run, motor warm (the stall
   timing should stay ~0.3 s), and log a short down tap (released at about
-  half the ramp): it must see 0.4 A, or it marks a dead end.
+  half the ramp): it must see 0.35 A, or it marks a dead end.
 - [ ] 8. Deliberate stall at full speed: scope VSW, +5V and the current
   (ISENSE), and check the cap catches it within a tick or two at
   `stall_current` and the move faults, without VSW folding or the ESP32

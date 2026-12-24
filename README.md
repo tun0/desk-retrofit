@@ -1403,6 +1403,14 @@ tap never steps up before stopping, and a short move stops sooner.
 moving average (~0.3 s time constant), starting 0.5 s after the relays
 release: U4 sits in the brake loop, so a coasting motor's brake current
 runs through it until then.
+Each move re-measures it in the second half of `SETTLING` (relay on, FET
+off, current zero by construction) and restores `IDLE`'s value when it
+ends. An energised relay's stray field on U4 (single Hall element, ~0.08 A
+per gauss at 100 mV/A) and its 71 mA coil load on the 5 V rail each shift
+the zero by an amount the 0.10 A end-stop threshold has no room for: read
+as current, a shift above it would hide the open limit switch until the
+travel timeout (inferred, not measured). The shift is bounded by
+`SETTLING`'s own 0.3 A check.
 If the zero drifts more than ±350 mV from 2500 mV, the firmware faults
 instead of following it. The budget, at the sensor side of the divider:
 the rail ±125 mV, U4's own offset ~±40 mV, a 5% R1/R2 ratio ~±83 mV and
@@ -1452,13 +1460,18 @@ prevents.
 
 **Stall detection is an interim rule.** A move faults once it has spent
 `stall_ms` in all (300 ms, 60 ticks, by default) held by the cap: filtered
-current at 90% of it or more, or at half of it or more while the duty
-climbs back from a cut. Not just ticks at the cap: after each cut the duty
-climbs back for several ticks before the next, so a blocked motor is at
-the cap about one tick in six, and a warm winding (~3–4 Ω against the
-2.5 Ω the cut assumes) sits well under it meanwhile. A motor that was
-moving drops far below half after a cut (back-EMF), so a passing peak
-costs a tick or two. Per move
+current at 90% of it or more, or, while the duty climbs back from a cut,
+at half of it or more and over 1.25× the move's running current (`|I|` in
+`RUNNING`, low-passed over ~100 ms). Not just ticks at the cap: after each
+cut the duty climbs back for several ticks before the next, so a blocked
+motor is at the cap about one tick in six, and a warm winding (~3–4 Ω
+against the 2.5 Ω the cut assumes) sits well under it meanwhile. A motor
+that was moving returns to its running current after a cut, and raising
+runs at 3–3.5 A, above half the 5 A cap: half alone would count the whole
+~57-tick climb back after one passing peak, and two peaks would fault a
+free raise (simulated, not measured). The running-current term makes a
+passing peak cost a tick or two. A motor blocked from the start never
+reaches `RUNNING`, so for it half the cap alone applies. Per move
 rather than per spell: a stall in `RUNNING` overshoots to the cap within a
 tick and lands in `RAMPING`, and an obstruction that keeps giving way
 would otherwise cycle cap, ramp, full speed, cap until the travel
@@ -1486,11 +1499,13 @@ prerequisite for the dI/dt-against-baseline detector that APPENDIX §1.1
 recommends, which is what should eventually replace this rule.
 
 **A move that sees no current is not repeated blind.** A move that ends
-at a limit (current collapsed, `RUNNING`) without ever having seen 0.4 A
+at a limit (current collapsed, `RUNNING`) without ever having seen 0.35 A
 ran into an end stop, or into a sensor reading 0 A whatever flows (U4
 stuck at its zero, which the zero-range check cannot see). So does a tap
-released at half duty or more without having seen 0.4 A (reasoned: any
-connected motor draws that by then). The next move that way is refused
+released at half duty or more without having seen 0.35 A (reasoned: any
+connected motor draws that by then). 0.35 A sits above the 0.3 A a residual
+reading may show (`SETTLING`'s check) and 0.15 A under lowering's
+0.5–0.7 A. The next move that way is refused
 until one the other way has seen current: at an end stop that costs
 nothing, and a dead sensor gets one uncapped pulse per direction instead
 of one per press. With both directions refused (a dead sensor, or the
@@ -1527,7 +1542,9 @@ rollback mark about a minute after boot. It is
 timed by `esp_timer`, not `millis()`, which on the ESP32 is the FreeRTOS
 tick count and can lag the stall it should measure. A stall in `IDLE` or
 `FAULT` is harmless and restarts the timing, so it isn't blamed on the
-next move's first tick.
+next move's first tick. The `IDLE` tick that would energise a relay waits
+one tick if the gap since the last rising kick is already past 40 ms: its
+own kick would otherwise be late and fault a move that never drove.
 Unless the iteration started in `IDLE`/`FAULT` (relays already released),
 the task faults first (FET off) and holds kicks until an `IDLE` tick has
 released the relays. With no kicks the watchdog trips anyway, so drive is
@@ -1613,7 +1630,11 @@ closing its connection is only noticed after the API's keepalive times
 out, so such a move can run on to the end stop or `max_run_ms`
 (`stop_move()`, which unlike a cover stop does not clear a fault). A move a held rocker drives carries on. Both rockers
 held stops the desk, like the stock wiring, instead of the last press
-reversing it.
+reversing it. Both rockers reading held at boot is the handset's 3V3/GND
+pair reversed on TB1/TB2: rest then reads as a press and a press as a
+release, so letting go of one rocker while holding the other drives the
+desk the way of the one let go, not the one held. `desk.yaml` then refuses every
+move until rewired and rebooted.
 
 **Only a fresh press moves the desk.** The rocker sensors set
 `trigger_on_initial_state: false`. Otherwise a rocker still held through a
